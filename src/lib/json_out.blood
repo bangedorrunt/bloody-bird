@@ -208,7 +208,13 @@ pub fn list_json(list: bloodybird.lib.twitter_client_types.TwitterList) -> str {
     out.push(opt_u64_field("subscriberCount", list.subscriber_count))
     out.push(opt_bool_field("isPrivate", list.is_private))
     if list.created_at_is_number {
-        out.push(",\"createdAt\":${list.created_at ?? ""}")
+        let raw: str = list.created_at ?? ""
+        let normalized: str = try {
+            bloodybird.lib.jsnum.number_to_string(std.num.parse_f64(raw)?)
+        } catch {
+            std.Malformed { .. } => raw.clone(),
+        }
+        out.push(",\"createdAt\":${normalized}")
     } else {
         out.push(opt_str_field("createdAt", list.created_at))
     }
@@ -317,12 +323,13 @@ pub fn news_items_json(items: Vec<bloodybird.lib.twitter_client_types.NewsItem>)
 
 pub fn string_map_json(m: Map<str, str>) -> str {
     let out: str = "{"
-    let entries: Vec<(str, str)> = m.entries()
-    for i in 0..entries.len() {
+    let ks: [str] = m.keys_view()
+    let vs: [str] = m.values_view()
+    for i in 0..ks.len() {
         if i > 0 {
             out.push(",")
         }
-        out.push("${q(entries[i].0.clone())}:${q(entries[i].1.clone())}")
+        out.push("${q(ks[i].clone())}:${q(vs[i].clone())}")
     }
     out.push("}")
     out

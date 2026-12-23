@@ -79,3 +79,18 @@ test "bookmarks: unbookmark surfaces GraphQL and HTTP errors" {
         }
     }
 }
+
+test "bookmarks: unbookmark rejects JSON null body" {
+    let st = bloodybird.lib.test_support.fake_state([bloodybird.lib.test_support.ok_reply(200, "null")])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = bloodybird.lib.test_support.make_client()
+        let result = bloodybird.lib.twitter_client_bookmarks.unbookmark(mut client, "123")
+        match result {
+            bloodybird.lib.twitter_client_types.BookmarkMutationResult.Failure { error } => assert error == "Invalid JSON response",
+            _ => assert false,
+        }
+    }
+}

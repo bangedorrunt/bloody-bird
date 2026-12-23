@@ -75,6 +75,10 @@ fn fetch_home_page(
                         continue
                     },
                 }
+                if bloodybird.lib.twitter_client_read.json_is_null(data) {
+                    last_error = .Some("Invalid JSON response")
+                    continue
+                }
                 match bloodybird.lib.twitter_client_read.json_errors_joined(data.clone(), ", ") {
                     .Some(message) => {
                         let mismatch: bool = bloodybird.lib.twitter_client_read.json_errors_any_query_unspecified(data.clone())

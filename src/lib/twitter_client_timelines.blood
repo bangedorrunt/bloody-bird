@@ -116,6 +116,10 @@ fn fetch_bookmarks_page(
                         continue
                     },
                 }
+                if bloodybird.lib.twitter_client_read.json_is_null(data) {
+                    last_error = .Some("Invalid JSON response")
+                    continue
+                }
                 let instructions: Option<std.json.Value> = parse_instructions(data.clone(), ["data", "bookmark_timeline_v2", "timeline", "instructions"])
                 let page_tweets: Vec<bloodybird.types.tweet.Tweet> = parse_tweets(instructions.clone(), client.quote_depth, include_raw)
                 let next_cursor: Option<str> = cursor_of(instructions.clone())
@@ -263,6 +267,10 @@ fn fetch_likes_page(
                         last_error = .Some("Invalid JSON response")
                         continue
                     },
+                }
+                if bloodybird.lib.twitter_client_read.json_is_null(data) {
+                    last_error = .Some("Invalid JSON response")
+                    continue
                 }
                 let instructions: Option<std.json.Value> = parse_instructions(data.clone(), ["data", "user", "result", "timeline", "timeline", "instructions"])
                 match bloodybird.lib.twitter_client_read.json_errors_joined(data, ", ") {
@@ -430,6 +438,10 @@ fn fetch_folder_once(
                         last_error = .Some("Invalid JSON response")
                         continue
                     },
+                }
+                if bloodybird.lib.twitter_client_read.json_is_null(data) {
+                    last_error = .Some("Invalid JSON response")
+                    continue
                 }
                 let instructions: Option<std.json.Value> = parse_instructions(data.clone(), ["data", "bookmark_collection_timeline", "timeline", "instructions"])
                 let page_tweets: Vec<bloodybird.types.tweet.Tweet> = parse_tweets(instructions.clone(), client.quote_depth, include_raw)

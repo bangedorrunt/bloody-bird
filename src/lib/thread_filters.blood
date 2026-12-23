@@ -13,37 +13,24 @@ fn non_empty(s: Option<str>) -> bool {
     }
 }
 
+/// `Date.parse(createdAt)` key: missing/empty dates are 0, invalid dates are NaN (None).
+fn created_at_key(created_at: Option<str>) -> Option<i64> {
+    match created_at {
+        .Some(raw) => {
+            if raw.len() == 0 {
+                .Some(0)
+            } else {
+                bloodybird.lib.date.parse_date_ms(raw)
+            }
+        },
+        .None => .Some(0),
+    }
+}
+
+/// Mirrors the JS comparator `(a.createdAt ? Date.parse(a.createdAt) : 0) - ...`: a
+/// comparison involving an invalid date is NaN, which JS sort treats as equal.
 fn created_at_order(a: bloodybird.types.tweet.Tweet, b: bloodybird.types.tweet.Tweet) -> Ordering {
-    let a_raw: Option<str> = a.created_at
-    let b_raw: Option<str> = b.created_at
-    let a_missing: bool = match a_raw {
-        .Some(v) => v.len() == 0,
-        .None => true,
-    }
-    let b_missing: bool = match b_raw {
-        .Some(v) => v.len() == 0,
-        .None => true,
-    }
-    if a_missing && b_missing {
-        return .Equal
-    }
-    let a_ms: Option<i64> = if a_missing {
-        .Some(0)
-    } else {
-        match a_raw {
-            .Some(v) => bloodybird.lib.date.parse_date_ms(v),
-            .None => .Some(0),
-        }
-    }
-    let b_ms: Option<i64> = if b_missing {
-        .Some(0)
-    } else {
-        match b_raw {
-            .Some(v) => bloodybird.lib.date.parse_date_ms(v),
-            .None => .Some(0),
-        }
-    }
-    match (a_ms, b_ms) {
+    match (created_at_key(a.created_at), created_at_key(b.created_at)) {
         (.Some(x), .Some(y)) => {
             if x < y { .Less } else if x > y { .Greater } else { .Equal }
         },
@@ -52,8 +39,34 @@ fn created_at_order(a: bloodybird.types.tweet.Tweet, b: bloodybird.types.tweet.T
 }
 
 fn sort_by_created_at(tweets: Vec<bloodybird.types.tweet.Tweet>) -> Vec<bloodybird.types.tweet.Tweet> {
-    let out: Vec<bloodybird.types.tweet.Tweet> = tweets.clone()
-    out.sort_by { a: bloodybird.types.tweet.Tweet, b: bloodybird.types.tweet.Tweet => created_at_order(a, b) }
+    let out: Vec<bloodybird.types.tweet.Tweet> = []
+    let keys: Vec<Option<i64>> = []
+    for i in 0..tweets.len() {
+        out.push(tweets[i].clone())
+        keys.push(created_at_key(tweets[i].created_at.clone()))
+    }
+    // Stable insertion sort over precomputed keys (JS Array.sort is stable).
+    for i in 1..out.len() {
+        let key: bloodybird.types.tweet.Tweet = out[i].clone()
+        let key_ms: Option<i64> = keys[i].clone()
+        let mut_j: i64 = i.to_i64()
+        while mut_j > 0 {
+            let prev: u64 = (mut_j - 1).to_u64()
+            let prev_ms: Option<i64> = keys[prev].clone()
+            let greater: bool = match (prev_ms.clone(), key_ms.clone()) {
+                (.Some(x), .Some(y)) => x > y,
+                _ => false,
+            }
+            if !greater {
+                break
+            }
+            out[mut_j.to_u64()] = out[prev].clone()
+            keys[mut_j.to_u64()] = prev_ms
+            mut_j -= 1
+        }
+        out[mut_j.to_u64()] = key
+        keys[mut_j.to_u64()] = key_ms
+    }
     out
 }
 
@@ -162,18 +175,7 @@ pub fn filter_full_chain(tweets: Vec<bloodybird.types.tweet.Tweet>, bookmarked: 
             .Some(v) => v.clone(),
             .None => "",
         }
-        match replies_by_parent.get_cloned(parent_id) {
-            .Some(list) => {
-                let owned: Vec<u64> = list.clone()
-                owned.push(i)
-                replies_by_parent.insert(parent_id, owned)
-            },
-            .None => {
-                let fresh: Vec<u64> = []
-                fresh.push(i)
-                replies_by_parent.insert(parent_id, fresh)
-            },
-        }
+        replies_by_parent.push_entry(parent_id, i)
     }
 
     let chain_ids: Set<str> = Set.new()

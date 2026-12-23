@@ -209,3 +209,37 @@ test "follow: pure query ids, forms and response parsing" {
         _ => assert false,
     }
 }
+
+test "follow: REST error code uses JS template formatting" {
+    let retry = bloodybird.lib.twitter_client_follow.parse_follow_rest_response(400, "{\"errors\":[{\"code\":1e3,\"message\":\"x\"}]}")
+    match retry {
+        bloodybird.lib.twitter_client_follow.FollowRestOutcome.Retry { error } => assert error == "x (code 1000)",
+        _ => assert false,
+    }
+    let null_code = bloodybird.lib.twitter_client_follow.parse_follow_rest_response(400, "{\"errors\":[{\"code\":null,\"message\":\"x\"}]}")
+    match null_code {
+        bloodybird.lib.twitter_client_follow.FollowRestOutcome.Retry { error } => assert error == "x (code null)",
+        _ => assert false,
+    }
+    let bool_code = bloodybird.lib.twitter_client_follow.parse_follow_rest_response(400, "{\"errors\":[{\"code\":true,\"message\":\"x\"}]}")
+    match bool_code {
+        bloodybird.lib.twitter_client_follow.FollowRestOutcome.Retry { error } => assert error == "x (code true)",
+        _ => assert false,
+    }
+}
+
+test "follow: rejects JSON null bodies" {
+    let rest = bloodybird.lib.twitter_client_follow.parse_follow_rest_response(200, "null")
+    match rest {
+        bloodybird.lib.twitter_client_follow.FollowRestOutcome.Retry { error } => assert error == "Invalid JSON response",
+        _ => assert false,
+    }
+    let gql = bloodybird.lib.twitter_client_follow.parse_follow_graphql_response(200, "null")
+    match gql {
+        bloodybird.lib.twitter_client_follow.FollowGraphqlOutcome.Retry { error, had404 } => {
+            assert error == "Invalid JSON response"
+            assert had404 == false
+        },
+        _ => assert false,
+    }
+}

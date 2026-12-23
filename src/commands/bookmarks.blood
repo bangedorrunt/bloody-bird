@@ -20,33 +20,49 @@ fn non_empty(value: Option<str>) -> bool {
     }
 }
 
-fn created_at_ms(tweet: bloodybird.types.tweet.Tweet) -> i64 {
-    match tweet.created_at {
+/// `Date.parse(createdAt)` key: missing/empty dates are 0, invalid dates are NaN (None).
+fn created_at_key(created_at: Option<str>) -> Option<i64> {
+    match created_at {
         .Some(raw) => {
             if raw.len() == 0 {
-                0
+                .Some(0)
             } else {
-                bloodybird.lib.date.parse_date_ms(raw) ?? 0
+                bloodybird.lib.date.parse_date_ms(raw)
             }
         },
-        .None => 0,
+        .None => .Some(0),
     }
 }
 
+/// Stable ascending sort by `createdAt`. Mirrors the JS comparator: a comparison involving
+/// an invalid date is NaN, which JS sort treats as equal (preserving order).
 fn sort_outs_chronological(outs: Vec<bloodybird.lib.json_out.TweetOut>) -> Vec<bloodybird.lib.json_out.TweetOut> {
     let out: Vec<bloodybird.lib.json_out.TweetOut> = []
+    let keys: Vec<Option<i64>> = []
     for i in 0..outs.len() {
         out.push(outs[i].clone())
+        keys.push(created_at_key(outs[i].tweet.created_at.clone()))
     }
     for i in 1..out.len() {
         let key: bloodybird.lib.json_out.TweetOut = out[i].clone()
-        let key_ms: i64 = created_at_ms(key.tweet.clone())
+        let key_ms: Option<i64> = keys[i].clone()
         let mut_j: i64 = i.to_i64()
-        while mut_j > 0 && created_at_ms(out[(mut_j - 1).to_u64()].tweet.clone()) > key_ms {
-            out[mut_j.to_u64()] = out[(mut_j - 1).to_u64()].clone()
+        while mut_j > 0 {
+            let prev: u64 = (mut_j - 1).to_u64()
+            let prev_ms: Option<i64> = keys[prev].clone()
+            let greater: bool = match (prev_ms.clone(), key_ms.clone()) {
+                (.Some(x), .Some(y)) => x > y,
+                _ => false,
+            }
+            if !greater {
+                break
+            }
+            out[mut_j.to_u64()] = out[prev].clone()
+            keys[mut_j.to_u64()] = prev_ms
             mut_j -= 1
         }
         out[mut_j.to_u64()] = key
+        keys[mut_j.to_u64()] = key_ms
     }
     out
 }

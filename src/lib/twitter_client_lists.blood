@@ -54,10 +54,26 @@ pub fn parse_list(list_result: std.json.Value) -> Option<bloodybird.lib.twitter_
     let owner_raw: Option<std.json.Value> = bloodybird.lib.twitter_client_read.json_nested(list_result.clone(), ["user_results", "result"])
     let owner: Option<bloodybird.lib.twitter_client_types.CurrentUser> = match owner_raw {
         .Some(o) => {
-            let oid: str = bloodybird.lib.twitter_client_read.json_get_str(o.clone(), "rest_id") ?? ""
-            let ousername: str = bloodybird.lib.twitter_client_read.json_nested_str(o.clone(), ["legacy", "screen_name"]) ?? ""
-            let oname: str = bloodybird.lib.twitter_client_read.json_nested_str(o, ["legacy", "name"]) ?? ""
-            .Some(bloodybird.lib.twitter_client_types.CurrentUser { id: oid, username: ousername, name: oname })
+            let truthy: bool = match o {
+                std.json.Value.Null => false,
+                std.json.Value.Bool { value } => value,
+                std.json.Value.Number { value } => try {
+                    let n: f64 = std.num.parse_f64(value.text)?
+                    n != 0.0 && !std.f64.is_nan(n)
+                } catch {
+                    std.Malformed { .. } => false,
+                },
+                std.json.Value.Str { value } => value.len() > 0,
+                _ => true,
+            }
+            if truthy {
+                let oid: str = bloodybird.lib.twitter_client_read.json_get_str(o.clone(), "rest_id") ?? ""
+                let ousername: str = bloodybird.lib.twitter_client_read.json_nested_str(o.clone(), ["legacy", "screen_name"]) ?? ""
+                let oname: str = bloodybird.lib.twitter_client_read.json_nested_str(o, ["legacy", "name"]) ?? ""
+                .Some(bloodybird.lib.twitter_client_types.CurrentUser { id: oid, username: ousername, name: oname })
+            } else {
+                .None
+            }
         },
         .None => .None,
     }
@@ -161,6 +177,10 @@ fn fetch_lists_once(
                         last_error = .Some("Invalid JSON response")
                         continue
                     },
+                }
+                if bloodybird.lib.twitter_client_read.json_is_null(data) {
+                    last_error = .Some("Invalid JSON response")
+                    continue
                 }
                 match bloodybird.lib.twitter_client_read.json_errors_joined(data.clone(), ", ") {
                     .Some(message) => {
@@ -287,6 +307,10 @@ fn fetch_list_timeline_page(
                         last_error = .Some("Invalid JSON response")
                         continue
                     },
+                }
+                if bloodybird.lib.twitter_client_read.json_is_null(data) {
+                    last_error = .Some("Invalid JSON response")
+                    continue
                 }
                 match bloodybird.lib.twitter_client_read.json_errors_joined(data.clone(), ", ") {
                     .Some(message) => {

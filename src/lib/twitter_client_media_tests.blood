@@ -196,3 +196,73 @@ test "media: pure category, chunking, forms and processing decisions" {
     assert bloodybird.lib.twitter_client_media.initial_should_poll(succeeded.clone()) == false
     assert bloodybird.lib.twitter_client_media.status_should_continue(succeeded) == false
 }
+
+test "media: checked processing info distinguishes invalid JSON from falsy values" {
+    match bloodybird.lib.twitter_client_media.parse_processing_info_checked("not json") {
+        .Err(e) => assert e == "Invalid JSON response",
+        .Ok(_) => assert false,
+    }
+    assert bloodybird.lib.twitter_client_media.parse_processing_info_checked("{}") is .Ok(bloodybird.lib.twitter_client_media.ProcessingInfo { present: false, .. })
+    assert bloodybird.lib.twitter_client_media.parse_processing_info_checked("{\"processing_info\":null}") is .Ok(bloodybird.lib.twitter_client_media.ProcessingInfo { present: false, .. })
+    assert bloodybird.lib.twitter_client_media.parse_processing_info_checked("{\"processing_info\":false}") is .Ok(bloodybird.lib.twitter_client_media.ProcessingInfo { present: false, .. })
+    assert bloodybird.lib.twitter_client_media.parse_processing_info_checked("{\"processing_info\":0}") is .Ok(bloodybird.lib.twitter_client_media.ProcessingInfo { present: false, .. })
+    assert bloodybird.lib.twitter_client_media.parse_processing_info_checked("{\"processing_info\":\"\"}") is .Ok(bloodybird.lib.twitter_client_media.ProcessingInfo { present: false, .. })
+    match bloodybird.lib.twitter_client_media.parse_processing_info_checked("{\"processing_info\":{\"state\":\"pending\"}}") {
+        .Ok(info) => assert info.present == true && info.state == .Some("pending"),
+        .Err(_) => assert false,
+    }
+}
+
+test "media: poll_delay_ms clamps huge check_after_secs to 1ms" {
+    let huge = bloodybird.lib.twitter_client_media.ProcessingInfo { present: true, state: .Some("pending"), check_after_secs: .Some(999999999.0), error_message: .None, error_name: .None }
+    assert bloodybird.lib.twitter_client_media.poll_delay_ms(huge) == 1
+    let normal = bloodybird.lib.twitter_client_media.ProcessingInfo { present: true, state: .Some("pending"), check_after_secs: .Some(2.5), error_message: .None, error_name: .None }
+    assert bloodybird.lib.twitter_client_media.poll_delay_ms(normal) == 2500
+}
+
+test "media: upload fails on invalid JSON from FINALIZE and STATUS" {
+    let st = bloodybird.lib.test_support.fake_state([
+        bloodybird.lib.test_support.ok_reply(200, "{\"media_id_string\":\"1\"}"),
+        bloodybird.lib.test_support.ok_reply(200, ""),
+        bloodybird.lib.test_support.ok_reply(200, "not json"),
+        bloodybird.lib.test_support.ok_reply(200, "{\"media_id_string\":\"2\"}"),
+        bloodybird.lib.test_support.ok_reply(200, ""),
+        bloodybird.lib.test_support.ok_reply(200, "{\"processing_info\":{\"state\":\"pending\",\"check_after_secs\":0}}"),
+        bloodybird.lib.test_support.ok_reply(200, "not json"),
+    ])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        let client = bloodybird.lib.test_support.make_client()
+        let first = bloodybird.lib.twitter_client_media.upload_media(mut client, bytes4(), "image/png", .None)
+        assert first.success == false
+        assert first.error == .Some("Invalid JSON response")
+        let second = bloodybird.lib.twitter_client_media.upload_media(mut client, bytes4(), "video/mp4", .None)
+        assert second.success == false
+        assert second.error == .Some("Invalid JSON response")
+    }
+    assert bloodybird.lib.test_support.request_count(handle) == 7
+}
+
+test "media: rejects JSON null FINALIZE and STATUS bodies" {
+    let st = bloodybird.lib.test_support.fake_state([
+        bloodybird.lib.test_support.ok_reply(200, "{\"media_id_string\":\"1\"}"),
+        bloodybird.lib.test_support.ok_reply(200, ""),
+        bloodybird.lib.test_support.ok_reply(200, "null"),
+        bloodybird.lib.test_support.ok_reply(200, "{\"media_id_string\":\"2\"}"),
+        bloodybird.lib.test_support.ok_reply(200, ""),
+        bloodybird.lib.test_support.ok_reply(200, "{\"processing_info\":{\"state\":\"pending\",\"check_after_secs\":0}}"),
+        bloodybird.lib.test_support.ok_reply(200, "null"),
+    ])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        let client = bloodybird.lib.test_support.make_client()
+        let first = bloodybird.lib.twitter_client_media.upload_media(mut client, bytes4(), "image/png", .None)
+        assert first.success == false
+        assert first.error == .Some("Invalid JSON response")
+        let second = bloodybird.lib.twitter_client_media.upload_media(mut client, bytes4(), "video/mp4", .None)
+        assert second.success == false
+        assert second.error == .Some("Invalid JSON response")
+    }
+}

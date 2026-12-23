@@ -70,6 +70,10 @@ fn get_user_by_screen_name_graphql(
                         continue
                     },
                 }
+                if bloodybird.lib.twitter_client_read.json_is_null(data) {
+                    last_error = .Some("Invalid JSON response")
+                    continue
+                }
                 let typename: Option<str> = bloodybird.lib.twitter_client_read.json_nested_str(data.clone(), ["data", "user", "result", "__typename"])
                 if typename == .Some("UserUnavailable") {
                     return bloodybird.lib.twitter_client_types.UserLookupResult {
@@ -188,16 +192,32 @@ pub fn get_user_id_by_username(
                 let data: std.json.Value = match bloodybird.lib.twitter_client_read.parse_json(body) {
                     .Some(v) => v,
                     .None => {
-                        last_error = .Some("Could not parse user ID from response")
+                        last_error = .Some("Invalid JSON response")
                         continue
                     },
+                }
+                if bloodybird.lib.twitter_client_read.json_is_null(data) {
+                    last_error = .Some("Invalid JSON response")
+                    continue
                 }
                 let user_id: Option<str> = match bloodybird.lib.twitter_client_read.json_get_str(data.clone(), "id_str") {
                     .Some(v) => {
                         if v.len() > 0 { .Some(v) } else { .None }
                     },
                     .None => match bloodybird.lib.twitter_client_read.json_get(data.clone(), "id") {
-                        .Some(std.json.Value.Number { value }) => .Some(value.text.clone()),
+                        .Some(std.json.Value.Number { value }) => try {
+                            let n: f64 = std.num.parse_f64(value.text)?
+                            if n != 0.0 && !std.f64.is_nan(n) {
+                                .Some(bloodybird.lib.jsnum.number_to_string(n))
+                            } else {
+                                .None
+                            }
+                        } catch {
+                            std.Malformed { .. } => .None,
+                        },
+                        .Some(std.json.Value.Str { value }) => {
+                            if value.len() > 0 { .Some(value.clone()) } else { .None }
+                        },
                         _ => .None,
                     },
                 }
@@ -267,6 +287,10 @@ fn about_try_once(
                         last_error = .Some("Invalid JSON response")
                         continue
                     },
+                }
+                if bloodybird.lib.twitter_client_read.json_is_null(data) {
+                    last_error = .Some("Invalid JSON response")
+                    continue
                 }
                 match bloodybird.lib.twitter_client_read.json_errors_joined(data.clone(), ", ") {
                     .Some(message) => {

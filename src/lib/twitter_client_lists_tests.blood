@@ -153,3 +153,35 @@ test "lists: 404 refreshes query ids and retries" {
     }
     assert bloodybird.lib.test_support.request_count(handle) == 7
 }
+
+test "lists: parse_list treats falsy owner results as absent" {
+    let null_owner = bloodybird.lib.twitter_client_read.parse_json("{\"id_str\":\"1\",\"name\":\"A\",\"user_results\":{\"result\":null}}") ?? std.json.Value.Null
+    assert bloodybird.lib.twitter_client_lists.parse_list(null_owner) is .Some(bloodybird.lib.twitter_client_types.TwitterList { owner: .None, .. })
+    let false_owner = bloodybird.lib.twitter_client_read.parse_json("{\"id_str\":\"1\",\"name\":\"A\",\"user_results\":{\"result\":false}}") ?? std.json.Value.Null
+    assert bloodybird.lib.twitter_client_lists.parse_list(false_owner) is .Some(bloodybird.lib.twitter_client_types.TwitterList { owner: .None, .. })
+    let zero_owner = bloodybird.lib.twitter_client_read.parse_json("{\"id_str\":\"1\",\"name\":\"A\",\"user_results\":{\"result\":0}}") ?? std.json.Value.Null
+    assert bloodybird.lib.twitter_client_lists.parse_list(zero_owner) is .Some(bloodybird.lib.twitter_client_types.TwitterList { owner: .None, .. })
+    let empty_owner = bloodybird.lib.twitter_client_read.parse_json("{\"id_str\":\"1\",\"name\":\"A\",\"user_results\":{\"result\":\"\"}}") ?? std.json.Value.Null
+    assert bloodybird.lib.twitter_client_lists.parse_list(empty_owner) is .Some(bloodybird.lib.twitter_client_types.TwitterList { owner: .None, .. })
+    let object_owner = bloodybird.lib.twitter_client_read.parse_json("{\"id_str\":\"1\",\"name\":\"A\",\"user_results\":{\"result\":{}}}") ?? std.json.Value.Null
+    assert bloodybird.lib.twitter_client_lists.parse_list(object_owner) is .Some(bloodybird.lib.twitter_client_types.TwitterList { owner: .Some(bloodybird.lib.twitter_client_types.CurrentUser { id: "", username: "", name: "" }), .. })
+}
+
+test "lists: rejects JSON null body" {
+    let user = "{\"user_id\":\"42\",\"screen_name\":\"me\",\"name\":\"Me\"}"
+    let st = bloodybird.lib.test_support.fake_state([
+        bloodybird.lib.test_support.ok_reply(200, user),
+        bloodybird.lib.test_support.ok_reply(200, "null"),
+        bloodybird.lib.test_support.ok_reply(200, "null"),
+        bloodybird.lib.test_support.ok_reply(200, "null"),
+    ])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = bloodybird.lib.test_support.make_client()
+        let result = bloodybird.lib.twitter_client_lists.get_owned_lists(mut client, 100)
+        assert result.success == false
+        assert result.error == .Some("Invalid JSON response")
+    }
+}

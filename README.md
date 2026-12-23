@@ -27,7 +27,7 @@ replays the TypeScript CLI's recorded behaviour, 25 help-output fixtures, and a
 export PATH="$HOME/.blood/bin:$PATH"
 
 blood check          # type/ownership/effect check
-blood test           # 637 tests (unit, property, model conformance, mutation, differential)
+blood test           # 681 tests (unit, property, model conformance, mutation, differential)
 blood lint src       # 0 warnings (advice only)
 blood build          # builds ./bloodybird
 ```
@@ -217,8 +217,8 @@ config parsing, invalid `--cookie-source`, and missing-credential paths.
     reference; the port prints `Error: <message>` and exits 1.
   - JSON5 parse errors use the `json5` package's `JSON5: invalid ... at line:col`
     wording (UTF-16 columns, end-of-input at `column + 1`).
-  - `lists --json` emits `createdAt` as a number when the API sends a numeric
-    `created_at` (the TS object keeps the raw value).
+  - `lists --json` emits `createdAt` as a JSON number (formatted like
+    `JSON.stringify`) when the API sends a numeric `created_at`.
   - Safari cookie warnings are `Safari Cookies.binarycookies not found.` and
     `Failed to read Safari cookies: <error>`; Chrome/Firefox DBs are read from a
     temp snapshot (with `-wal`/`-shm` sidecars) so a locked browser DB still reads.

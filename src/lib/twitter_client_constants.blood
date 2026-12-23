@@ -6,62 +6,131 @@ pub const TWITTER_UPLOAD_URL: str = "https://upload.twitter.com/i/media/upload.j
 pub const TWITTER_MEDIA_METADATA_URL: str = "https://x.com/i/api/1.1/media/metadata/create.json"
 pub const TWITTER_STATUS_UPDATE_URL: str = "https://x.com/i/api/1.1/statuses/update.json"
 
-fn find_after(html: str, needle: str) -> Option<u64> {
-    try {
-        .Some(html.find(needle)? + needle.len())
-    } catch {
-        NotFound { .. } => .None,
+fn find_from(html: str, needle: str, from: u64) -> Option<u64> {
+    std.text.find_sub_in(html, from, html.len(), needle)
+}
+
+fn utf8_len_at(s: str, i: u64) -> u64 {
+    let b: u8 = s.byte(i)
+    if b < 0x80 {
+        1
+    } else if b < 0xE0 {
+        2
+    } else if b < 0xF0 {
+        3
+    } else {
+        4
     }
+}
+
+/// Mirrors JS regex `.` failing on line terminators (and EOF).
+fn is_line_terminator(s: str, i: u64) -> bool {
+    if i >= s.len() {
+        return true
+    }
+    let b: u8 = s.byte(i)
+    if b == 0x0A || b == 0x0D {
+        return true
+    }
+    if b == 0xE2 && i + 2 < s.len() && s.byte(i + 1) == 0x80 {
+        let b2: u8 = s.byte(i + 2)
+        if b2 == 0xA8 || b2 == 0xA9 {
+            return true
+        }
+    }
+    false
 }
 
 /// Mirrors `SETTINGS_SCREEN_NAME_REGEX`: `"screen_name":"([^"]+)"`.
 pub fn extract_screen_name(html: str) -> Option<str> {
-    let start: u64 = match find_after(html, "\"screen_name\":\"") { .Some(v) => v, .None => return .None }
-    let end: u64 = start
-    while end < html.len() && html.byte(end) != '"' {
-        end += 1
+    let needle: str = "\"screen_name\":\""
+    let pos: u64 = 0
+    while pos < html.len() {
+        let at: u64 = match find_from(html, needle, pos) {
+            .Some(v) => v,
+            .None => return .None,
+        }
+        let start: u64 = at + needle.len()
+        let end: u64 = start
+        while end < html.len() && html.byte(end) != '"' {
+            end += 1
+        }
+        if end > start && end < html.len() {
+            return .Some(html[start..end].clone())
+        }
+        pos = at + 1
     }
-    if end == start || end >= html.len() {
-        return .None
-    }
-    .Some(html[start..end].clone())
-}
-
-fn is_ws(b: u8) -> bool {
-    b == ' ' || b == '\t' || b == '\n' || b == '\r' || b == 0x0bu8 || b == 0x0cu8
+    .None
 }
 
 /// Mirrors `SETTINGS_USER_ID_REGEX`: `"user_id"\s*:\s*"(\d+)"`.
 pub fn extract_user_id(html: str) -> Option<str> {
-    let p: u64 = match find_after(html, "\"user_id\"") { .Some(v) => v, .None => return .None }
-    while p < html.len() && is_ws(html.byte(p)) { p += 1 }
-    if p >= html.len() || html.byte(p) != ':' { return .None }
-    p += 1
-    while p < html.len() && is_ws(html.byte(p)) { p += 1 }
-    if p >= html.len() || html.byte(p) != '"' { return .None }
-    p += 1
-    let start: u64 = p
-    while p < html.len() && html.byte(p) >= '0' && html.byte(p) <= '9' { p += 1 }
-    if p == start || p >= html.len() || html.byte(p) != '"' { return .None }
-    .Some(html[start..p].clone())
+    let needle: str = "\"user_id\""
+    let pos: u64 = 0
+    while pos < html.len() {
+        let at: u64 = match find_from(html, needle, pos) {
+            .Some(v) => v,
+            .None => return .None,
+        }
+        let p: u64 = at + needle.len()
+        while p < html.len() {
+            let ws: u64 = bloodybird.lib.twitter_client_read.js_ws_len(html, p)
+            if ws == 0 {
+                break
+            }
+            p += ws
+        }
+        if p < html.len() && html.byte(p) == ':' {
+            p += 1
+            while p < html.len() {
+                let ws: u64 = bloodybird.lib.twitter_client_read.js_ws_len(html, p)
+                if ws == 0 {
+                    break
+                }
+                p += ws
+            }
+            if p < html.len() && html.byte(p) == '"' {
+                p += 1
+                let start: u64 = p
+                while p < html.len() && html.byte(p) >= '0' && html.byte(p) <= '9' {
+                    p += 1
+                }
+                if p > start && p < html.len() && html.byte(p) == '"' {
+                    return .Some(html[start..p].clone())
+                }
+            }
+        }
+        pos = at + 1
+    }
+    .None
 }
 
 /// Mirrors `SETTINGS_NAME_REGEX`: `"name":"([^"\\]*(?:\\.[^"\\]*)*)"` (raw capture).
 pub fn extract_name_raw(html: str) -> Option<str> {
-    let start: u64 = match find_after(html, "\"name\":\"") { .Some(v) => v, .None => return .None }
-    let p: u64 = start
-    while p < html.len() {
-        let b: u8 = html.byte(p)
-        if b == '\\' {
-            if p + 1 >= html.len() {
-                return .None
-            }
-            p += 2
-        } else if b == '"' {
-            return .Some(html[start..p].clone())
-        } else {
-            p += 1
+    let needle: str = "\"name\":\""
+    let pos: u64 = 0
+    while pos < html.len() {
+        let at: u64 = match find_from(html, needle, pos) {
+            .Some(v) => v,
+            .None => return .None,
         }
+        let start: u64 = at + needle.len()
+        let p: u64 = start
+        while p < html.len() {
+            let b: u8 = html.byte(p)
+            if b == '\\' {
+                let next: u64 = p + 1
+                if next >= html.len() || is_line_terminator(html, next) {
+                    break
+                }
+                p = next + utf8_len_at(html, next)
+            } else if b == '"' {
+                return .Some(html[start..p].clone())
+            } else {
+                p += 1
+            }
+        }
+        pos = at + 1
     }
     .None
 }

@@ -551,3 +551,23 @@ test "base: fetch_with_timeout applies client timeout only when positive" {
 }
 
 
+
+test "base: get_current_user does not fall back past empty top-level fields" {
+    let st = fake_state([
+        ok_reply(200, "{\"screen_name\":\"\",\"user\":{\"screen_name\":\"nested\",\"id_str\":\"777\"}}"),
+        ok_reply(200, "{\"user_id\":\"\",\"screen_name\":\"tester\",\"user\":{\"id_str\":\"777\"}}"),
+        ok_reply(200, "{\"user_id\":\"12345\",\"screen_name\":\"tester\",\"name\":\"\"}"),
+    ])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        let client = make_client()
+        let result = get_current_user(mut client)
+        assert result.success == true
+        let user = result.user ?? bloodybird.lib.twitter_client_types.CurrentUser { id: "", username: "", name: "" }
+        assert user.id == "12345"
+        assert user.username == "tester"
+        assert user.name == "tester"
+    }
+    assert request_count(handle) == 3
+}

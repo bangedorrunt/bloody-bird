@@ -79,6 +79,9 @@ fn parse_detail_response(outcome: bloodybird.lib.twitter_client_read.HttpOutcome
                 .Some(v) => v,
                 .None => return TweetDetailResponse { success: false, data: .None, error: .Some("Invalid JSON response") },
             }
+            if bloodybird.lib.twitter_client_read.json_is_null(data) {
+                return TweetDetailResponse { success: false, data: .None, error: .Some("Invalid JSON response") }
+            }
             match bloodybird.lib.twitter_client_read.json_errors_joined(data.clone(), ", ") {
                 .Some(message) => {
                     if !has_usable_data(data.clone()) {

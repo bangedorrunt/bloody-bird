@@ -220,3 +220,72 @@ test "read: sort_tweets_by_created_at is stable and ascending" {
     assert sorted[2].id == "4"
     assert sorted[3].id == "1"
 }
+
+fn bytes_to_str(bs: Vec<u8>) -> str {
+    let b: std.bytes.Bytes = std.bytes.Bytes.from_vec(bs.clone())
+    try {
+        b.to_str()?
+    } catch {
+        std.Malformed { .. } => "",
+    }
+}
+
+test "read: fetch_with_retry clamps huge, zero and negative Retry-After without trapping" {
+    let st = bloodybird.lib.test_support.fake_state([
+        bloodybird.lib.test_support.ok_reply_headers(429, "slow", [("retry-after", "99999999999999999999")]),
+        bloodybird.lib.test_support.ok_reply_headers(429, "slow", [("retry-after", "0")]),
+        bloodybird.lib.test_support.ok_reply(200, "ok"),
+    ])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.Random.Fixed, std.sys.Clock.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        let client = bloodybird.lib.test_support.make_client()
+        let req = bloodybird.lib.transport.TransportRequest { method: "GET", url: "https://example.test/", headers: [], body: bloodybird.lib.transport.TransportBody.Empty, timeout_ms: .None }
+        let outcome = fetch_with_retry(client, req)
+        match outcome {
+            HttpOutcome.Ok { status, body, .. } => {
+                assert status == 200
+                assert body == "ok"
+            },
+            _ => assert false,
+        }
+    }
+    assert bloodybird.lib.test_support.request_count(handle) == 3
+
+    let st2 = bloodybird.lib.test_support.fake_state([
+        bloodybird.lib.test_support.ok_reply_headers(429, "slow", [("retry-after", "-5")]),
+        bloodybird.lib.test_support.ok_reply(200, "ok"),
+    ])
+    let handle2 = std.sync.Shared.share(st2)
+    defer std.sync.Shared.release_mutex(handle2)
+    provide { std.sys.Random.Fixed, std.sys.Clock.Fixed, bloodybird.lib.transport.Transport.Fake(st2) } {
+        let client = bloodybird.lib.test_support.make_client()
+        let req = bloodybird.lib.transport.TransportRequest { method: "GET", url: "https://example.test/", headers: [], body: bloodybird.lib.transport.TransportBody.Empty, timeout_ms: .None }
+        let outcome = fetch_with_retry(client, req)
+        match outcome {
+            HttpOutcome.Ok { status, .. } => assert status == 200,
+            _ => assert false,
+        }
+    }
+    assert bloodybird.lib.test_support.request_count(handle2) == 2
+}
+
+test "read: sort_tweets_by_created_at treats invalid dates as equal" {
+    let t1 = bloodybird.lib.test_support.tweet_at("1", "a", "u", "not-a-date")
+    let t2 = bloodybird.lib.test_support.tweet_at("2", "b", "u", "2024-01-03T00:00:00.000Z")
+    let t3 = bloodybird.lib.test_support.tweet_at("3", "c", "u", "2024-01-01T00:00:00.000Z")
+    let sorted = sort_tweets_by_created_at([t1, t2, t3])
+    assert sorted.len() == 3
+    assert sorted[0].id == "1"
+    assert sorted[1].id == "3"
+    assert sorted[2].id == "2"
+}
+
+test "read: contains_query_unspecified accepts JS whitespace" {
+    let nbsp: str = bytes_to_str([0xC2u8, 0xA0u8])
+    let s: str = "query:${nbsp}unspecified"
+    assert contains_query_unspecified(s) == true
+    let bom: str = bytes_to_str([0xEFu8, 0xBBu8, 0xBFu8])
+    assert contains_query_unspecified("query:${bom}unspecified") == true
+    assert contains_query_unspecified("query:xunspecified") == false
+}

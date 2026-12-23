@@ -112,6 +112,10 @@ fn fetch_search_page(
                         continue
                     },
                 }
+                if bloodybird.lib.twitter_client_read.json_is_null(data) {
+                    last_error = .Some("Invalid JSON response")
+                    continue
+                }
                 match bloodybird.lib.twitter_client_read.json_errors_joined(data.clone(), ", ") {
                     .Some(message) => {
                         let should_refresh: bool = bloodybird.lib.twitter_client_read.json_errors_any_code(data.clone(), "GRAPHQL_VALIDATION_FAILED")

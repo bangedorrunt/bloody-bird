@@ -146,3 +146,22 @@ test "search: empty results and HTTP errors" {
         assert (second.error ?? "").contains("HTTP 500")
     }
 }
+
+test "search: rejects JSON null body" {
+    let st = bloodybird.lib.test_support.fake_state([
+        bloodybird.lib.test_support.ok_reply(200, "null"),
+        bloodybird.lib.test_support.ok_reply(200, "null"),
+        bloodybird.lib.test_support.ok_reply(200, "null"),
+        bloodybird.lib.test_support.ok_reply(200, "null"),
+        bloodybird.lib.test_support.ok_reply(200, "null"),
+    ])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = bloodybird.lib.test_support.make_client()
+        let result = bloodybird.lib.twitter_client_search.search(mut client, "test", 10, bloodybird.lib.twitter_client_types.SearchFetchOptions { include_raw: false })
+        assert result.success == false
+        assert result.error == .Some("Invalid JSON response")
+    }
+}

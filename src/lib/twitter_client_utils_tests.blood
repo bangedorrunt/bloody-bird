@@ -452,3 +452,19 @@ test "utils: include_raw propagates to quoted tweets and instruction parsing" {
     assert tweets.len() == 1
     assert tweets[0].raw is .Some(_)
 }
+
+test "utils: extract_media nullish and falsy edge cases" {
+    let null_ext = result("{\"legacy\":{\"extended_entities\":{\"media\":null},\"entities\":{\"media\":[{\"type\":\"photo\",\"media_url_https\":\"https://pbs.twimg.com/media/e.jpg\"}]}}}")
+    assert bloodybird.lib.twitter_client_utils.extract_media(.Some(null_ext))[0].url == "https://pbs.twimg.com/media/e.jpg"
+    let falsy_large = result("{\"legacy\":{\"extended_entities\":{\"media\":[{\"type\":\"photo\",\"media_url_https\":\"https://pbs.twimg.com/media/f.jpg\",\"sizes\":{\"large\":null,\"medium\":{\"w\":640,\"h\":480},\"small\":false}}]}}}")
+    let fl = bloodybird.lib.twitter_client_utils.extract_media(.Some(falsy_large))[0].clone()
+    assert fl.width == .Some(640)
+    assert fl.height == .Some(480)
+    assert fl.preview_url == .None
+    let no_variants = result("{\"legacy\":{\"extended_entities\":{\"media\":[{\"type\":\"video\",\"media_url_https\":\"https://pbs.twimg.com/thumb.jpg\",\"video_info\":{\"duration_millis\":5000}}]}}}")
+    let nv = bloodybird.lib.twitter_client_utils.extract_media(.Some(no_variants))[0].clone()
+    assert nv.video_url == .None
+    assert nv.duration_ms == .None
+    let null_variants = result("{\"legacy\":{\"extended_entities\":{\"media\":[{\"type\":\"video\",\"media_url_https\":\"https://pbs.twimg.com/thumb.jpg\",\"video_info\":{\"duration_millis\":5000,\"variants\":null}}]}}}")
+    assert bloodybird.lib.twitter_client_utils.extract_media(.Some(null_variants))[0].duration_ms == .None
+}

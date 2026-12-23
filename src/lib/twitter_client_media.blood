@@ -137,32 +137,60 @@ pub fn parse_media_id(body: str) -> Option<str> {
     }
 }
 
-/// Mirrors reading `processing_info` from a FINALIZE or STATUS body.
-pub fn parse_processing_info(body: str) -> ProcessingInfo {
+/// Reads `processing_info` from a FINALIZE or STATUS body. `Err` means the body was not
+/// JSON (the reference's `await resp.json()` throws and the upload fails); `Ok` with
+/// `present = false` means JSON without a truthy `processing_info`.
+pub fn parse_processing_info_checked(body: str) -> Result<ProcessingInfo, str> {
     let data: std.json.Value = match bloodybird.lib.twitter_client_read.parse_json(body) {
         .Some(v) => v,
-        .None => return ProcessingInfo { present: false },
+        .None => return .Err("Invalid JSON response"),
+    }
+    if bloodybird.lib.twitter_client_read.json_is_null(data) {
+        return .Err("Invalid JSON response")
     }
     let info: std.json.Value = match bloodybird.lib.twitter_client_read.json_get(data, "processing_info") {
         .Some(v) => v,
-        .None => return ProcessingInfo { present: false },
+        .None => return .Ok(ProcessingInfo { present: false }),
     }
-    let state: Option<str> = bloodybird.lib.twitter_client_read.json_get_str(info.clone(), "state")
-    let check_after: Option<f64> = bloodybird.lib.twitter_client_read.json_get_f64(info.clone(), "check_after_secs")
-    let error_message: Option<str> = match bloodybird.lib.twitter_client_read.json_get(info.clone(), "error") {
-        .Some(err) => bloodybird.lib.twitter_client_read.json_get_str(err.clone(), "message"),
+    let truthy: bool = match info.clone() {
+        std.json.Value.Null => false,
+        std.json.Value.Bool { value } => value,
+        std.json.Value.Number { value } => try {
+            let n: f64 = std.num.parse_f64(value.text)?
+            n != 0.0 && !std.f64.is_nan(n)
+        } catch {
+            std.Malformed { .. } => false,
+        },
+        std.json.Value.Str { value } => value.len() > 0,
+        _ => true,
+    }
+    if !truthy {
+        return .Ok(ProcessingInfo { present: false })
+    }
+    let state: Option<str> = bloodybird.lib.twitter_client_read.json_get_str(info, "state")
+    let check_after: Option<f64> = bloodybird.lib.twitter_client_read.json_get_f64(info, "check_after_secs")
+    let error_message: Option<str> = match bloodybird.lib.twitter_client_read.json_get(info, "error") {
+        .Some(err) => bloodybird.lib.twitter_client_read.json_get_str(err, "message"),
         .None => .None,
     }
     let error_name: Option<str> = match bloodybird.lib.twitter_client_read.json_get(info, "error") {
         .Some(err) => bloodybird.lib.twitter_client_read.json_get_str(err, "name"),
         .None => .None,
     }
-    ProcessingInfo {
+    .Ok(ProcessingInfo {
         present: true,
         state,
         check_after_secs: check_after,
         error_message,
         error_name,
+    })
+}
+
+/// Mirrors reading `processing_info` from a FINALIZE or STATUS body.
+pub fn parse_processing_info(body: str) -> ProcessingInfo {
+    match parse_processing_info_checked(body) {
+        .Ok(info) => info,
+        .Err(_) => ProcessingInfo { present: false },
     }
 }
 
@@ -177,13 +205,19 @@ pub fn initial_should_poll(info: ProcessingInfo) -> bool {
     }
 }
 
-/// Mirrors `Math.max(1, check_after_secs) * 1000` with a 2s default.
+/// Mirrors `Math.max(1, check_after_secs) * 1000` with a 2s default, including Node's
+/// `setTimeout` clamp to 1ms for delays outside 1..=2147483647.
 pub fn poll_delay_ms(info: ProcessingInfo) -> u64 {
     match info.check_after_secs {
         .Some(v) => {
             if std.f64.is_finite(v) {
                 let secs: f64 = if v > 1.0 { v } else { 1.0 }
-                (secs * 1000.0).to_u64()
+                let ms: f64 = secs * 1000.0
+                if ms > 2147483647.0 {
+                    1
+                } else {
+                    ms.to_u64()
+                }
             } else {
                 2000
             }
@@ -356,7 +390,10 @@ pub fn upload_media(
             body
         },
     }
-    let info: ProcessingInfo = parse_processing_info(finalize_body)
+    let info: ProcessingInfo = match parse_processing_info_checked(finalize_body) {
+        .Ok(v) => v,
+        .Err(e) => return upload_failure(e),
+    }
     if initial_should_poll(info) {
         let attempts: u64 = 0
         while attempts < 20 {
@@ -372,7 +409,10 @@ pub fn upload_media(
                     if !bloodybird.lib.twitter_client_read.is_ok(status) {
                         return upload_failure(bloodybird.lib.twitter_client_read.http_error_message(status, body))
                     }
-                    let next_info: ProcessingInfo = parse_processing_info(body)
+                    let next_info: ProcessingInfo = match parse_processing_info_checked(body) {
+                        .Ok(v) => v,
+                        .Err(e) => return upload_failure(e),
+                    }
                     if !next_info.present {
                         break
                     }

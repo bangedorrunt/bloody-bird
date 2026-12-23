@@ -215,3 +215,15 @@ test "filterAuthorOnly property: every result has the bookmark author" {
         all_alice
     }
 }
+
+test "filterFullChain: invalid dates compare equal and preserve order" {
+    let root = make_tweet("1", "not-a-date", .None, "1")
+    let reply = make_tweet("2", "2020-01-02T00:00:00Z", .Some("1"), "1")
+    let bookmark = make_tweet("3", "2020-01-03T00:00:00Z", .Some("2"), "1")
+    let tweets: Vec<bloodybird.types.tweet.Tweet> = []
+    tweets.push(reply)
+    tweets.push(root)
+    tweets.push(bookmark.clone())
+    let result = bloodybird.lib.thread_filters.filter_full_chain(tweets, bookmark, .{})
+    assert ids(result) == ["2", "1", "3"]
+}

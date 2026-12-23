@@ -282,28 +282,32 @@ fn prefix_200(text: str) -> str {
 }
 
 fn json_str_field(v: std.json.Value, key: str) -> Option<str> {
-    try {
-        let nested = std.json.Value.get(v, key)?
-        match nested {
-            std.json.Value.Str { value } => {
-                if value.len() > 0 { .Some(value.clone()) } else { .None }
-            },
-            _ => .None,
-        }
-    } catch {
-        NotFound { .. } => .None,
+    match std.json.Value.get_view(v, key) {
+        .Some(std.json.Value.Str { value }) => {
+            if value.len() > 0 { .Some(value.clone()) } else { .None }
+        },
+        _ => .None,
     }
 }
 
-fn json_nested_str(v: std.json.Value, outer: str, inner: str) -> Option<str> {
-    try {
-        let nested = std.json.Value.get(v, outer)?
-        match nested {
-            std.json.Value.Object { .. } => json_str_field(nested, inner),
+/// A string field including the empty string (mirrors `typeof x === 'string'`).
+fn json_raw_str_field(v: std.json.Value, key: str) -> Option<str> {
+    match std.json.Value.get_view(v, key) {
+        .Some(std.json.Value.Str { value }) => .Some(value.clone()),
+        _ => .None,
+    }
+}
+
+fn json_raw_nested_str(v: std.json.Value, outer: str, inner: str) -> Option<str> {
+    match std.json.Value.get_view(v, outer) {
+        .Some(inner_v) => match inner_v {
+            std.json.Value.Object { .. } => match std.json.Value.get_view(inner_v, inner) {
+                .Some(std.json.Value.Str { value }) => .Some(value.clone()),
+                _ => .None,
+            },
             _ => .None,
-        }
-    } catch {
-        NotFound { .. } => .None,
+        },
+        .None => .None,
     }
 }
 
@@ -313,26 +317,29 @@ fn parse_current_user_json(raw: str) -> Option<bloodybird.lib.twitter_client_typ
     } catch {
         std.json.Bad { .. } => return .None,
     }
-    let username: Option<str> = match json_str_field(data.clone(), "screen_name") {
+    let username: Option<str> = match json_raw_str_field(data, "screen_name") {
         .Some(v) => .Some(v),
-        .None => json_nested_str(data.clone(), "user", "screen_name"),
+        .None => json_raw_nested_str(data, "user", "screen_name"),
     }
-    let name: Option<str> = match json_str_field(data.clone(), "name") {
+    let name: Option<str> = match json_raw_str_field(data, "name") {
         .Some(v) => .Some(v),
-        .None => json_nested_str(data.clone(), "user", "name"),
+        .None => json_raw_nested_str(data, "user", "name"),
     }
-    let user_id: Option<str> = match json_str_field(data.clone(), "user_id") {
+    let user_id: Option<str> = match json_raw_str_field(data, "user_id") {
         .Some(v) => .Some(v),
-        .None => match json_str_field(data.clone(), "user_id_str") {
+        .None => match json_raw_str_field(data, "user_id_str") {
             .Some(v) => .Some(v),
-            .None => match json_nested_str(data.clone(), "user", "id_str") {
+            .None => match json_raw_nested_str(data, "user", "id_str") {
                 .Some(v) => .Some(v),
-                .None => json_nested_str(data, "user", "id"),
+                .None => json_raw_nested_str(data, "user", "id"),
             },
         },
     }
     match (username, user_id) {
         (.Some(u), .Some(id)) => {
+            if u.len() == 0 || id.len() == 0 {
+                return .None
+            }
             let final_name: str = match name {
                 .Some(n) => {
                     if n.len() > 0 { n } else { u.clone() }

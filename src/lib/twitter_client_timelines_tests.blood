@@ -167,3 +167,20 @@ test "timelines: bookmark folder rejects cursor pagination" {
         assert result.error == .Some("Bookmark folder pagination rejected the cursor parameter")
     }
 }
+
+test "timelines: rejects JSON null body" {
+    let st = bloodybird.lib.test_support.fake_state([
+        bloodybird.lib.test_support.ok_reply(200, "null"),
+        bloodybird.lib.test_support.ok_reply(200, "null"),
+        bloodybird.lib.test_support.ok_reply(200, "null"),
+    ])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = bloodybird.lib.test_support.make_client()
+        let result = bloodybird.lib.twitter_client_timelines.get_bookmarks(mut client, 20, bloodybird.lib.twitter_client_types.TimelineFetchOptions { include_raw: false })
+        assert result.success == false
+        assert result.error == .Some("Invalid JSON response")
+    }
+}

@@ -96,5 +96,49 @@ pub fn number_to_string(v: f64) -> str {
             return "${i}"
         }
     }
-    std.text.show(v)
+    js_format_show(std.text.show(v))
+}
+
+/// Re-formats `std.text.show`'s shortest scientific/decimal output to match JS
+/// `Number.prototype.toString`: decimal for 1e-6 <= |v| < 1e21, `e+`/`e-` otherwise.
+fn js_format_show(raw: str) -> str {
+    let e_pos: u64 = try {
+        raw.find("e")?
+    } catch {
+        NotFound { .. } => return raw.clone(),
+    }
+    let mantissa: str = raw[0..e_pos].clone()
+    let exp_text: str = raw[e_pos + 1..].clone()
+    let exp: i64 = parse_int_prefix(exp_text) ?? 0
+    if exp >= 21 {
+        return "${mantissa}e+${exp}"
+    }
+    if exp <= -7 {
+        return "${mantissa}e${exp}"
+    }
+    let negative: bool = mantissa.len() > 0 && mantissa.byte(0) == '-'
+    let body: str = if negative { mantissa[1..].clone() } else { mantissa.clone() }
+    let digits: str = body.replace(".", "")
+    let out: str = if negative { "-" } else { "" }
+    if exp >= 0 {
+        let point: u64 = 1u64 + exp.to_u64()
+        if digits.len() <= point {
+            out.push(digits.clone())
+            for _ in digits.len()..point {
+                out.push("0")
+            }
+        } else {
+            out.push(digits[0..point].clone())
+            out.push(".")
+            out.push(digits[point..].clone())
+        }
+    } else {
+        out.push("0.")
+        let zeros: u64 = (-exp - 1).to_u64()
+        for _ in 0..zeros {
+            out.push("0")
+        }
+        out.push(digits.clone())
+    }
+    out
 }

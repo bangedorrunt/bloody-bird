@@ -103,3 +103,50 @@ test "users: GraphQL errors are surfaced" {
         assert result.error == .Some("User not found")
     }
 }
+
+test "users: REST fallback keeps empty id_str and formats numeric ids" {
+    let rest = "{\"users\":[{\"id_str\":\"\",\"id\":123,\"screen_name\":\"alice\"},{\"id\":1000.0,\"screen_name\":\"bob\"},{\"id\":1e21,\"screen_name\":\"carol\"},{\"id\":0,\"screen_name\":\"dave\"},{\"id\":123,\"screen_name\":\"\"},{\"id_str\":\"55\",\"screen_name\":\"eve\"}],\"next_cursor_str\":\"0\"}"
+    let replies: Vec<bloodybird.lib.transport.FakeReply> = []
+    replies.push(bloodybird.lib.test_support.ok_reply(404, "not found"))
+    for _ in 0..4 {
+        replies.push(bloodybird.lib.test_support.ok_reply(404, "not found"))
+    }
+    replies.push(bloodybird.lib.test_support.ok_reply(404, "not found"))
+    replies.push(bloodybird.lib.test_support.ok_reply(200, rest))
+    let st = bloodybird.lib.test_support.fake_state(replies)
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = bloodybird.lib.test_support.make_client()
+        let result = bloodybird.lib.twitter_client_users.get_following(mut client, "42", 20, .None)
+        assert result.success == true
+        assert result.users.len() == 4
+        assert result.users[0].id == "1000"
+        assert result.users[0].username == "bob"
+        assert result.users[1].id == "1e+21"
+        assert result.users[1].username == "carol"
+        assert result.users[2].id == "0"
+        assert result.users[2].username == "dave"
+        assert result.users[3].id == "55"
+        assert result.users[3].username == "eve"
+        assert result.next_cursor == .None
+    }
+}
+
+test "users: rejects JSON null body" {
+    let st = bloodybird.lib.test_support.fake_state([
+        bloodybird.lib.test_support.ok_reply(200, "null"),
+        bloodybird.lib.test_support.ok_reply(200, "null"),
+        bloodybird.lib.test_support.ok_reply(200, "null"),
+    ])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = bloodybird.lib.test_support.make_client()
+        let result = bloodybird.lib.twitter_client_users.get_following(mut client, "42", 20, .None)
+        assert result.success == false
+        assert result.error == .Some("Invalid JSON response")
+    }
+}

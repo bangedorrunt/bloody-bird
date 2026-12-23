@@ -74,6 +74,10 @@ fn fetch_user_tweets_page(
                         continue
                     },
                 }
+                if bloodybird.lib.twitter_client_read.json_is_null(data) {
+                    last_error = .Some("Invalid JSON response")
+                    continue
+                }
                 let instructions: Option<std.json.Value> = bloodybird.lib.twitter_client_read.json_nested(data.clone(), ["data", "user", "result", "timeline", "timeline", "instructions"])
                 match bloodybird.lib.twitter_client_read.json_errors_joined(data, ", ") {
                     .Some(message) => {
@@ -149,7 +153,13 @@ pub fn get_user_tweets_paged(
     }
     let effective_max_pages: u64 = match options.max_pages {
         .Some(m) => {
-            if m < hard_max_pages { m } else { hard_max_pages }
+            if m == 0 {
+                1
+            } else if m < hard_max_pages {
+                m
+            } else {
+                hard_max_pages
+            }
         },
         .None => {
             if computed_max_pages < hard_max_pages { computed_max_pages } else { hard_max_pages }

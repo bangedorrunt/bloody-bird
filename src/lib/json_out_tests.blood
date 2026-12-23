@@ -142,3 +142,21 @@ test "json_out: string map and array helpers" {
     let items = bloodybird.lib.twitter_client_read.json_as_list(av) ?? []
     assert items.len() == 2
 }
+
+test "json_out: numeric list createdAt is normalized like JSON.stringify" {
+    let list = bloodybird.lib.twitter_client_types.TwitterList {
+        id: "99",
+        name: "Tech",
+        created_at: .Some("1e3"),
+        created_at_is_number: true,
+    }
+    let lv = parse(bloodybird.lib.json_out.list_json(list))
+    assert bloodybird.lib.twitter_client_read.json_get_u64(lv, "createdAt") == .Some(1000)
+    let raw = bloodybird.lib.json_out.list_json(bloodybird.lib.twitter_client_types.TwitterList {
+        id: "99",
+        name: "Tech",
+        created_at: .Some("1e3"),
+        created_at_is_number: true,
+    })
+    assert raw.contains("\"createdAt\":1000")
+}

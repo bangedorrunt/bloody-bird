@@ -16,14 +16,14 @@ pub fn json_get(v: std.json.Value, key: str) -> Option<std.json.Value> {
 }
 
 pub fn json_get_str(v: std.json.Value, key: str) -> Option<str> {
-    match json_get(v, key) {
+    match std.json.Value.get_view(v, key) {
         .Some(std.json.Value.Str { value }) => .Some(value.clone()),
         _ => .None,
     }
 }
 
 pub fn json_get_f64(v: std.json.Value, key: str) -> Option<f64> {
-    match json_get(v, key) {
+    match std.json.Value.get_view(v, key) {
         .Some(std.json.Value.Number { value }) => try {
             .Some(std.num.parse_f64(value.text)?)
         } catch {
@@ -47,7 +47,7 @@ pub fn json_get_u64(v: std.json.Value, key: str) -> Option<u64> {
 }
 
 pub fn json_get_bool(v: std.json.Value, key: str) -> Option<bool> {
-    match json_get(v, key) {
+    match std.json.Value.get_view(v, key) {
         .Some(std.json.Value.Bool { value }) => .Some(value),
         _ => .None,
     }
@@ -75,19 +75,26 @@ pub fn json_get_list(v: std.json.Value, key: str) -> Option<Vec<std.json.Value>>
 }
 
 pub fn json_nested(v: std.json.Value, path: Vec<str>) -> Option<std.json.Value> {
-    let cur: std.json.Value = v.clone()
+    let cur: view std.json.Value = v
     for i in 0..path.len() {
-        match json_get(cur.clone(), path[i]) {
+        match std.json.Value.get_view(cur, path[i]) {
             .Some(next) => cur = next,
             .None => return .None,
         }
     }
-    .Some(cur)
+    .Some(cur.to_owned())
 }
 
 pub fn json_nested_str(v: std.json.Value, path: Vec<str>) -> Option<str> {
-    match json_nested(v, path) {
-        .Some(std.json.Value.Str { value }) => .Some(value.clone()),
+    let cur: view std.json.Value = v
+    for i in 0..path.len() {
+        match std.json.Value.get_view(cur, path[i]) {
+            .Some(next) => cur = next,
+            .None => return .None,
+        }
+    }
+    match cur {
+        std.json.Value.Str { value } => .Some(value.clone()),
         _ => .None,
     }
 }
@@ -98,6 +105,12 @@ pub fn parse_json(body: str) -> Option<std.json.Value> {
     } catch {
         std.json.Bad { .. } => .None,
     }
+}
+
+/// True when a parsed body is JSON `null`. The reference accesses fields on the parsed
+/// value directly, so a `null` body throws and is caught as a request error.
+pub fn json_is_null(v: std.json.Value) -> bool {
+    v is std.json.Value.Null
 }
 
 fn error_items(v: std.json.Value) -> Vec<std.json.Value> {
@@ -150,6 +163,40 @@ fn lower_ascii(s: str) -> str {
     }
 }
 
+/// Byte length of a JavaScript `\s` whitespace character at `i`, or 0.
+pub fn js_ws_len(s: str, i: u64) -> u64 {
+    if i >= s.len() {
+        return 0
+    }
+    let b: u8 = s.byte(i)
+    if b == 0x09 || b == 0x0A || b == 0x0B || b == 0x0C || b == 0x0D || b == 0x20 {
+        return 1
+    }
+    if b == 0xC2 && i + 1 < s.len() && s.byte(i + 1) == 0xA0 {
+        return 2
+    }
+    if b == 0xE1 && i + 2 < s.len() && s.byte(i + 1) == 0x9A && s.byte(i + 2) == 0x80 {
+        return 3
+    }
+    if b == 0xE2 && i + 2 < s.len() {
+        let b1: u8 = s.byte(i + 1)
+        let b2: u8 = s.byte(i + 2)
+        if b1 == 0x80 && ((b2 >= 0x80 && b2 <= 0x8A) || b2 == 0xA8 || b2 == 0xA9 || b2 == 0xAF) {
+            return 3
+        }
+        if b1 == 0x81 && b2 == 0x9F {
+            return 3
+        }
+    }
+    if b == 0xE3 && i + 2 < s.len() && s.byte(i + 1) == 0x80 && s.byte(i + 2) == 0x80 {
+        return 3
+    }
+    if b == 0xEF && i + 2 < s.len() && s.byte(i + 1) == 0xBB && s.byte(i + 2) == 0xBF {
+        return 3
+    }
+    0
+}
+
 /// Mirrors `/query:\s*unspecified/i` (all occurrences, JS whitespace).
 pub fn contains_query_unspecified(s: str) -> bool {
     let lower: str = lower_ascii(s)
@@ -163,12 +210,11 @@ pub fn contains_query_unspecified(s: str) -> bool {
         }
         let mut_i: u64 = pos + needle.len()
         while mut_i < lower.len() {
-            let b: u8 = lower.byte(mut_i)
-            if b == ' ' || b == '\t' || b == '\n' || b == '\r' || b == 0x0bu8 || b == 0x0cu8 {
-                mut_i += 1
-            } else {
+            let ws: u64 = js_ws_len(lower, mut_i)
+            if ws == 0 {
                 break
             }
+            mut_i += ws
         }
         let rest: view str = lower[mut_i..]
         if rest.starts_with("unspecified") {
@@ -402,11 +448,10 @@ pub fn fetch_with_retry(
                 let delay_ms: u64 = match retry_after {
                     .Some(raw) => match bloodybird.lib.jsnum.parse_int_prefix(raw) {
                         .Some(v) => {
-                            if v < 0 {
-                                0
+                            if v <= 0 || v > 2147483 {
+                                1
                             } else {
-                                let ms: u64 = v.to_u64() * 1000
-                                if ms > 2147483647 { 1 } else { ms }
+                                v.to_u64() * 1000
                             }
                         },
                         .None => backoff_ms(attempt),
@@ -599,35 +644,50 @@ pub fn paginate_tweets(
     paginate_tweets_with_sleep(limit, max_pages, start_cursor, page_delay_ms, fetch_page, { ms: u64 => std.time.sleep(std.time.millis(ms.to_i64())) })
 }
 
-fn created_at_ms(tweet: bloodybird.types.tweet.Tweet) -> i64 {
-    match tweet.created_at {
+/// `Date.parse(createdAt)` key: missing/empty dates are 0, invalid dates are NaN (None).
+fn created_at_key(created_at: Option<str>) -> Option<i64> {
+    match created_at {
         .Some(raw) => {
             if raw.len() == 0 {
-                0
+                .Some(0)
             } else {
-                bloodybird.lib.date.parse_date_ms(raw) ?? 0
+                bloodybird.lib.date.parse_date_ms(raw)
             }
         },
-        .None => 0,
+        .None => .Some(0),
     }
 }
 
-/// Stable ascending sort by `createdAt` (missing dates sort as 0).
+/// Stable ascending sort by `createdAt`. Mirrors the JS comparator: missing dates sort as 0,
+/// and a comparison involving an invalid date is NaN (treated as equal, preserving order).
 pub fn sort_tweets_by_created_at(tweets: Vec<bloodybird.types.tweet.Tweet>) -> Vec<bloodybird.types.tweet.Tweet> {
     let out: Vec<bloodybird.types.tweet.Tweet> = []
+    let keys: Vec<Option<i64>> = []
     for i in 0..tweets.len() {
         out.push(tweets[i].clone())
+        keys.push(created_at_key(tweets[i].created_at.clone()))
     }
     // Insertion sort keeps equal timestamps in their original order (JS Array.sort is stable).
     for i in 1..out.len() {
         let key: bloodybird.types.tweet.Tweet = out[i].clone()
-        let key_ms: i64 = created_at_ms(key.clone())
+        let key_ms: Option<i64> = keys[i].clone()
         let mut_j: i64 = i.to_i64()
-        while mut_j > 0 && created_at_ms(out[(mut_j - 1).to_u64()].clone()) > key_ms {
-            out[mut_j.to_u64()] = out[(mut_j - 1).to_u64()].clone()
+        while mut_j > 0 {
+            let prev: u64 = (mut_j - 1).to_u64()
+            let prev_ms: Option<i64> = keys[prev].clone()
+            let greater: bool = match (prev_ms.clone(), key_ms.clone()) {
+                (.Some(x), .Some(y)) => x > y,
+                _ => false,
+            }
+            if !greater {
+                break
+            }
+            out[mut_j.to_u64()] = out[prev].clone()
+            keys[mut_j.to_u64()] = prev_ms
             mut_j -= 1
         }
         out[mut_j.to_u64()] = key
+        keys[mut_j.to_u64()] = key_ms
     }
     out
 }

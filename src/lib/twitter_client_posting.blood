@@ -36,7 +36,14 @@ pub fn format_errors_from_data(data: std.json.Value) -> Option<str> {
         let item: std.json.Value = items[i].clone()
         let message: str = bloodybird.lib.twitter_client_read.json_get_str(item.clone(), "message") ?? ""
         let formatted: str = match bloodybird.lib.twitter_client_read.json_get(item, "code") {
-            .Some(std.json.Value.Number { value }) => "${message} (${value.text})",
+            .Some(std.json.Value.Number { value }) => {
+                let code_text: str = try {
+                    bloodybird.lib.jsnum.number_to_string(std.num.parse_f64(value.text)?)
+                } catch {
+                    std.Malformed { .. } => value.text.clone(),
+                }
+                "${message} (${code_text})"
+            },
             _ => message.clone(),
         }
         parts.push(formatted)
@@ -75,6 +82,9 @@ pub fn create_tweet_outcome(status: u16, body: str) -> CreateOutcome {
     let data: std.json.Value = match bloodybird.lib.twitter_client_read.parse_json(body) {
         .Some(v) => v,
         .None => return CreateOutcome.Failure { error: "Invalid JSON response" },
+    }
+    if bloodybird.lib.twitter_client_read.json_is_null(data) {
+        return CreateOutcome.Failure { error: "Invalid JSON response" }
     }
     match format_errors_from_data(data.clone()) {
         .Some(errors_text) => {
@@ -146,7 +156,14 @@ pub fn status_update_input_from_variables(variables_json: str) -> Option<StatusU
                 for i in 0..entities.len() {
                     match bloodybird.lib.twitter_client_read.json_get(entities[i].clone(), "media_id") {
                         .Some(std.json.Value.Str { value }) => ids.push(value.clone()),
-                        .Some(std.json.Value.Number { value }) => ids.push(value.text.clone()),
+                        .Some(std.json.Value.Number { value }) => {
+                            let id_text: str = try {
+                                bloodybird.lib.jsnum.number_to_string(std.num.parse_f64(value.text)?)
+                            } catch {
+                                std.Malformed { .. } => value.text.clone(),
+                            }
+                            ids.push(id_text)
+                        },
                         _ => (),
                     }
                 }
@@ -194,6 +211,9 @@ pub fn parse_status_update_response(status: u16, body: str) -> bloodybird.lib.tw
         .Some(v) => v,
         .None => return bloodybird.lib.twitter_client_types.TweetResult.Failure { error: "Invalid JSON response" },
     }
+    if bloodybird.lib.twitter_client_read.json_is_null(data) {
+        return bloodybird.lib.twitter_client_types.TweetResult.Failure { error: "Invalid JSON response" }
+    }
     match format_errors_from_data(data.clone()) {
         .Some(errors_text) => bloodybird.lib.twitter_client_types.TweetResult.Failure { error: errors_text },
         .None => {
@@ -201,7 +221,13 @@ pub fn parse_status_update_response(status: u16, body: str) -> bloodybird.lib.tw
                 .Some(std.json.Value.Str { value }) => .Some(value.clone()),
                 _ => match bloodybird.lib.twitter_client_read.json_get(data, "id") {
                     .Some(std.json.Value.Str { value }) => .Some(value.clone()),
-                    .Some(std.json.Value.Number { value }) => .Some(value.text.clone()),
+                    .Some(std.json.Value.Number { value }) => try {
+                        .Some(bloodybird.lib.jsnum.number_to_string(std.num.parse_f64(value.text)?))
+                    } catch {
+                        std.Malformed { .. } => .Some(value.text.clone()),
+                    },
+                    .Some(std.json.Value.Bool { value }) => .Some(if value { "true" } else { "false" }),
+                    .Some(std.json.Value.Null) => .Some("null"),
                     _ => .None,
                 },
             }

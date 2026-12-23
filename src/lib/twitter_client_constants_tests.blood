@@ -41,3 +41,42 @@ test "constants: target operations preserve fallback source order" {
     assert ops[1] == "CreateRetweet"
     assert ops[28] == "AboutAccountQuery"
 }
+
+fn bytes_to_str(bs: Vec<u8>) -> str {
+    let b: std.bytes.Bytes = std.bytes.Bytes.from_vec(bs.clone())
+    try {
+        b.to_str()?
+    } catch {
+        std.Malformed { .. } => "",
+    }
+}
+
+test "constants: extractors backtrack to later candidates" {
+    assert bloodybird.lib.twitter_client_constants.extract_screen_name(r#""screen_name":"" "screen_name":"bob""#) == .Some("bob")
+    assert bloodybird.lib.twitter_client_constants.extract_screen_name(r#""screen_name":"unterminated"#) == .None
+    assert bloodybird.lib.twitter_client_constants.extract_user_id(r#""user_id":"abc" "user_id" : "123""#) == .Some("123")
+    assert bloodybird.lib.twitter_client_constants.extract_user_id(r#""user_id": 12x "user_id": "45""#) == .Some("45")
+    assert bloodybird.lib.twitter_client_constants.extract_settings_name(r#""name":"bad\ "name":"good""#) == .Some("bad\\ ")
+}
+
+test "constants: extract_user_id accepts JS whitespace" {
+    let nbsp: str = bytes_to_str([0xC2u8, 0xA0u8])
+    let bom: str = bytes_to_str([0xEFu8, 0xBBu8, 0xBFu8])
+    let ideo: str = bytes_to_str([0xE3u8, 0x80u8, 0x80u8])
+    assert bloodybird.lib.twitter_client_constants.extract_user_id("\"user_id\"${nbsp}:${nbsp}\"42\"") == .Some("42")
+    assert bloodybird.lib.twitter_client_constants.extract_user_id("\"user_id\"${bom}:${ideo}\"7\"") == .Some("7")
+}
+
+test "constants: extract_name_raw follows JS dot line-terminator rules" {
+    let nl: str = bytes_to_str([0x0Au8])
+    let cr: str = bytes_to_str([0x0Du8])
+    let ls: str = bytes_to_str([0xE2u8, 0x80u8, 0xA8u8])
+    let ps: str = bytes_to_str([0xE2u8, 0x80u8, 0xA9u8])
+    assert bloodybird.lib.twitter_client_constants.extract_name_raw("\"name\":\"bad\\${nl}name\",\"name\":\"good\"") == .Some("good")
+    assert bloodybird.lib.twitter_client_constants.extract_name_raw("\"name\":\"bad\\${cr}name\",\"name\":\"good\"") == .Some("good")
+    assert bloodybird.lib.twitter_client_constants.extract_name_raw("\"name\":\"bad\\${ls}name\",\"name\":\"good\"") == .Some("good")
+    assert bloodybird.lib.twitter_client_constants.extract_name_raw("\"name\":\"bad\\${ps}name\",\"name\":\"good\"") == .Some("good")
+    assert bloodybird.lib.twitter_client_constants.extract_name_raw("\"name\":\"line1${nl}line2\"") == .Some("line1${nl}line2")
+    assert bloodybird.lib.twitter_client_constants.extract_name_raw("\"name\":\"a\\\\\",\"name\":\"b\"") == .Some("a\\\\")
+    assert bloodybird.lib.twitter_client_constants.extract_name_raw("\"name\":\"a\\\"b\"") == .Some("a\\\"b")
+}

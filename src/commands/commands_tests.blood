@@ -701,3 +701,57 @@ test "commands: help lists all 24 commands" {
         assert help.contains(cmds[i].name.clone())
     }
 }
+
+test "commands: bookmarks sort-chronological treats invalid dates as equal" {
+    let page = bloodybird.lib.test_support.bookmarks_body([
+        bloodybird.lib.test_support.timeline_tweet_entry("3", "third", "alice", "2024-01-03T00:00:00.000Z"),
+        bloodybird.lib.test_support.timeline_tweet_entry("1", "invalid", "bob", "not-a-date"),
+        bloodybird.lib.test_support.timeline_tweet_entry("2", "second", "carol", "2024-01-01T00:00:00.000Z"),
+    ])
+    let st = bloodybird.lib.test_support.fake_state([bloodybird.lib.test_support.ok_reply(200, page)])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    let env = bloodybird.lib.test_support.test_env()
+    provide { std.sys.Env.Fixed(bloodybird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st), bloodybird.lib.cookies.BrowserCookieProvider.Fake(bloodybird.lib.cookies.FakeBrowserCookies {}) } {
+        bloodybird.lib.test_support.seed_cache()
+        let sink = bloodybird.cli.shared.CliSink {}
+        let code = bloodybird.commands.bookmarks.run_bookmarks(parsed(["bookmarks", "--count", "3", "--sort-chronological", "--json"]), ctx_for(["bookmarks", "--count", "3", "--sort-chronological", "--json"], env), mut sink)
+        assert code == 0
+        let out: str = bloodybird.lib.test_support.sink_stdout(sink)
+        let p3: u64 = try { out.find("\"id\": \"3\"")? } catch { NotFound { .. } => 999999u64 }
+        let p1: u64 = try { out.find("\"id\": \"1\"")? } catch { NotFound { .. } => 999999u64 }
+        let p2: u64 = try { out.find("\"id\": \"2\"")? } catch { NotFound { .. } => 999999u64 }
+        assert p3 < p1 && p1 < p2
+    }
+}
+
+test "commands: user-tweets validates flags in TypeScript order" {
+    let st = bloodybird.lib.test_support.fake_state([])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    let env = bloodybird.lib.test_support.test_env()
+    provide { std.sys.Env.Fixed(bloodybird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st), bloodybird.lib.cookies.BrowserCookieProvider.Fake(bloodybird.lib.cookies.FakeBrowserCookies {}) } {
+        bloodybird.lib.test_support.seed_cache()
+        let s1 = bloodybird.cli.shared.CliSink {}
+        let c1 = bloodybird.commands.user_tweets.run_user_tweets(parsed(["user-tweets", "@alice", "--max-pages", "11", "--delay", "abc"]), ctx_for(["user-tweets", "@alice", "--max-pages", "11", "--delay", "abc"], env.clone()), mut s1)
+        assert c1 == 2
+        assert bloodybird.lib.test_support.sink_stderr(s1).contains("Invalid --delay")
+        let s2 = bloodybird.cli.shared.CliSink {}
+        let c2 = bloodybird.commands.user_tweets.run_user_tweets(parsed(["user-tweets", "@alice", "--max-pages", "11", "--count", "0"]), ctx_for(["user-tweets", "@alice", "--max-pages", "11", "--count", "0"], env.clone()), mut s2)
+        assert c2 == 2
+        assert bloodybird.lib.test_support.sink_stderr(s2).contains("Invalid --count. Expected a positive integer.")
+        let s3 = bloodybird.cli.shared.CliSink {}
+        let c3 = bloodybird.commands.user_tweets.run_user_tweets(parsed(["user-tweets", "@alice", "--max-pages", "11", "--count", "201"]), ctx_for(["user-tweets", "@alice", "--max-pages", "11", "--count", "201"], env.clone()), mut s3)
+        assert c3 == 2
+        assert bloodybird.lib.test_support.sink_stderr(s3).contains("Max 200 tweets")
+        let s4 = bloodybird.cli.shared.CliSink {}
+        let c4 = bloodybird.commands.user_tweets.run_user_tweets(parsed(["user-tweets", "@alice", "--max-pages", "11"]), ctx_for(["user-tweets", "@alice", "--max-pages", "11"], env.clone()), mut s4)
+        assert c4 == 2
+        assert bloodybird.lib.test_support.sink_stderr(s4).contains("max: 10")
+        let s5 = bloodybird.cli.shared.CliSink {}
+        let c5 = bloodybird.commands.user_tweets.run_user_tweets(parsed(["user-tweets", "@alice", "--max-pages", "0", "--delay", "abc"]), ctx_for(["user-tweets", "@alice", "--max-pages", "0", "--delay", "abc"], env), mut s5)
+        assert c5 == 2
+        assert bloodybird.lib.test_support.sink_stderr(s5).contains("Invalid --max-pages. Expected a positive integer.")
+    }
+    assert bloodybird.lib.test_support.request_count(handle) == 0
+}

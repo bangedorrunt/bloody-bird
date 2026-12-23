@@ -17,6 +17,9 @@ priv fn parse_mutation_response(outcome: bloodybird.lib.twitter_client_read.Http
                 .Some(v) => v,
                 .None => return bloodybird.lib.twitter_client_types.BookmarkMutationResult.Failure { error: "Invalid JSON response" },
             }
+            if bloodybird.lib.twitter_client_read.json_is_null(data) {
+                return bloodybird.lib.twitter_client_types.BookmarkMutationResult.Failure { error: "Invalid JSON response" }
+            }
             match bloodybird.lib.twitter_client_read.json_errors_joined(data, ", ") {
                 .Some(message) => bloodybird.lib.twitter_client_types.BookmarkMutationResult.Failure { error: message },
                 .None => bloodybird.lib.twitter_client_types.BookmarkMutationResult.Success,

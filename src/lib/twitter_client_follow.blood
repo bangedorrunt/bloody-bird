@@ -83,8 +83,14 @@ pub fn parse_follow_rest_response(status: u16, body: str) -> FollowRestOutcome {
                         _ => .None,
                     }
                     let code_text: str = match code_value {
-                        .Some(std.json.Value.Number { value }) => value.text.clone(),
+                        .Some(std.json.Value.Number { value }) => try {
+                            bloodybird.lib.jsnum.number_to_string(std.num.parse_f64(value.text)?)
+                        } catch {
+                            std.Malformed { .. } => value.text.clone(),
+                        },
                         .Some(std.json.Value.Str { value }) => value.clone(),
+                        .Some(std.json.Value.Bool { value }) => if value { "true" } else { "false" },
+                        .Some(std.json.Value.Null) => "null",
                         _ => "undefined",
                     }
                     if code_num == .Some(160.0) {
@@ -106,6 +112,9 @@ pub fn parse_follow_rest_response(status: u16, body: str) -> FollowRestOutcome {
     let data: std.json.Value = match bloodybird.lib.twitter_client_read.parse_json(body) {
         .Some(v) => v,
         .None => return FollowRestOutcome.Retry { error: "Invalid JSON response" },
+    }
+    if bloodybird.lib.twitter_client_read.json_is_null(data) {
+        return FollowRestOutcome.Retry { error: "Invalid JSON response" }
     }
     match bloodybird.lib.twitter_client_read.json_errors_joined(data.clone(), ", ") {
         .Some(message) => return FollowRestOutcome.Retry { error: message },
@@ -142,6 +151,9 @@ pub fn parse_follow_graphql_response(status: u16, body: str) -> FollowGraphqlOut
     let data: std.json.Value = match bloodybird.lib.twitter_client_read.parse_json(body) {
         .Some(v) => v,
         .None => return FollowGraphqlOutcome.Retry { error: "Invalid JSON response", had404: false },
+    }
+    if bloodybird.lib.twitter_client_read.json_is_null(data) {
+        return FollowGraphqlOutcome.Retry { error: "Invalid JSON response", had404: false }
     }
     match bloodybird.lib.twitter_client_read.json_errors_joined(data.clone(), ", ") {
         .Some(message) => return FollowGraphqlOutcome.Retry { error: message, had404: false },

@@ -137,3 +137,61 @@ test "user lookup: about account surfaces HTTP errors" {
         assert (result.error ?? "").contains("HTTP 500")
     }
 }
+
+test "user lookup: REST fallback keeps empty id_str and formats numeric id" {
+    let st = bloodybird.lib.test_support.fake_state([
+        bloodybird.lib.test_support.ok_reply(500, "e1"),
+        bloodybird.lib.test_support.ok_reply(500, "e2"),
+        bloodybird.lib.test_support.ok_reply(500, "e3"),
+        bloodybird.lib.test_support.ok_reply(200, "{\"id_str\":\"\",\"id\":123,\"screen_name\":\"alice\"}"),
+        bloodybird.lib.test_support.ok_reply(200, "{\"id\":1000.0,\"screen_name\":\"bob\"}"),
+    ])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        let client = bloodybird.lib.test_support.make_client()
+        let result = bloodybird.lib.twitter_client_user_lookup.get_user_id_by_username(mut client, "alice")
+        assert result.success == true
+        assert result.user_id == .Some("1000")
+        assert result.username == .Some("bob")
+    }
+    assert bloodybird.lib.test_support.request_count(handle) == 5
+}
+
+test "user lookup: REST fallback rejects zero id and accepts string id" {
+    let st = bloodybird.lib.test_support.fake_state([
+        bloodybird.lib.test_support.ok_reply(500, "e1"),
+        bloodybird.lib.test_support.ok_reply(500, "e2"),
+        bloodybird.lib.test_support.ok_reply(500, "e3"),
+        bloodybird.lib.test_support.ok_reply(200, "{\"id\":0,\"screen_name\":\"zero\"}"),
+        bloodybird.lib.test_support.ok_reply(200, "{\"id\":\"77\",\"screen_name\":\"str\"}"),
+    ])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        let client = bloodybird.lib.test_support.make_client()
+        let result = bloodybird.lib.twitter_client_user_lookup.get_user_id_by_username(mut client, "alice")
+        assert result.success == true
+        assert result.user_id == .Some("77")
+        assert result.username == .Some("str")
+    }
+    assert bloodybird.lib.test_support.request_count(handle) == 5
+}
+
+test "user lookup: rejects JSON null bodies" {
+    let st = bloodybird.lib.test_support.fake_state([
+        bloodybird.lib.test_support.ok_reply(200, "null"),
+        bloodybird.lib.test_support.ok_reply(200, "null"),
+        bloodybird.lib.test_support.ok_reply(200, "null"),
+        bloodybird.lib.test_support.ok_reply(200, "null"),
+        bloodybird.lib.test_support.ok_reply(200, "null"),
+    ])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        let client = bloodybird.lib.test_support.make_client()
+        let result = bloodybird.lib.twitter_client_user_lookup.get_user_id_by_username(mut client, "alice")
+        assert result.success == false
+        assert result.error == .Some("Invalid JSON response")
+    }
+}

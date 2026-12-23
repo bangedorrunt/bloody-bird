@@ -20,7 +20,7 @@ pub fn run_user_tweets(
         }
         bloodybird.lib.jsnum.parse_int_prefix(text)
     }
-    let max_pages: Option<u64> = match bloodybird.cli.validate.validate_user_tweets_max_pages(parsed.value("max_pages")) {
+    let max_pages: Option<u64> = match bloodybird.cli.validate.validate_user_tweets_max_pages_positive(parsed.value("max_pages")) {
         .Ok(v) => v,
         .Err(e) => {
             sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}${e}")
@@ -50,6 +50,15 @@ pub fn run_user_tweets(
     if count_u64 > 200 {
         sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}Invalid --count. Max 200 tweets per run (safety cap: 10 pages). Use --cursor to continue.")
         return 2
+    }
+    match max_pages {
+        .Some(v) => {
+            if v > 10 {
+                sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}Invalid --max-pages. Expected a positive integer (max: 10).")
+                return 2
+            }
+        },
+        .None => (),
     }
     let username: str = match bloodybird.cli.validate.validate_handle(handle.clone()) {
         .Ok(h) => h,
