@@ -52,7 +52,7 @@ loaded by an external consumer. `blood build` at the repository root builds
 Add it to a consumer package with the capabilities it needs:
 
 ```bash
-blood pkg add github:bangedorrunt/bloodybird@<rev> --name bird \
+blood pkg add github:bangedorrunt/bloody-bird@<rev> --name bird \
   --caps Clock,Env,Fs,Net,Process,Random,Scheduler,Stdio
 ```
 
