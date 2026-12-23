@@ -5,26 +5,38 @@ namespace bloodybird.lib.twitter_client_base
 // ---------------------------------------------------------------------------
 
 pub fn json_escape(s: str) -> str {
-    let out: std.bytes.Bytes = std.bytes.Bytes.new()
-    for i in 0..s.len() {
-        let b: u8 = s.byte(i)
-        if b == '"' {
-            out.push_str("\\\"")
-        } else if b == '\\' {
-            out.push_str("\\\\")
-        } else if b == '\n' {
-            out.push_str("\\n")
-        } else if b == '\r' {
-            out.push_str("\\r")
-        } else if b == '\t' {
-            out.push_str("\\t")
-        } else if b < 0x20u8 {
-            out.push_str("\\u00")
-            out.push_byte(std.enc.hex_digit_lower((b >> 4).to_u64()))
-            out.push_byte(std.enc.hex_digit_lower((b & 0x0fu8).to_u64()))
-        } else {
-            out.push_byte(b)
+    let b: [u8] = s
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(b.len() + 16)
+    let run_start: u64 = 0
+    let i: u64 = 0
+    while i < b.len() {
+        let c: u8 = b[i]
+        let needs: bool = c == '"' || c == '\\' || c == '\n' || c == '\r' || c == '\t' || c < 0x20u8
+        if needs {
+            if i > run_start {
+                out.push_bytes(b[run_start..i])
+            }
+            if c == '"' {
+                out.push_str("\\\"")
+            } else if c == '\\' {
+                out.push_str("\\\\")
+            } else if c == '\n' {
+                out.push_str("\\n")
+            } else if c == '\r' {
+                out.push_str("\\r")
+            } else if c == '\t' {
+                out.push_str("\\t")
+            } else {
+                out.push_str("\\u00")
+                out.push_byte(std.enc.hex_digit_lower((c >> 4).to_u64()))
+                out.push_byte(std.enc.hex_digit_lower((c & 0x0fu8).to_u64()))
+            }
+            run_start = i + 1
         }
+        i += 1
+    }
+    if run_start < b.len() {
+        out.push_bytes(b[run_start..])
     }
     std.bytes.Bytes.into_vec(move out).to_str() ?? ""
 }
@@ -37,14 +49,15 @@ pub fn json_string(s: str) -> str {
 pub fn bool_map_to_json(m: Map<str, bool>) -> str {
     let out: std.bytes.Bytes = std.bytes.Bytes.new()
     out.push_str("{")
-    let entries: Vec<(str, bool)> = m.entries()
-    for i in 0..entries.len() {
+    let keys: [str] = m.keys_view()
+    let values: [bool] = m.values_view()
+    for i in 0..keys.len() {
         if i > 0 {
             out.push_str(",")
         }
-        out.push_str(json_string(entries[i].0.clone()))
+        out.push_str(json_string(keys[i]))
         out.push_str(":")
-        if entries[i].1 {
+        if values[i] {
             out.push_str("true")
         } else {
             out.push_str("false")
@@ -523,7 +536,7 @@ priv fn first_graphql_error(body: str) -> Option<str> {
                 if xs.len() == 0 {
                     return .None
                 }
-                match json_str_field(xs[0].clone(), "message") {
+                match json_str_field(xs[0], "message") {
                     .Some(m) => .Some(m),
                     .None => .Some("GraphQL error"),
                 }
@@ -556,7 +569,7 @@ priv fn graphql_post_once(
 ) -> GraphqlAttempt needs { bloodybird.lib.transport.Transport, std.sys.Random } {
     let url: str = "${bloodybird.lib.twitter_client_constants.TWITTER_API_BASE}/${query_id}/${operation}"
     let body: str = graphql_body(query_id, variables_json, features_json, extra_fields_json)
-    let headers: Vec<(str, str)> = get_json_headers(client.clone())
+    let headers: Vec<(str, str)> = get_json_headers(client)
     let req: bloodybird.lib.transport.TransportRequest = bloodybird.lib.transport.TransportRequest { method: "POST", url, headers, body: bloodybird.lib.transport.TransportBody.Json(body), timeout_ms: .None }
     let response: bloodybird.lib.transport.TransportResponse = try {
         fetch_with_timeout(client, req)?

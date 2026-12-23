@@ -34,7 +34,7 @@ pub fn format_errors_from_data(data: std.json.Value) -> Option<str> {
     let parts: Vec<str> = []
     for i in 0..items.len() {
         let item: std.json.Value = items[i].clone()
-        let message: str = bloodybird.lib.twitter_client_read.json_get_str(item.clone(), "message") ?? ""
+        let message: str = bloodybird.lib.twitter_client_read.json_get_str(item, "message") ?? ""
         let formatted: str = match bloodybird.lib.twitter_client_read.json_get(item, "code") {
             .Some(std.json.Value.Number { value }) => {
                 let code_text: str = try {
@@ -54,7 +54,7 @@ pub fn format_errors_from_data(data: std.json.Value) -> Option<str> {
 pub fn has_code_226(data: std.json.Value) -> bool {
     let items: Vec<std.json.Value> = json_errors_list(data)
     for i in 0..items.len() {
-        match bloodybird.lib.twitter_client_read.json_get(items[i].clone(), "code") {
+        match bloodybird.lib.twitter_client_read.json_get(items[i], "code") {
             .Some(std.json.Value.Number { value }) => {
                 let parsed: Option<f64> = try {
                     .Some(std.num.parse_f64(value.text)?)
@@ -141,11 +141,11 @@ pub fn status_update_input_from_variables(variables_json: str) -> Option<StatusU
         .Some(x) => x,
         .None => return .None,
     }
-    let text: str = bloodybird.lib.twitter_client_read.json_get_str(v.clone(), "tweet_text") ?? ""
+    let text: str = bloodybird.lib.twitter_client_read.json_get_str(v, "tweet_text") ?? ""
     if text.len() == 0 {
         return .None
     }
-    let in_reply: Option<str> = match bloodybird.lib.twitter_client_read.json_get(v.clone(), "reply") {
+    let in_reply: Option<str> = match bloodybird.lib.twitter_client_read.json_get(v, "reply") {
         .Some(reply) => bloodybird.lib.twitter_client_read.json_get_str(reply, "in_reply_to_tweet_id"),
         .None => .None,
     }
@@ -154,7 +154,7 @@ pub fn status_update_input_from_variables(variables_json: str) -> Option<StatusU
             .Some(entities) => {
                 let ids: Vec<str> = []
                 for i in 0..entities.len() {
-                    match bloodybird.lib.twitter_client_read.json_get(entities[i].clone(), "media_id") {
+                    match bloodybird.lib.twitter_client_read.json_get(entities[i], "media_id") {
                         .Some(std.json.Value.Str { value }) => ids.push(value.clone()),
                         .Some(std.json.Value.Number { value }) => {
                             let id_text: str = try {
@@ -217,7 +217,7 @@ pub fn parse_status_update_response(status: u16, body: str) -> bloodybird.lib.tw
     match format_errors_from_data(data.clone()) {
         .Some(errors_text) => bloodybird.lib.twitter_client_types.TweetResult.Failure { error: errors_text },
         .None => {
-            let tweet_id: Option<str> = match bloodybird.lib.twitter_client_read.json_get(data.clone(), "id_str") {
+            let tweet_id: Option<str> = match bloodybird.lib.twitter_client_read.json_get(data, "id_str") {
                 .Some(std.json.Value.Str { value }) => .Some(value.clone()),
                 _ => match bloodybird.lib.twitter_client_read.json_get(data, "id") {
                     .Some(std.json.Value.Str { value }) => .Some(value.clone()),
@@ -336,7 +336,7 @@ fn create_tweet(
     let query_id: str = bloodybird.lib.twitter_client_base.get_query_id(mut client, "CreateTweet") ?? ""
     let url_with_operation: str = "${bloodybird.lib.twitter_client_constants.TWITTER_API_BASE}/${query_id}/CreateTweet"
     let body: str = bloodybird.lib.twitter_client_base.graphql_body(query_id, variables_json.clone(), features_json.clone(), .None)
-    let outcome: bloodybird.lib.twitter_client_read.HttpOutcome = post_json_with_referer(client.clone(), url_with_operation, body)
+    let outcome: bloodybird.lib.twitter_client_read.HttpOutcome = post_json_with_referer(client, url_with_operation, body)
     match outcome {
         bloodybird.lib.twitter_client_read.HttpOutcome.Err { message } => {
             bloodybird.lib.twitter_client_types.TweetResult.Failure { error: message.clone() }
@@ -347,7 +347,7 @@ fn create_tweet(
                 let refreshed_id: str = bloodybird.lib.twitter_client_base.get_query_id(mut client, "CreateTweet") ?? ""
                 let refreshed_url: str = "${bloodybird.lib.twitter_client_constants.TWITTER_API_BASE}/${refreshed_id}/CreateTweet"
                 let refreshed_body: str = bloodybird.lib.twitter_client_base.graphql_body(refreshed_id, variables_json.clone(), features_json.clone(), .None)
-                let retry_outcome: bloodybird.lib.twitter_client_read.HttpOutcome = post_json_with_referer(client.clone(), refreshed_url, refreshed_body.clone())
+                let retry_outcome: bloodybird.lib.twitter_client_read.HttpOutcome = post_json_with_referer(client, refreshed_url, refreshed_body.clone())
                 match retry_outcome {
                     bloodybird.lib.twitter_client_read.HttpOutcome.Err { message } => {
                         return bloodybird.lib.twitter_client_types.TweetResult.Failure { error: message.clone() }

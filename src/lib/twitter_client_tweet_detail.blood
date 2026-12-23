@@ -50,7 +50,7 @@ fn detail_field_toggles() -> Map<str, bool> {
 }
 
 fn has_usable_data(data: std.json.Value) -> bool {
-    match bloodybird.lib.twitter_client_read.json_nested(data.clone(), ["data", "tweetResult", "result"]) {
+    match bloodybird.lib.twitter_client_read.json_nested(data, ["data", "tweetResult", "result"]) {
         .Some(std.json.Value.Null) => (),
         .Some(_) => return true,
         .None => (),
@@ -82,7 +82,7 @@ fn parse_detail_response(outcome: bloodybird.lib.twitter_client_read.HttpOutcome
             if bloodybird.lib.twitter_client_read.json_is_null(data) {
                 return TweetDetailResponse { success: false, data: .None, error: .Some("Invalid JSON response") }
             }
-            match bloodybird.lib.twitter_client_read.json_errors_joined(data.clone(), ", ") {
+            match bloodybird.lib.twitter_client_read.json_errors_joined(data, ", ") {
                 .Some(message) => {
                     if !has_usable_data(data.clone()) {
                         return TweetDetailResponse { success: false, data: .None, error: .Some(message.clone()) }
@@ -197,31 +197,54 @@ fn fetch_user_article_plain_text(
                 .Some(v) => v,
                 .None => return ArticleFallback {},
             }
-            let instructions: Vec<std.json.Value> = match bloodybird.lib.twitter_client_read.json_nested(data, ["data", "user", "result", "timeline", "timeline", "instructions"]) {
-                .Some(inner) => bloodybird.lib.twitter_client_read.json_as_list(inner) ?? [],
-                .None => [],
+            let instructions: view std.json.Value = match bloodybird.lib.twitter_client_read.json_nested_view(data, ["data", "user", "result", "timeline", "timeline", "instructions"]) {
+                .Some(inner) => inner,
+                .None => return ArticleFallback {},
             }
-            for i in 0..instructions.len() {
-                let entries: Vec<std.json.Value> = bloodybird.lib.twitter_client_read.json_get_list(instructions[i].clone(), "entries") ?? []
-                for j in 0..entries.len() {
-                    let result: std.json.Value = match bloodybird.lib.twitter_client_read.json_nested(entries[j].clone(), ["content", "itemContent", "tweet_results", "result"]) {
+            let instruction_count: u64 = match instructions {
+                std.json.Value.List { items } => std.buf.len(items),
+                _ => 0,
+            }
+            for i in 0..instruction_count {
+                let instruction: view std.json.Value = match std.json.Value.at_view(instructions, i) {
+                    .Some(v) => v,
+                    .None => continue,
+                }
+                let entries_view: view std.json.Value = match bloodybird.lib.twitter_client_read.json_get_view(instruction, "entries") {
+                    .Some(v) => v,
+                    .None => continue,
+                }
+                let entry_count: u64 = match entries_view {
+                    std.json.Value.List { items } => std.buf.len(items),
+                    _ => 0,
+                }
+                for j in 0..entry_count {
+                    let entry: view std.json.Value = match std.json.Value.at_view(entries_view, j) {
                         .Some(v) => v,
                         .None => continue,
                     }
-                    if bloodybird.lib.twitter_client_read.json_get_str(result.clone(), "rest_id") != .Some(tweet_id.clone()) {
+                    let result: view std.json.Value = match bloodybird.lib.twitter_client_read.json_nested_view(entry, ["content", "itemContent", "tweet_results", "result"]) {
+                        .Some(v) => v,
+                        .None => continue,
+                    }
+                    let matches: bool = match bloodybird.lib.twitter_client_read.json_get_str(result, "rest_id") {
+                        .Some(id) => id == tweet_id,
+                        .None => false,
+                    }
+                    if !matches {
                         continue
                     }
-                    let article: std.json.Value = match bloodybird.lib.twitter_client_read.json_get(result.clone(), "article") {
+                    let article: view std.json.Value = match bloodybird.lib.twitter_client_read.json_get_view(result, "article") {
                         .Some(v) => v,
                         .None => continue,
                     }
-                    let article_result: Option<std.json.Value> = bloodybird.lib.twitter_client_read.json_nested(article.clone(), ["article_results", "result"])
+                    let article_result: Option<view std.json.Value> = bloodybird.lib.twitter_client_read.json_nested_view(article, ["article_results", "result"])
                     let title: Option<str> = bloodybird.lib.twitter_client_utils.first_text([
-                        match article_result.clone() {
+                        match article_result {
                             .Some(ar) => bloodybird.lib.twitter_client_read.json_get_str(ar, "title"),
                             .None => .None,
                         },
-                        bloodybird.lib.twitter_client_read.json_get_str(article.clone(), "title"),
+                        bloodybird.lib.twitter_client_read.json_get_str(article, "title"),
                     ])
                     let plain_text: Option<str> = bloodybird.lib.twitter_client_utils.first_text([
                         match article_result {
@@ -263,22 +286,26 @@ pub fn get_tweet(
         .Some(v) => v,
         .None => std.json.Value.Null,
     }
-    let tweet_result: Option<bloodybird.lib.twitter_client_types.GraphqlTweetResult> = match bloodybird.lib.twitter_client_read.json_nested(data.clone(), ["tweetResult", "result"]) {
+    let tweet_result: Option<bloodybird.lib.twitter_client_types.GraphqlTweetResult> = match bloodybird.lib.twitter_client_read.json_nested(data, ["tweetResult", "result"]) {
         .Some(v) => .Some(bloodybird.lib.twitter_client_types.GraphqlTweetResult { raw: v }),
-        .None => bloodybird.lib.twitter_client_utils.find_tweet_in_instructions(detail_instructions(data.clone()), tweet_id.clone()),
+        .None => bloodybird.lib.twitter_client_utils.find_tweet_in_instructions_view(
+            bloodybird.lib.twitter_client_read.json_nested_view(data, ["threaded_conversation_with_injections_v2", "instructions"]),
+            tweet_id,
+        ),
     }
-    let mapped: Option<bloodybird.types.tweet.Tweet> = bloodybird.lib.twitter_client_utils.map_tweet_result(tweet_result.clone(), bloodybird.lib.twitter_client_types.MapTweetOptions {
+    let mapped: Option<bloodybird.types.tweet.Tweet> = bloodybird.lib.twitter_client_utils.map_tweet_result(tweet_result, bloodybird.lib.twitter_client_types.MapTweetOptions {
         quote_depth: client.quote_depth,
         include_raw: options.include_raw,
     })
+    let article_text: Option<str> = bloodybird.lib.twitter_client_utils.extract_article_text(tweet_result)
     match mapped {
         .Some(mut_tweet) => {
             let mut_tweet_out: bloodybird.types.tweet.Tweet = mut_tweet
-            match tweet_result.clone() {
+            match tweet_result {
                 .Some(tr) => {
-                    match bloodybird.lib.twitter_client_read.json_get(tr.raw.clone(), "article") {
+                    match bloodybird.lib.twitter_client_read.json_get_view(tr.raw, "article") {
                         .Some(article) => {
-                            let article_result: Option<std.json.Value> = bloodybird.lib.twitter_client_read.json_nested(article.clone(), ["article_results", "result"])
+                            let article_result: Option<view std.json.Value> = bloodybird.lib.twitter_client_read.json_nested_view(article, ["article_results", "result"])
                             let title: Option<str> = bloodybird.lib.twitter_client_utils.first_text([
                                 match article_result {
                                     .Some(ar) => bloodybird.lib.twitter_client_read.json_get_str(ar, "title"),
@@ -286,8 +313,7 @@ pub fn get_tweet(
                                 },
                                 bloodybird.lib.twitter_client_read.json_get_str(article, "title"),
                             ])
-                            let article_text: Option<str> = bloodybird.lib.twitter_client_utils.extract_article_text(.Some(tr.clone()))
-                            let needs_fallback: bool = match title.clone() {
+                            let needs_fallback: bool = match title {
                                 .Some(t) => match article_text {
                                     .Some(text) => text.trim() == t.trim(),
                                     .None => true,
@@ -295,7 +321,7 @@ pub fn get_tweet(
                                 .None => false,
                             }
                             if needs_fallback {
-                                let user_id: Option<str> = bloodybird.lib.twitter_client_read.json_nested_str(tr.raw.clone(), ["core", "user_results", "result", "rest_id"])
+                                let user_id: Option<str> = bloodybird.lib.twitter_client_read.json_nested_str(tr.raw, ["core", "user_results", "result", "rest_id"])
                                 match user_id {
                                     .Some(uid) => {
                                         let fallback: ArticleFallback = fetch_user_article_plain_text(mut client, uid, tweet_id.clone())

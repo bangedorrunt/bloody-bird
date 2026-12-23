@@ -71,65 +71,65 @@ test "utils: collect_text_fields property - every collected value is trimmed non
 // ---------------------------------------------------------------------------
 
 test "utils: render_content_state undefined and empty" {
-    assert bloodybird.lib.twitter_client_utils.render_content_state(.None) == .None
-    assert bloodybird.lib.twitter_client_utils.render_content_state(.Some(parse("{\"blocks\":[],\"entityMap\":[]}"))) == .None
+    assert render_content_state(.None) == .None
+    assert render_content_state(.Some(parse("{\"blocks\":[],\"entityMap\":[]}"))) == .None
 }
 
 test "utils: render_content_state paragraphs and headers" {
     let v = parse("{\"blocks\":[{\"key\":\"1\",\"type\":\"unstyled\",\"text\":\"First paragraph\",\"entityRanges\":[],\"inlineStyleRanges\":[]},{\"key\":\"2\",\"type\":\"unstyled\",\"text\":\"Second paragraph\",\"entityRanges\":[],\"inlineStyleRanges\":[]}],\"entityMap\":[]}")
-    assert bloodybird.lib.twitter_client_utils.render_content_state(.Some(v)) == .Some("First paragraph\n\nSecond paragraph")
+    assert render_content_state(.Some(v)) == .Some("First paragraph\n\nSecond paragraph")
     let h1 = parse("{\"blocks\":[{\"key\":\"1\",\"type\":\"header-one\",\"text\":\"Main Title\",\"entityRanges\":[],\"inlineStyleRanges\":[]}],\"entityMap\":[]}")
-    assert bloodybird.lib.twitter_client_utils.render_content_state(.Some(h1)) == .Some("# Main Title")
+    assert render_content_state(.Some(h1)) == .Some("# Main Title")
     let h2 = parse("{\"blocks\":[{\"key\":\"1\",\"type\":\"header-two\",\"text\":\"Section Title\",\"entityRanges\":[],\"inlineStyleRanges\":[]}],\"entityMap\":[]}")
-    assert bloodybird.lib.twitter_client_utils.render_content_state(.Some(h2)) == .Some("## Section Title")
+    assert render_content_state(.Some(h2)) == .Some("## Section Title")
     let h3 = parse("{\"blocks\":[{\"key\":\"1\",\"type\":\"header-three\",\"text\":\"Subsection\",\"entityRanges\":[],\"inlineStyleRanges\":[]}],\"entityMap\":[]}")
-    assert bloodybird.lib.twitter_client_utils.render_content_state(.Some(h3)) == .Some("### Subsection")
+    assert render_content_state(.Some(h3)) == .Some("### Subsection")
 }
 
 test "utils: render_content_state lists and ordered counter reset" {
     let ul = parse("{\"blocks\":[{\"key\":\"1\",\"type\":\"unordered-list-item\",\"text\":\"Item one\",\"entityRanges\":[],\"inlineStyleRanges\":[]},{\"key\":\"2\",\"type\":\"unordered-list-item\",\"text\":\"Item two\",\"entityRanges\":[],\"inlineStyleRanges\":[]}],\"entityMap\":[]}")
-    assert bloodybird.lib.twitter_client_utils.render_content_state(.Some(ul)) == .Some("- Item one\n\n- Item two")
+    assert render_content_state(.Some(ul)) == .Some("- Item one\n\n- Item two")
     let ol = parse("{\"blocks\":[{\"key\":\"1\",\"type\":\"ordered-list-item\",\"text\":\"First step\",\"entityRanges\":[],\"inlineStyleRanges\":[]},{\"key\":\"2\",\"type\":\"ordered-list-item\",\"text\":\"Second step\",\"entityRanges\":[],\"inlineStyleRanges\":[]},{\"key\":\"3\",\"type\":\"ordered-list-item\",\"text\":\"Third step\",\"entityRanges\":[],\"inlineStyleRanges\":[]}],\"entityMap\":[]}")
-    assert bloodybird.lib.twitter_client_utils.render_content_state(.Some(ol)) == .Some("1. First step\n\n2. Second step\n\n3. Third step")
+    assert render_content_state(.Some(ol)) == .Some("1. First step\n\n2. Second step\n\n3. Third step")
     let reset = parse("{\"blocks\":[{\"key\":\"1\",\"type\":\"ordered-list-item\",\"text\":\"First\",\"entityRanges\":[],\"inlineStyleRanges\":[]},{\"key\":\"2\",\"type\":\"ordered-list-item\",\"text\":\"Second\",\"entityRanges\":[],\"inlineStyleRanges\":[]},{\"key\":\"3\",\"type\":\"unstyled\",\"text\":\"Paragraph break\",\"entityRanges\":[],\"inlineStyleRanges\":[]},{\"key\":\"4\",\"type\":\"ordered-list-item\",\"text\":\"New first\",\"entityRanges\":[],\"inlineStyleRanges\":[]}],\"entityMap\":[]}")
-    assert bloodybird.lib.twitter_client_utils.render_content_state(.Some(reset)) == .Some("1. First\n\n2. Second\n\nParagraph break\n\n1. New first")
+    assert render_content_state(.Some(reset)) == .Some("1. First\n\n2. Second\n\nParagraph break\n\n1. New first")
 }
 
 test "utils: render_content_state blockquote and atomic entities" {
     let bq = parse("{\"blocks\":[{\"key\":\"1\",\"type\":\"blockquote\",\"text\":\"A wise quote\",\"entityRanges\":[],\"inlineStyleRanges\":[]}],\"entityMap\":[]}")
-    assert bloodybird.lib.twitter_client_utils.render_content_state(.Some(bq)) == .Some("> A wise quote")
+    assert render_content_state(.Some(bq)) == .Some("> A wise quote")
     let md = parse("{\"blocks\":[{\"key\":\"1\",\"type\":\"atomic\",\"text\":\" \",\"entityRanges\":[{\"key\":0,\"offset\":0,\"length\":1}],\"inlineStyleRanges\":[]}],\"entityMap\":[{\"key\":\"0\",\"value\":{\"type\":\"MARKDOWN\",\"mutability\":\"Mutable\",\"data\":{\"markdown\":\"```bash\\necho \\\"hello\\\"\\n```\"}}}]}")
-    assert bloodybird.lib.twitter_client_utils.render_content_state(.Some(md)) == .Some("```bash\necho \"hello\"\n```")
+    assert render_content_state(.Some(md)) == .Some("```bash\necho \"hello\"\n```")
     let md_obj = parse("{\"blocks\":[{\"key\":\"1\",\"type\":\"atomic\",\"text\":\" \",\"entityRanges\":[{\"key\":0,\"offset\":0,\"length\":1}]}],\"entityMap\":{\"0\":{\"type\":\"MARKDOWN\",\"mutability\":\"Mutable\",\"data\":{\"markdown\":\"```js\\nconsole.log(\\\"ok\\\")\\n```\"}}}}")
-    assert bloodybird.lib.twitter_client_utils.render_content_state(.Some(md_obj)) == .Some("```js\nconsole.log(\"ok\")\n```")
+    assert render_content_state(.Some(md_obj)) == .Some("```js\nconsole.log(\"ok\")\n```")
     let divider = parse("{\"blocks\":[{\"key\":\"1\",\"type\":\"atomic\",\"text\":\" \",\"entityRanges\":[{\"key\":0,\"offset\":0,\"length\":1}],\"inlineStyleRanges\":[]}],\"entityMap\":[{\"key\":\"0\",\"value\":{\"type\":\"DIVIDER\",\"mutability\":\"Immutable\",\"data\":{}}}]}")
-    assert bloodybird.lib.twitter_client_utils.render_content_state(.Some(divider)) == .Some("---")
+    assert render_content_state(.Some(divider)) == .Some("---")
     let tweet = parse("{\"blocks\":[{\"key\":\"1\",\"type\":\"atomic\",\"text\":\" \",\"entityRanges\":[{\"key\":0,\"offset\":0,\"length\":1}],\"inlineStyleRanges\":[]}],\"entityMap\":[{\"key\":\"0\",\"value\":{\"type\":\"TWEET\",\"mutability\":\"Immutable\",\"data\":{\"tweetId\":\"1234567890\"}}}]}")
-    assert bloodybird.lib.twitter_client_utils.render_content_state(.Some(tweet)) == .Some("[Embedded Tweet: https://x.com/i/status/1234567890]")
+    assert render_content_state(.Some(tweet)) == .Some("[Embedded Tweet: https://x.com/i/status/1234567890]")
     let link = parse("{\"blocks\":[{\"key\":\"1\",\"type\":\"atomic\",\"text\":\" \",\"entityRanges\":[{\"key\":0,\"offset\":0,\"length\":1}],\"inlineStyleRanges\":[]}],\"entityMap\":[{\"key\":\"0\",\"value\":{\"type\":\"LINK\",\"mutability\":\"Mutable\",\"data\":{\"url\":\"https://example.com\"}}}]}")
-    assert bloodybird.lib.twitter_client_utils.render_content_state(.Some(link)) == .Some("[Link: https://example.com]")
+    assert render_content_state(.Some(link)) == .Some("[Link: https://example.com]")
     let image = parse("{\"blocks\":[{\"key\":\"1\",\"type\":\"atomic\",\"text\":\" \",\"entityRanges\":[{\"key\":0,\"offset\":0,\"length\":1}],\"inlineStyleRanges\":[]}],\"entityMap\":[{\"key\":\"0\",\"value\":{\"type\":\"IMAGE\",\"mutability\":\"Immutable\",\"data\":{}}}]}")
-    assert bloodybird.lib.twitter_client_utils.render_content_state(.Some(image)) == .Some("[Image]")
+    assert render_content_state(.Some(image)) == .Some("[Image]")
 }
 
 test "utils: render_content_state inline link and multiple links" {
     let inline = parse("{\"blocks\":[{\"key\":\"1\",\"type\":\"unstyled\",\"text\":\"Check out this link for more info\",\"entityRanges\":[{\"key\":0,\"offset\":15,\"length\":4}],\"inlineStyleRanges\":[]}],\"entityMap\":[{\"key\":\"0\",\"value\":{\"type\":\"LINK\",\"mutability\":\"Mutable\",\"data\":{\"url\":\"https://example.com\"}}}]}")
-    assert bloodybird.lib.twitter_client_utils.render_content_state(.Some(inline)) == .Some("Check out this [link](https://example.com) for more info")
+    assert render_content_state(.Some(inline)) == .Some("Check out this [link](https://example.com) for more info")
     let multi = parse("{\"blocks\":[{\"key\":\"1\",\"type\":\"unstyled\",\"text\":\"a b c\",\"entityRanges\":[{\"key\":0,\"offset\":0,\"length\":1},{\"key\":1,\"offset\":4,\"length\":1}],\"inlineStyleRanges\":[]}],\"entityMap\":[{\"key\":\"0\",\"value\":{\"type\":\"LINK\",\"mutability\":\"Mutable\",\"data\":{\"url\":\"https://a\"}}},{\"key\":\"1\",\"value\":{\"type\":\"LINK\",\"mutability\":\"Mutable\",\"data\":{\"url\":\"https://c\"}}}]}")
-    assert bloodybird.lib.twitter_client_utils.render_content_state(.Some(multi)) == .Some("[a](https://a) b [c](https://c)")
+    assert render_content_state(.Some(multi)) == .Some("[a](https://a) b [c](https://c)")
 }
 
 test "utils: render_content_state complex document and graceful gaps" {
     let complex = parse("{\"blocks\":[{\"key\":\"1\",\"type\":\"unstyled\",\"text\":\"Introduction paragraph.\",\"entityRanges\":[],\"inlineStyleRanges\":[]},{\"key\":\"2\",\"type\":\"header-two\",\"text\":\"Getting Started\",\"entityRanges\":[],\"inlineStyleRanges\":[]},{\"key\":\"3\",\"type\":\"ordered-list-item\",\"text\":\"Install dependencies\",\"entityRanges\":[],\"inlineStyleRanges\":[]},{\"key\":\"4\",\"type\":\"ordered-list-item\",\"text\":\"Run the script\",\"entityRanges\":[],\"inlineStyleRanges\":[]},{\"key\":\"5\",\"type\":\"atomic\",\"text\":\" \",\"entityRanges\":[{\"key\":0,\"offset\":0,\"length\":1}],\"inlineStyleRanges\":[]},{\"key\":\"6\",\"type\":\"unstyled\",\"text\":\"Conclusion.\",\"entityRanges\":[],\"inlineStyleRanges\":[]}],\"entityMap\":[{\"key\":\"0\",\"value\":{\"type\":\"MARKDOWN\",\"mutability\":\"Mutable\",\"data\":{\"markdown\":\"```bash\\nnpm install\\n```\"}}}]}")
-    assert bloodybird.lib.twitter_client_utils.render_content_state(.Some(complex)) == .Some("Introduction paragraph.\n\n## Getting Started\n\n1. Install dependencies\n\n2. Run the script\n\n```bash\nnpm install\n```\n\nConclusion.")
+    assert render_content_state(.Some(complex)) == .Some("Introduction paragraph.\n\n## Getting Started\n\n1. Install dependencies\n\n2. Run the script\n\n```bash\nnpm install\n```\n\nConclusion.")
     let skips = parse("{\"blocks\":[{\"key\":\"1\",\"type\":\"unstyled\",\"text\":\"Content\",\"entityRanges\":[],\"inlineStyleRanges\":[]},{\"key\":\"2\",\"type\":\"unstyled\",\"text\":\"   \",\"entityRanges\":[],\"inlineStyleRanges\":[]},{\"key\":\"3\",\"type\":\"unstyled\",\"text\":\"\",\"entityRanges\":[],\"inlineStyleRanges\":[]},{\"key\":\"4\",\"type\":\"unstyled\",\"text\":\"More content\",\"entityRanges\":[],\"inlineStyleRanges\":[]}],\"entityMap\":[]}")
-    assert bloodybird.lib.twitter_client_utils.render_content_state(.Some(skips)) == .Some("Content\n\nMore content")
+    assert render_content_state(.Some(skips)) == .Some("Content\n\nMore content")
     let missing_ranges = parse("{\"blocks\":[{\"key\":\"1\",\"type\":\"unstyled\",\"text\":\"Content\"}],\"entityMap\":[]}")
-    assert bloodybird.lib.twitter_client_utils.render_content_state(.Some(missing_ranges)) == .Some("Content")
+    assert render_content_state(.Some(missing_ranges)) == .Some("Content")
     let missing_entity = parse("{\"blocks\":[{\"key\":\"1\",\"type\":\"unstyled\",\"text\":\"Before\",\"entityRanges\":[],\"inlineStyleRanges\":[]},{\"key\":\"2\",\"type\":\"atomic\",\"text\":\" \",\"entityRanges\":[{\"key\":99,\"offset\":0,\"length\":1}],\"inlineStyleRanges\":[]},{\"key\":\"3\",\"type\":\"unstyled\",\"text\":\"After\",\"entityRanges\":[],\"inlineStyleRanges\":[]}],\"entityMap\":[]}")
-    assert bloodybird.lib.twitter_client_utils.render_content_state(.Some(missing_entity)) == .Some("Before\n\nAfter")
+    assert render_content_state(.Some(missing_entity)) == .Some("Before\n\nAfter")
     let no_ranges = parse("{\"blocks\":[{\"key\":\"1\",\"type\":\"unstyled\",\"text\":\"Before\",\"entityRanges\":[],\"inlineStyleRanges\":[]},{\"key\":\"2\",\"type\":\"atomic\",\"text\":\" \",\"entityRanges\":[],\"inlineStyleRanges\":[]},{\"key\":\"3\",\"type\":\"unstyled\",\"text\":\"After\",\"entityRanges\":[],\"inlineStyleRanges\":[]}],\"entityMap\":[]}")
-    assert bloodybird.lib.twitter_client_utils.render_content_state(.Some(no_ranges)) == .Some("Before\n\nAfter")
+    assert render_content_state(.Some(no_ranges)) == .Some("Before\n\nAfter")
 }
 
 // ---------------------------------------------------------------------------
@@ -353,12 +353,12 @@ test "utils: map_tweet_result rejects missing id, username or text" {
 
 test "utils: unwrap_tweet_result unwraps tweet wrapper" {
     let wrapped = result("{\"tweet\":{\"rest_id\":\"inner\",\"legacy\":{\"full_text\":\"x\"}}}")
-    let unwrapped = bloodybird.lib.twitter_client_utils.unwrap_tweet_result(.Some(wrapped)) ?? result("{}")
+    let unwrapped = unwrap_tweet_result(.Some(wrapped)) ?? result("{}")
     assert bloodybird.lib.twitter_client_utils.field_str(unwrapped.raw, "rest_id") == .Some("inner")
     let plain = result("{\"rest_id\":\"plain\"}")
-    let same = bloodybird.lib.twitter_client_utils.unwrap_tweet_result(.Some(plain)) ?? result("{}")
+    let same = unwrap_tweet_result(.Some(plain)) ?? result("{}")
     assert bloodybird.lib.twitter_client_utils.field_str(same.raw, "rest_id") == .Some("plain")
-    assert bloodybird.lib.twitter_client_utils.unwrap_tweet_result(.None) == .None
+    assert unwrap_tweet_result(.None) == .None
 }
 
 // ---------------------------------------------------------------------------
@@ -367,10 +367,10 @@ test "utils: unwrap_tweet_result unwraps tweet wrapper" {
 
 test "utils: find_tweet_in_instructions finds matching rest_id" {
     let instructions = parse("[{\"entries\":[{\"content\":{\"itemContent\":{\"tweet_results\":{\"result\":{\"rest_id\":\"111\",\"legacy\":{\"full_text\":\"a\"}}}}}},{\"content\":{\"itemContent\":{\"tweet_results\":{\"result\":{\"rest_id\":\"222\",\"legacy\":{\"full_text\":\"b\"}}}}}}]}]")
-    let found = bloodybird.lib.twitter_client_utils.find_tweet_in_instructions(.Some(instructions.clone()), "222") ?? result("{}")
+    let found = find_tweet_in_instructions(.Some(instructions.clone()), "222") ?? result("{}")
     assert bloodybird.lib.twitter_client_utils.field_str(found.raw, "rest_id") == .Some("222")
-    assert bloodybird.lib.twitter_client_utils.find_tweet_in_instructions(.Some(instructions.clone()), "333") == .None
-    assert bloodybird.lib.twitter_client_utils.find_tweet_in_instructions(.None, "222") == .None
+    assert find_tweet_in_instructions(.Some(instructions.clone()), "333") == .None
+    assert find_tweet_in_instructions(.None, "222") == .None
 }
 
 test "utils: collect_tweet_results_from_entry handles all shapes" {
@@ -467,4 +467,13 @@ test "utils: extract_media nullish and falsy edge cases" {
     assert nv.duration_ms == .None
     let null_variants = result("{\"legacy\":{\"extended_entities\":{\"media\":[{\"type\":\"video\",\"media_url_https\":\"https://pbs.twimg.com/thumb.jpg\",\"video_info\":{\"duration_millis\":5000,\"variants\":null}}]}}}")
     assert extract_media(.Some(null_variants))[0].duration_ms == .None
+}
+
+@budget(max_heap_allocs: 0)
+priv fn check_zero_alloc_utils_helpers() -> bool {
+    normalize_quote_depth(.None) == 1 && normalize_quote_depth(.Some(2.9)) == 2 && normalize_quote_depth(.Some(-1.0)) == 0 && normalize_quote_depth(.Some(std.f64.NAN)) == 1
+}
+
+test "utils: normalize_quote_depth allocates nothing" {
+    assert check_zero_alloc_utils_helpers()
 }

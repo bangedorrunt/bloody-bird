@@ -12,14 +12,14 @@ pub fn GraphqlTweetResult.from_value(v: std.json.Value) -> GraphqlTweetResult {
 }
 
 /// Options for `mapTweetResult`.
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct MapTweetOptions {
     pub quote_depth: i64
     pub include_raw: bool = false
 }
 
 /// Options for `parseTweetsFromInstructions`.
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct ParseTweetsOptions {
     pub quote_depth: i64
     pub include_raw: bool = false
@@ -160,7 +160,7 @@ pub struct ListsResult {
 }
 
 /// Mirrors `TimelineFetchOptions`.
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct TimelineFetchOptions {
     pub include_raw: bool = false
 }
@@ -174,7 +174,7 @@ pub struct TimelinePaginationOptions {
 }
 
 /// Mirrors `TweetFetchOptions`.
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct TweetFetchOptions {
     pub include_raw: bool = false
 }
@@ -189,7 +189,7 @@ pub struct TweetDetailPaginationOptions {
 }
 
 /// Mirrors `SearchFetchOptions`.
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct SearchFetchOptions {
     pub include_raw: bool = false
 }
@@ -203,7 +203,7 @@ pub struct SearchPaginationOptions {
 }
 
 /// Mirrors `UserTweetsFetchOptions`.
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct UserTweetsFetchOptions {
     pub include_raw: bool = false
 }
@@ -218,7 +218,7 @@ pub struct UserTweetsPaginationOptions {
 }
 
 /// Mirrors `HomeTimelineFetchOptions`.
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct HomeTimelineFetchOptions {
     pub include_raw: bool = false
 }

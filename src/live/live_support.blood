@@ -183,7 +183,7 @@ priv fn resolve_tweet_id(handle: str) -> str needs { std.sys.Env, std.sys.Proces
         .Some(v) => match bloodybird.lib.twitter_client_read.json_as_list(v) {
             .Some(items) => {
                 if items.len() > 0 {
-                    let id: str = bloodybird.lib.twitter_client_read.json_get_str(items[0].clone(), "id") ?? ""
+                    let id: str = bloodybird.lib.twitter_client_read.json_get_str(items[0], "id") ?? ""
                     if is_digits(id.clone()) {
                         return id
                     }
@@ -201,7 +201,7 @@ priv fn first_id_from_json(stdout: str) -> str {
         .Some(v) => match bloodybird.lib.twitter_client_read.json_as_list(v) {
             .Some(items) => {
                 if items.len() > 0 {
-                    bloodybird.lib.twitter_client_read.json_get_str(items[0].clone(), "id") ?? ""
+                    bloodybird.lib.twitter_client_read.json_get_str(items[0], "id") ?? ""
                 } else {
                     ""
                 }
@@ -270,7 +270,7 @@ priv fn json_has_author(stdout: str, handle: str) -> bool {
         .Some(v) => match bloodybird.lib.twitter_client_read.json_as_list(v) {
             .Some(items) => {
                 for i in 0..items.len() {
-                    let author: Option<std.json.Value> = bloodybird.lib.twitter_client_read.json_get(items[i].clone(), "author")
+                    let author: Option<std.json.Value> = bloodybird.lib.twitter_client_read.json_get(items[i], "author")
                     match author {
                         .Some(a) => {
                             let u: str = bloodybird.lib.twitter_client_read.json_get_str(a, "username") ?? ""
@@ -296,7 +296,7 @@ priv fn json_paged_tweets_ok(stdout: str) -> bool {
                 if tweets.len() == 0 {
                     return false
                 }
-                let id: str = bloodybird.lib.twitter_client_read.json_get_str(tweets[0].clone(), "id") ?? ""
+                let id: str = bloodybird.lib.twitter_client_read.json_get_str(tweets[0], "id") ?? ""
                 id.len() > 0
             },
             .None => false,
@@ -353,7 +353,7 @@ priv fn run_home_following_live() -> bool needs { std.sys.Env, std.sys.Process, 
     if home.exit_code != 0 && home.stderr.contains("OverCapacity") {
         std.time.sleep(std.time.millis(1500))
         let retry = bird_with_cookie_timeout(["home", "--following", "-n", "5", "--json"], 45_000)
-        return retry.exit_code == 0 && json_list_len(retry.stdout.clone()) >= 0
+        return retry.exit_code == 0 && json_list_len(retry.stdout) >= 0
     }
-    home.exit_code == 0 && json_list_len(home.stdout.clone()) >= 0
+    home.exit_code == 0 && json_list_len(home.stdout) >= 0
 }

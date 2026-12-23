@@ -292,3 +292,13 @@ test "read: contains_query_unspecified accepts JS whitespace" {
     assert contains_query_unspecified("query:${bom}unspecified") == true
     assert contains_query_unspecified("query:xunspecified") == false
 }
+
+@budget(max_heap_allocs: 0)
+priv fn check_zero_alloc_read_helpers() -> bool {
+    let b: [u8] = "abc"
+    js_ws_len(" \u{00a0}", 0) == 1 && js_ws_len("\u{00a0}", 0) == 2 && is_ok(200u16) && !is_ok(404u16) && is_alpha_num('a') && find_ascii_icase(b, "B", 0) == .Some(1) && starts_with_ascii_icase("Query:", 0, "query:") && contains_query_unspecified("query:  unspecified") && contains_must_be_defined("Must Be Defined") && !contains_query_unspecified("query: other")
+}
+
+test "read: scanner helpers allocate nothing" {
+    assert check_zero_alloc_read_helpers()
+}

@@ -69,3 +69,12 @@ test "jsnum: number_to_string matches JS exponent thresholds and formatting" {
     assert bloodybird.lib.jsnum.number_to_string(1.7976931348623157e308) == "1.7976931348623157e+308"
     assert bloodybird.lib.jsnum.number_to_string(5e-324) == "5e-324"
 }
+
+@budget(max_heap_allocs: 0)
+priv fn check_zero_alloc_parse_int() -> bool {
+    bloodybird.lib.jsnum.parse_int_prefix("  -42x") == .Some(-42) && bloodybird.lib.jsnum.parse_int_prefix("nope") == .None && bloodybird.lib.jsnum.parse_int_prefix("999999999999999999999999") == .Some(std.i64.MAX)
+}
+
+test "jsnum: parse_int_prefix allocates nothing" {
+    assert check_zero_alloc_parse_int()
+}

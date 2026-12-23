@@ -247,3 +247,15 @@ test "query ids: force refresh updates fresh cache and clear_memory reloads from
         assert after == .Some("NEW")
     }
 }
+
+@budget(max_heap_allocs: 0)
+priv fn check_zero_alloc_query_id_scanners() -> bool {
+    let ok: bool = is_valid_query_id("abc_DEF-123")
+    let bad: bool = is_valid_query_id("bad id")
+    let ws: u64 = skip_ws("  \t\n x", 0)
+    ok && !bad && ws == 5
+}
+
+test "query ids: scanners allocate nothing" {
+    assert check_zero_alloc_query_id_scanners()
+}

@@ -97,3 +97,12 @@ test "aes_cbc: remove_pkcs7_padding mirrors sweet-cookie" {
     let one: Vec<u8> = [1u8, 2u8, 3u8, 1u8]
     assert remove_pkcs7_padding(one).len() == 3
 }
+
+@budget(max_heap_allocs: 0)
+priv fn check_zero_alloc_aes_helpers() -> bool {
+    gmul(0x57u8, 0x01u8) == 0x57u8 && gmul(0x80u8, 0x02u8) == 0x1bu8 && iv_spaces()[0] == 0x20u8
+}
+
+test "aes: gmul and iv allocate nothing" {
+    assert check_zero_alloc_aes_helpers()
+}

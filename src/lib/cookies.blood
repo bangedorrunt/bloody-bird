@@ -256,32 +256,44 @@ fn domain_ends_with(cookie: BrowserCookie, suffix: str) -> bool {
 
 /// Mirrors `pickCookieValue`: prefer an x.com domain, then twitter.com, then the first match.
 pub fn pick_cookie_value(cookies: Vec<BrowserCookie>, name: str) -> Option<str> {
-    let matches: Vec<BrowserCookie> = []
+    let first_idx: Option<u64> = .None
+    let x_first: Option<u64> = .None
+    let tw_first: Option<u64> = .None
     for i in 0..cookies.len() {
-        if cookies[i].name == name {
-            matches.push(cookies[i].clone())
+        if cookies[i].name != name {
+            continue
+        }
+        if first_idx is .None {
+            first_idx = .Some(i)
+        }
+        if x_first is .None && domain_ends_with(cookies[i], "x.com") {
+            x_first = .Some(i)
+        }
+        if tw_first is .None && domain_ends_with(cookies[i], "twitter.com") {
+            tw_first = .Some(i)
         }
     }
-    if matches.len() == 0 {
-        return .None
+    let fi: u64 = match first_idx {
+        .Some(i) => i,
+        .None => return .None,
     }
-    for i in 0..matches.len() {
-        if domain_ends_with(matches[i].clone(), "x.com") {
-            if matches[i].value.len() > 0 {
-                return .Some(matches[i].value.clone())
+    match x_first {
+        .Some(i) => {
+            if cookies[i].value.len() > 0 {
+                return .Some(cookies[i].value.clone())
             }
-            break
-        }
+        },
+        .None => (),
     }
-    for i in 0..matches.len() {
-        if domain_ends_with(matches[i].clone(), "twitter.com") {
-            if matches[i].value.len() > 0 {
-                return .Some(matches[i].value.clone())
+    match tw_first {
+        .Some(i) => {
+            if cookies[i].value.len() > 0 {
+                return .Some(cookies[i].value.clone())
             }
-            break
-        }
+        },
+        .None => (),
     }
-    .Some(matches[0].value.clone())
+    .Some(cookies[fi].value.clone())
 }
 
 fn browser_missing_warning(source: bloodybird.lib.config.CookieSource) -> str {
@@ -307,8 +319,8 @@ pub fn read_twitter_cookies_from_browser_pure(
         warnings.push(result.warnings[i].clone())
     }
     let out: TwitterCookies = build_empty()
-    let auth_token: Option<str> = non_empty(pick_cookie_value(result.cookies.clone(), "auth_token"))
-    let ct0: Option<str> = non_empty(pick_cookie_value(result.cookies.clone(), "ct0"))
+    let auth_token: Option<str> = non_empty(pick_cookie_value(result.cookies, "auth_token"))
+    let ct0: Option<str> = non_empty(pick_cookie_value(result.cookies, "ct0"))
     match auth_token {
         .Some(v) => { out.auth_token = .Some(v) },
         .None => (),
@@ -317,7 +329,7 @@ pub fn read_twitter_cookies_from_browser_pure(
         .Some(v) => { out.ct0 = .Some(v) },
         .None => (),
     }
-    if non_empty(out.auth_token.clone()) is .Some(a) && non_empty(out.ct0.clone()) is .Some(c) {
+    if non_empty(out.auth_token) is .Some(a) && non_empty(out.ct0) is .Some(c) {
         out.cookie_header = .Some(cookie_header(a, c))
         let profile: Option<str> = match source {
             bloodybird.lib.config.CookieSource.Chrome => chrome_profile,
@@ -395,14 +407,14 @@ pub fn resolve_credentials_with(
     let cookies: TwitterCookies = build_empty()
     let timeout_ms: Option<u64> = resolve_cookie_timeout_ms(options.cookie_timeout_ms, is_macos)
 
-    match non_empty(options.auth_token.clone()) {
+    match non_empty(options.auth_token) {
         .Some(v) => {
             cookies.auth_token = .Some(v)
             cookies.source = .Some("CLI argument")
         },
         .None => (),
     }
-    match non_empty(options.ct0.clone()) {
+    match non_empty(options.ct0) {
         .Some(v) => {
             cookies.ct0 = .Some(v)
             if cookies.source is .None {
@@ -417,12 +429,12 @@ pub fn resolve_credentials_with(
     read_env_cookie(mut cookies, env, auth_keys, 0)
     read_env_cookie(mut cookies, env, ct0_keys, 1)
 
-    if non_empty(cookies.auth_token.clone()) is .Some(a) && non_empty(cookies.ct0.clone()) is .Some(c) {
+    if non_empty(cookies.auth_token) is .Some(a) && non_empty(cookies.ct0) is .Some(c) {
         cookies.cookie_header = .Some(cookie_header(a, c))
         return CookieExtractionResult { cookies, warnings }
     }
 
-    let sources: Vec<bloodybird.lib.config.CookieSource> = resolve_sources(options.cookie_source.clone())
+    let sources: Vec<bloodybird.lib.config.CookieSource> = resolve_sources(options.cookie_source)
     for i in 0..sources.len() {
         let source: bloodybird.lib.config.CookieSource = sources[i]
         let browser_result: BrowserCookieResult = lookup(
@@ -440,18 +452,18 @@ pub fn resolve_credentials_with(
         for w in 0..res.warnings.len() {
             warnings.push(res.warnings[w].clone())
         }
-        if non_empty(res.cookies.auth_token.clone()) is .Some(_) && non_empty(res.cookies.ct0.clone()) is .Some(_) {
+        if non_empty(res.cookies.auth_token) is .Some(_) && non_empty(res.cookies.ct0) is .Some(_) {
             return CookieExtractionResult { cookies: res.cookies, warnings }
         }
     }
 
-    if non_empty(cookies.auth_token.clone()) is .None {
+    if non_empty(cookies.auth_token) is .None {
         warnings.push("Missing auth_token - provide via --auth-token, AUTH_TOKEN env var, or login to x.com in Safari/Chrome/Firefox")
     }
-    if non_empty(cookies.ct0.clone()) is .None {
+    if non_empty(cookies.ct0) is .None {
         warnings.push("Missing ct0 - provide via --ct0, CT0 env var, or login to x.com in Safari/Chrome/Firefox")
     }
-    if non_empty(cookies.auth_token.clone()) is .Some(a) && non_empty(cookies.ct0.clone()) is .Some(c) {
+    if non_empty(cookies.auth_token) is .Some(a) && non_empty(cookies.ct0) is .Some(c) {
         cookies.cookie_header = .Some(cookie_header(a, c))
     }
     CookieExtractionResult { cookies, warnings }

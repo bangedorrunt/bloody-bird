@@ -109,7 +109,7 @@ pub fn parse_media_id(body: str) -> Option<str> {
         .Some(v) => v,
         .None => return .None,
     }
-    match bloodybird.lib.twitter_client_read.json_get(data.clone(), "media_id_string") {
+    match bloodybird.lib.twitter_client_read.json_get(data, "media_id_string") {
         .Some(std.json.Value.Str { value }) => {
             if value.len() == 0 {
                 return .None
@@ -320,7 +320,7 @@ fn post_metadata(
     let req: bloodybird.lib.transport.TransportRequest = bloodybird.lib.transport.TransportRequest {
         method: "POST",
         url: bloodybird.lib.twitter_client_constants.TWITTER_MEDIA_METADATA_URL.clone(),
-        headers: bloodybird.lib.twitter_client_base.get_json_headers(client.clone()),
+        headers: bloodybird.lib.twitter_client_base.get_json_headers(client),
         body: bloodybird.lib.transport.TransportBody.Json(body.clone()),
         timeout_ms: .None,
     }

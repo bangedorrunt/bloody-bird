@@ -15,6 +15,49 @@ pub fn json_get(v: std.json.Value, key: str) -> Option<std.json.Value> {
     }
 }
 
+pub fn json_get_view(v: std.json.Value, key: str) -> Option<view std.json.Value> {
+    std.json.Value.get_view(v, key)
+}
+
+pub fn json_nested_view(v: std.json.Value, path: Vec<str>) -> Option<view std.json.Value> {
+    let cur: view std.json.Value = v
+    for i in 0..path.len() {
+        match std.json.Value.get_view(cur, path[i]) {
+            .Some(next) => cur = next,
+            .None => return .None,
+        }
+    }
+    .Some(cur)
+}
+
+pub fn json_list_len(v: std.json.Value) -> u64 {
+    std.json.Value.len(v)
+}
+
+pub fn json_list_at(v: std.json.Value, i: u64) -> Option<view std.json.Value> {
+    std.json.Value.at_view(v, i)
+}
+
+pub fn json_get_list_len(v: std.json.Value, key: str) -> Option<u64> {
+    match std.json.Value.get_view(v, key) {
+        .Some(inner) => match inner {
+            std.json.Value.List { items } => .Some(std.buf.len(items)),
+            _ => .None,
+        },
+        .None => .None,
+    }
+}
+
+pub fn json_get_list_at(v: std.json.Value, key: str, i: u64) -> Option<view std.json.Value> {
+    match std.json.Value.get_view(v, key) {
+        .Some(inner) => match inner {
+            std.json.Value.List { .. } => std.json.Value.at_view(inner, i),
+            _ => .None,
+        },
+        .None => .None,
+    }
+}
+
 pub fn json_get_str(v: std.json.Value, key: str) -> Option<str> {
     match std.json.Value.get_view(v, key) {
         .Some(std.json.Value.Str { value }) => .Some(value.clone()),
@@ -128,7 +171,7 @@ pub fn json_errors_joined(v: std.json.Value, sep: str) -> Option<str> {
     }
     let messages: Vec<str> = []
     for i in 0..items.len() {
-        let msg: str = json_get_str(items[i].clone(), "message") ?? ""
+        let msg: str = json_get_str(items[i], "message") ?? ""
         messages.push(msg)
     }
     .Some(std.text.join(messages, sep))
@@ -137,7 +180,7 @@ pub fn json_errors_joined(v: std.json.Value, sep: str) -> Option<str> {
 pub fn json_errors_any_code(v: std.json.Value, code: str) -> bool {
     let items: Vec<std.json.Value> = error_items(v)
     for i in 0..items.len() {
-        match json_nested_str(items[i].clone(), ["extensions", "code"]) {
+        match json_nested_str(items[i], ["extensions", "code"]) {
             .Some(c) => {
                 if c == code {
                     return true
@@ -150,10 +193,21 @@ pub fn json_errors_any_code(v: std.json.Value, code: str) -> bool {
 }
 
 fn lower_ascii(s: str) -> str {
-    let out: std.bytes.Bytes = std.bytes.Bytes.new()
-    for i in 0..s.len() {
-        let b: u8 = s.byte(i)
-        let lb: u8 = if b >= 'A' && b <= 'Z' { b + 32u8 } else { b }
+    let b: [u8] = s
+    let has_upper: bool = false
+    for i in 0..b.len() {
+        if b[i] >= 'A' && b[i] <= 'Z' {
+            has_upper = true
+            break
+        }
+    }
+    if !has_upper {
+        return s.clone()
+    }
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(b.len())
+    for i in 0..b.len() {
+        let c: u8 = b[i]
+        let lb: u8 = if c >= 'A' && c <= 'Z' { c + 32u8 } else { c }
         out.push_byte(lb)
     }
     try {
@@ -163,24 +217,69 @@ fn lower_ascii(s: str) -> str {
     }
 }
 
+fn ascii_lower_byte(b: u8) -> u8 {
+    if b >= 'A' && b <= 'Z' { b + 32u8 } else { b }
+}
+
+/// First byte offset >= `from` where `needle` occurs ASCII case-insensitively.
+fn find_ascii_icase(hay: [u8], needle: str, from: u64) -> Option<u64> {
+    let nb: [u8] = needle
+    if nb.len() == 0 {
+        return .Some(from)
+    }
+    let first: u8 = ascii_lower_byte(nb[0])
+    let i: u64 = from
+    while i + nb.len() <= hay.len() {
+        if ascii_lower_byte(hay[i]) == first {
+            let matched: bool = true
+            for k in 1..nb.len() {
+                if ascii_lower_byte(hay[i + k]) != ascii_lower_byte(nb[k]) {
+                    matched = false
+                    break
+                }
+            }
+            if matched {
+                return .Some(i)
+            }
+        }
+        i += 1
+    }
+    .None
+}
+
+fn starts_with_ascii_icase(s: str, at: u64, needle: str) -> bool {
+    let b: [u8] = s
+    let nb: [u8] = needle
+    if at + nb.len() > b.len() {
+        return false
+    }
+    for k in 0..nb.len() {
+        if ascii_lower_byte(b[at + k]) != ascii_lower_byte(nb[k]) {
+            return false
+        }
+    }
+    true
+}
+
 /// Byte length of a JavaScript `\s` whitespace character at `i`, or 0.
 pub fn js_ws_len(s: str, i: u64) -> u64 {
-    if i >= s.len() {
+    let b: [u8] = s
+    if i >= b.len() {
         return 0
     }
-    let b: u8 = s.byte(i)
-    if b == 0x09 || b == 0x0A || b == 0x0B || b == 0x0C || b == 0x0D || b == 0x20 {
+    let c: u8 = b[i]
+    if c == 0x09 || c == 0x0A || c == 0x0B || c == 0x0C || c == 0x0D || c == 0x20 {
         return 1
     }
-    if b == 0xC2 && i + 1 < s.len() && s.byte(i + 1) == 0xA0 {
+    if c == 0xC2 && i + 1 < b.len() && b[i + 1] == 0xA0 {
         return 2
     }
-    if b == 0xE1 && i + 2 < s.len() && s.byte(i + 1) == 0x9A && s.byte(i + 2) == 0x80 {
+    if c == 0xE1 && i + 2 < b.len() && b[i + 1] == 0x9A && b[i + 2] == 0x80 {
         return 3
     }
-    if b == 0xE2 && i + 2 < s.len() {
-        let b1: u8 = s.byte(i + 1)
-        let b2: u8 = s.byte(i + 2)
+    if c == 0xE2 && i + 2 < b.len() {
+        let b1: u8 = b[i + 1]
+        let b2: u8 = b[i + 2]
         if b1 == 0x80 && ((b2 >= 0x80 && b2 <= 0x8A) || b2 == 0xA8 || b2 == 0xA9 || b2 == 0xAF) {
             return 3
         }
@@ -188,10 +287,10 @@ pub fn js_ws_len(s: str, i: u64) -> u64 {
             return 3
         }
     }
-    if b == 0xE3 && i + 2 < s.len() && s.byte(i + 1) == 0x80 && s.byte(i + 2) == 0x80 {
+    if c == 0xE3 && i + 2 < b.len() && b[i + 1] == 0x80 && b[i + 2] == 0x80 {
         return 3
     }
-    if b == 0xEF && i + 2 < s.len() && s.byte(i + 1) == 0xBB && s.byte(i + 2) == 0xBF {
+    if c == 0xEF && i + 2 < b.len() && b[i + 1] == 0xBB && b[i + 2] == 0xBF {
         return 3
     }
     0
@@ -199,25 +298,23 @@ pub fn js_ws_len(s: str, i: u64) -> u64 {
 
 /// Mirrors `/query:\s*unspecified/i` (all occurrences, JS whitespace).
 pub fn contains_query_unspecified(s: str) -> bool {
-    let lower: str = lower_ascii(s)
+    let b: [u8] = s
     let needle: str = "query:"
     let start: u64 = 0
-    while start < lower.len() {
-        let pos: u64 = try {
-            lower.find_from(needle, start)?
-        } catch {
-            NotFound { .. } => return false,
+    while start < b.len() {
+        let pos: u64 = match find_ascii_icase(b, needle, start) {
+            .Some(v) => v,
+            .None => return false,
         }
         let mut_i: u64 = pos + needle.len()
-        while mut_i < lower.len() {
-            let ws: u64 = js_ws_len(lower, mut_i)
+        while mut_i < b.len() {
+            let ws: u64 = js_ws_len(s, mut_i)
             if ws == 0 {
                 break
             }
             mut_i += ws
         }
-        let rest: view str = lower[mut_i..]
-        if rest.starts_with("unspecified") {
+        if starts_with_ascii_icase(s, mut_i, "unspecified") {
             return true
         }
         start = pos + 1
@@ -229,7 +326,7 @@ pub fn contains_query_unspecified(s: str) -> bool {
 pub fn json_errors_any_query_unspecified(v: std.json.Value) -> bool {
     let items: Vec<std.json.Value> = error_items(v)
     for i in 0..items.len() {
-        match json_get_str(items[i].clone(), "message") {
+        match json_get_str(items[i], "message") {
             .Some(m) => {
                 if contains_query_unspecified(m) {
                     return true
@@ -243,7 +340,8 @@ pub fn json_errors_any_query_unspecified(v: std.json.Value) -> bool {
 
 /// Mirrors `/must be defined/i`.
 pub fn contains_must_be_defined(s: str) -> bool {
-    lower_ascii(s).contains("must be defined")
+    let b: [u8] = s
+    find_ascii_icase(b, "must be defined", 0) is .Some(_)
 }
 
 // ---------------------------------------------------------------------------
@@ -262,14 +360,15 @@ fn push_percent(mut out: std.bytes.Bytes, b: u8) {
 
 /// Mirrors `encodeURIComponent`: leaves `A-Za-z0-9-_.!~*'()` unescaped.
 pub fn encode_uri_component(s: str) -> str {
-    let out: std.bytes.Bytes = std.bytes.Bytes.new()
-    for i in 0..s.len() {
-        let b: u8 = s.byte(i)
-        let keep: bool = is_alpha_num(b) || b == '-' || b == '_' || b == '.' || b == '!' || b == '~' || b == '*' || b == '\'' || b == '(' || b == ')'
+    let b: [u8] = s
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(b.len())
+    for i in 0..b.len() {
+        let c: u8 = b[i]
+        let keep: bool = is_alpha_num(c) || c == '-' || c == '_' || c == '.' || c == '!' || c == '~' || c == '*' || c == '\'' || c == '(' || c == ')'
         if keep {
-            out.push_byte(b)
+            out.push_byte(c)
         } else {
-            push_percent(mut out, b)
+            push_percent(mut out, c)
         }
     }
     try {
@@ -281,15 +380,16 @@ pub fn encode_uri_component(s: str) -> str {
 
 /// Mirrors `URLSearchParams` serialization: space becomes `+`, `A-Za-z0-9*-._` stay literal.
 pub fn form_encode(s: str) -> str {
-    let out: std.bytes.Bytes = std.bytes.Bytes.new()
-    for i in 0..s.len() {
-        let b: u8 = s.byte(i)
-        if b == ' ' {
+    let b: [u8] = s
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(b.len())
+    for i in 0..b.len() {
+        let c: u8 = b[i]
+        if c == ' ' {
             out.push_byte('+')
-        } else if is_alpha_num(b) || b == '*' || b == '-' || b == '.' || b == '_' {
-            out.push_byte(b)
+        } else if is_alpha_num(c) || c == '*' || c == '-' || c == '.' || c == '_' {
+            out.push_byte(c)
         } else {
-            push_percent(mut out, b)
+            push_percent(mut out, c)
         }
     }
     try {

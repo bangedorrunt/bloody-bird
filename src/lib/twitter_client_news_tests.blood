@@ -295,3 +295,12 @@ test "news: rejects JSON null body" {
         assert result.error == .Some("No news items found")
     }
 }
+
+@budget(max_heap_allocs: 0)
+priv fn check_zero_alloc_post_count() -> bool {
+    bloodybird.lib.twitter_client_news.parse_post_count("1.2K posts") == .Some(1200) && bloodybird.lib.twitter_client_news.parse_post_count("42 posts") == .Some(42) && bloodybird.lib.twitter_client_news.parse_post_count("no") == .None
+}
+
+test "news: parse_post_count allocates nothing" {
+    assert check_zero_alloc_post_count()
+}

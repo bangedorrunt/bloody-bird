@@ -198,3 +198,18 @@ test "json5: accepts, rejects and reports errors like the reference package" {
     assert total >= 1000
     assert failures.len() == 0
 }
+
+@budget(max_heap_allocs: 0)
+priv fn check_zero_alloc_json5_helpers() -> bool {
+    let b: [u8] = "abc"
+    let p: Parser = Parser { src: "  x", pos: 0 }
+    let ws_ok: bool = match skip_ws(mut p) {
+        .Ok(()) => p.pos == 2,
+        .Err(_) => false,
+    }
+    ws_ok && is_ident_start('a') && is_ident_continue('1') && hex_value('f') == .Some(15u32) && utf8_width(0xe2u8) == 3 && common_prefix_len(b, 0, "ab") == 2 && unicode_space_len(b, 0) == 0 && !is_line_end(b, 0)
+}
+
+test "json5: scanner helpers allocate nothing" {
+    assert check_zero_alloc_json5_helpers()
+}

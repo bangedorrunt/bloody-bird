@@ -27,7 +27,7 @@ replays the TypeScript CLI's recorded behaviour, 25 help-output fixtures, and a
 export PATH="$HOME/.blood/bin:$PATH"
 
 blood check          # type/ownership/effect check
-blood test           # 681 tests (unit, property, model conformance, mutation, differential)
+blood test           # 689 tests (unit, property, model conformance, mutation, differential)
 blood lint src       # 0 warnings (advice only)
 blood build          # builds ./bloodybird
 ```

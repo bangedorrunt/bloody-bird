@@ -78,7 +78,7 @@ fn fetch_user_tweets_page(
                     last_error = .Some("Invalid JSON response")
                     continue
                 }
-                let instructions: Option<std.json.Value> = bloodybird.lib.twitter_client_read.json_nested(data.clone(), ["data", "user", "result", "timeline", "timeline", "instructions"])
+                let instructions: Option<std.json.Value> = bloodybird.lib.twitter_client_read.json_nested(data, ["data", "user", "result", "timeline", "timeline", "instructions"])
                 match bloodybird.lib.twitter_client_read.json_errors_joined(data, ", ") {
                     .Some(message) => {
                         if message.contains("User has been suspended") || message.contains("User not found") {

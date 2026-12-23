@@ -35,8 +35,8 @@ fn lower_ascii(s: str) -> str {
 
 /// Mirrors `parseList`.
 pub fn parse_list(list_result: std.json.Value) -> Option<bloodybird.lib.twitter_client_types.TwitterList> {
-    let id: Option<str> = bloodybird.lib.twitter_client_read.json_get_str(list_result.clone(), "id_str")
-    let name: Option<str> = bloodybird.lib.twitter_client_read.json_get_str(list_result.clone(), "name")
+    let id: Option<str> = bloodybird.lib.twitter_client_read.json_get_str(list_result, "id_str")
+    let name: Option<str> = bloodybird.lib.twitter_client_read.json_get_str(list_result, "name")
     let id_str: str = match id {
         .Some(v) => {
             if v.len() == 0 { return .None }
@@ -51,7 +51,7 @@ pub fn parse_list(list_result: std.json.Value) -> Option<bloodybird.lib.twitter_
         },
         .None => return .None,
     }
-    let owner_raw: Option<std.json.Value> = bloodybird.lib.twitter_client_read.json_nested(list_result.clone(), ["user_results", "result"])
+    let owner_raw: Option<std.json.Value> = bloodybird.lib.twitter_client_read.json_nested(list_result, ["user_results", "result"])
     let owner: Option<bloodybird.lib.twitter_client_types.CurrentUser> = match owner_raw {
         .Some(o) => {
             let truthy: bool = match o {
@@ -67,8 +67,8 @@ pub fn parse_list(list_result: std.json.Value) -> Option<bloodybird.lib.twitter_
                 _ => true,
             }
             if truthy {
-                let oid: str = bloodybird.lib.twitter_client_read.json_get_str(o.clone(), "rest_id") ?? ""
-                let ousername: str = bloodybird.lib.twitter_client_read.json_nested_str(o.clone(), ["legacy", "screen_name"]) ?? ""
+                let oid: str = bloodybird.lib.twitter_client_read.json_get_str(o, "rest_id") ?? ""
+                let ousername: str = bloodybird.lib.twitter_client_read.json_nested_str(o, ["legacy", "screen_name"]) ?? ""
                 let oname: str = bloodybird.lib.twitter_client_read.json_nested_str(o, ["legacy", "name"]) ?? ""
                 .Some(bloodybird.lib.twitter_client_types.CurrentUser { id: oid, username: ousername, name: oname })
             } else {
@@ -77,14 +77,14 @@ pub fn parse_list(list_result: std.json.Value) -> Option<bloodybird.lib.twitter_
         },
         .None => .None,
     }
-    let mode: Option<str> = bloodybird.lib.twitter_client_read.json_get_str(list_result.clone(), "mode")
+    let mode: Option<str> = bloodybird.lib.twitter_client_read.json_get_str(list_result, "mode")
     let is_private: bool = match mode {
         .Some(m) => lower_ascii(m) == "private",
         .None => false,
     }
     let created_at: Option<str> = .None
     let created_at_is_number: bool = false
-    match bloodybird.lib.twitter_client_read.json_get(list_result.clone(), "created_at") {
+    match bloodybird.lib.twitter_client_read.json_get(list_result, "created_at") {
         .Some(std.json.Value.Str { value }) => created_at = .Some(value.clone()),
         .Some(std.json.Value.Number { value }) => {
             created_at = .Some(value.text.clone())
@@ -95,9 +95,9 @@ pub fn parse_list(list_result: std.json.Value) -> Option<bloodybird.lib.twitter_
     .Some(bloodybird.lib.twitter_client_types.TwitterList {
         id: id_str,
         name: name_str,
-        description: bloodybird.lib.twitter_client_read.json_get_str(list_result.clone(), "description"),
-        member_count: bloodybird.lib.twitter_client_read.json_get_u64(list_result.clone(), "member_count"),
-        subscriber_count: bloodybird.lib.twitter_client_read.json_get_u64(list_result.clone(), "subscriber_count"),
+        description: bloodybird.lib.twitter_client_read.json_get_str(list_result, "description"),
+        member_count: bloodybird.lib.twitter_client_read.json_get_u64(list_result, "member_count"),
+        subscriber_count: bloodybird.lib.twitter_client_read.json_get_u64(list_result, "subscriber_count"),
         is_private: .Some(is_private),
         created_at,
         created_at_is_number,
@@ -113,9 +113,9 @@ pub fn parse_lists_from_instructions(instructions: Option<std.json.Value>) -> Ve
         .None => return lists,
     }
     for i in 0..list.len() {
-        let entries: Vec<std.json.Value> = bloodybird.lib.twitter_client_read.json_get_list(list[i].clone(), "entries") ?? []
+        let entries: Vec<std.json.Value> = bloodybird.lib.twitter_client_read.json_get_list(list[i], "entries") ?? []
         for j in 0..entries.len() {
-            let list_result: std.json.Value = match bloodybird.lib.twitter_client_read.json_nested(entries[j].clone(), ["content", "itemContent", "list"]) {
+            let list_result: std.json.Value = match bloodybird.lib.twitter_client_read.json_nested(entries[j], ["content", "itemContent", "list"]) {
                 .Some(v) => v,
                 .None => continue,
             }
@@ -182,7 +182,7 @@ fn fetch_lists_once(
                     last_error = .Some("Invalid JSON response")
                     continue
                 }
-                match bloodybird.lib.twitter_client_read.json_errors_joined(data.clone(), ", ") {
+                match bloodybird.lib.twitter_client_read.json_errors_joined(data, ", ") {
                     .Some(message) => {
                         return ListsPageResult { success: false, lists: [], error: .Some(message), had404 }
                     },
@@ -312,7 +312,7 @@ fn fetch_list_timeline_page(
                     last_error = .Some("Invalid JSON response")
                     continue
                 }
-                match bloodybird.lib.twitter_client_read.json_errors_joined(data.clone(), ", ") {
+                match bloodybird.lib.twitter_client_read.json_errors_joined(data, ", ") {
                     .Some(message) => {
                         return ListTimelinePageResult { success: false, tweets: [], cursor: .None, error: .Some(message), had404 }
                     },

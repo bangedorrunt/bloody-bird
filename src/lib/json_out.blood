@@ -76,9 +76,9 @@ pub fn tweet_json(tweet: bloodybird.types.tweet.Tweet) -> str {
     out.push(opt_str_field("authorId", tweet.author_id))
     match tweet.quoted_tweet {
         .Some(qt) => {
-            let qv = std.Box.get(qt)
+            let qv: view bloodybird.types.tweet.Tweet = std.Box.view(qt)
             out.push(",\"quotedTweet\":")
-            out.push(tweet_json(qv.clone()))
+            out.push(tweet_json(qv))
         },
         .None => (),
     }
@@ -88,7 +88,7 @@ pub fn tweet_json(tweet: bloodybird.types.tweet.Tweet) -> str {
             if i > 0 {
                 out.push(",")
             }
-            out.push(media_json(tweet.media[i].clone()))
+            out.push(media_json(tweet.media[i]))
         }
         out.push("]")
     }
@@ -159,7 +159,7 @@ pub fn tweets_json(tweets: Vec<bloodybird.types.tweet.Tweet>) -> str {
         if i > 0 {
             out.push(",")
         }
-        out.push(tweet_json(tweets[i].clone()))
+        out.push(tweet_json(tweets[i]))
     }
     out.push("]")
     out
@@ -171,7 +171,7 @@ pub fn tweet_outs_json(tweets: Vec<TweetOut>) -> str {
         if i > 0 {
             out.push(",")
         }
-        out.push(tweet_out_json(tweets[i].clone()))
+        out.push(tweet_out_json(tweets[i]))
     }
     out.push("]")
     out
@@ -195,7 +195,7 @@ pub fn users_json(users: Vec<bloodybird.lib.twitter_client_types.TwitterUser>) -
         if i > 0 {
             out.push(",")
         }
-        out.push(user_json(users[i].clone()))
+        out.push(user_json(users[i]))
     }
     out.push("]")
     out
@@ -234,7 +234,7 @@ pub fn lists_json(lists: Vec<bloodybird.lib.twitter_client_types.TwitterList>) -
         if i > 0 {
             out.push(",")
         }
-        out.push(list_json(lists[i].clone()))
+        out.push(list_json(lists[i]))
     }
     out.push("]")
     out
@@ -315,7 +315,7 @@ pub fn news_items_json(items: Vec<bloodybird.lib.twitter_client_types.NewsItem>)
         if i > 0 {
             out.push(",")
         }
-        out.push(news_item_json(items[i].clone()))
+        out.push(news_item_json(items[i]))
     }
     out.push("]")
     out
@@ -329,7 +329,7 @@ pub fn string_map_json(m: Map<str, str>) -> str {
         if i > 0 {
             out.push(",")
         }
-        out.push("${q(ks[i].clone())}:${q(vs[i].clone())}")
+        out.push("${q(ks[i])}:${q(vs[i])}")
     }
     out.push("}")
     out
@@ -341,7 +341,7 @@ pub fn string_array_json(values: Vec<str>) -> str {
         if i > 0 {
             out.push(",")
         }
-        out.push(q(values[i].clone()))
+        out.push(q(values[i]))
     }
     out.push("]")
     out

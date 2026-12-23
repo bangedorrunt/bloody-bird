@@ -273,3 +273,12 @@ test "media: rejects JSON null FINALIZE and STATUS bodies" {
         assert second.error == .Some("Invalid JSON response")
     }
 }
+
+@budget(max_heap_allocs: 0)
+priv fn check_zero_alloc_media_helpers() -> bool {
+    bloodybird.lib.twitter_client_media.media_category_for_mime("image/png") == .Some("tweet_image") && bloodybird.lib.twitter_client_media.media_category_for_mime("video/mp4") == .Some("tweet_video") && bloodybird.lib.twitter_client_media.media_category_for_mime("text/plain") == .None && bloodybird.lib.twitter_client_media.chunk_count(0) == 0 && bloodybird.lib.twitter_client_media.chunk_count(5 * 1024 * 1024 + 1) == 2 && bloodybird.lib.twitter_client_media.chunk_bounds(10, 0) == (0, 10) && bloodybird.lib.twitter_client_media.poll_delay_ms(bloodybird.lib.twitter_client_media.ProcessingInfo {}) == 2000 && !bloodybird.lib.twitter_client_media.initial_should_poll(bloodybird.lib.twitter_client_media.ProcessingInfo {}) && !bloodybird.lib.twitter_client_media.status_should_continue(bloodybird.lib.twitter_client_media.ProcessingInfo {})
+}
+
+test "media: pure helpers allocate nothing" {
+    assert check_zero_alloc_media_helpers()
+}

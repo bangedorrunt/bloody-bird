@@ -27,11 +27,11 @@ fn parse_users_from_rest_response(users: Option<Vec<std.json.Value>>) -> Vec<blo
     }
     for i in 0..list.len() {
         let u: std.json.Value = list[i].clone()
-        let id: Option<str> = match bloodybird.lib.twitter_client_read.json_get_str(u.clone(), "id_str") {
+        let id: Option<str> = match bloodybird.lib.twitter_client_read.json_get_str(u, "id_str") {
             .Some(v) => {
                 if v.len() > 0 { .Some(v) } else { .None }
             },
-            .None => match bloodybird.lib.twitter_client_read.json_get(u.clone(), "id") {
+            .None => match bloodybird.lib.twitter_client_read.json_get(u, "id") {
                 .Some(std.json.Value.Number { value }) => try {
                     .Some(bloodybird.lib.jsnum.number_to_string(std.num.parse_f64(value.text)?))
                 } catch {
@@ -40,7 +40,7 @@ fn parse_users_from_rest_response(users: Option<Vec<std.json.Value>>) -> Vec<blo
                 _ => .None,
             },
         }
-        let username: Option<str> = match bloodybird.lib.twitter_client_read.json_get_str(u.clone(), "screen_name") {
+        let username: Option<str> = match bloodybird.lib.twitter_client_read.json_get_str(u, "screen_name") {
             .Some(v) => {
                 if v.len() > 0 { .Some(v) } else { .None }
             },
@@ -48,17 +48,17 @@ fn parse_users_from_rest_response(users: Option<Vec<std.json.Value>>) -> Vec<blo
         }
         match (id, username) {
             (.Some(uid), .Some(uname)) => {
-                let name: str = match bloodybird.lib.twitter_client_read.json_get_str(u.clone(), "name") {
+                let name: str = match bloodybird.lib.twitter_client_read.json_get_str(u, "name") {
                     .Some(n) => {
                         if n.len() > 0 { n } else { uname.clone() }
                     },
                     .None => uname.clone(),
                 }
-                let description: Option<str> = bloodybird.lib.twitter_client_read.json_get_str(u.clone(), "description")
-                let followers: Option<u64> = bloodybird.lib.twitter_client_read.json_get_u64(u.clone(), "followers_count")
-                let following: Option<u64> = bloodybird.lib.twitter_client_read.json_get_u64(u.clone(), "friends_count")
-                let is_blue: Option<bool> = bloodybird.lib.twitter_client_read.json_get_bool(u.clone(), "verified")
-                let profile_image: Option<str> = bloodybird.lib.twitter_client_read.json_get_str(u.clone(), "profile_image_url_https")
+                let description: Option<str> = bloodybird.lib.twitter_client_read.json_get_str(u, "description")
+                let followers: Option<u64> = bloodybird.lib.twitter_client_read.json_get_u64(u, "followers_count")
+                let following: Option<u64> = bloodybird.lib.twitter_client_read.json_get_u64(u, "friends_count")
+                let is_blue: Option<bool> = bloodybird.lib.twitter_client_read.json_get_bool(u, "verified")
+                let profile_image: Option<str> = bloodybird.lib.twitter_client_read.json_get_str(u, "profile_image_url_https")
                 let created_at: Option<str> = bloodybird.lib.twitter_client_read.json_get_str(u, "created_at")
                 out.push(bloodybird.lib.twitter_client_types.TwitterUser {
                     id: uid,
@@ -133,7 +133,7 @@ fn get_via_rest(
                     last_error = .Some("Invalid JSON response")
                     continue
                 }
-                let users_raw: Option<Vec<std.json.Value>> = bloodybird.lib.twitter_client_read.json_get_list(data.clone(), "users")
+                let users_raw: Option<Vec<std.json.Value>> = bloodybird.lib.twitter_client_read.json_get_list(data, "users")
                 let users: Vec<bloodybird.lib.twitter_client_types.TwitterUser> = parse_users_from_rest_response(users_raw)
                 let next_cursor: Option<str> = match bloodybird.lib.twitter_client_read.json_get_str(data, "next_cursor_str") {
                     .Some(c) => {
@@ -217,7 +217,7 @@ fn fetch_users_once(
                     last_error = .Some("Invalid JSON response")
                     continue
                 }
-                match bloodybird.lib.twitter_client_read.json_errors_joined(data.clone(), ", ") {
+                match bloodybird.lib.twitter_client_read.json_errors_joined(data, ", ") {
                     .Some(message) => {
                         return UsersPageResult { success: false, users: [], next_cursor: .None, error: .Some(message), had404 }
                     },

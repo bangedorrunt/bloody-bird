@@ -23,10 +23,10 @@ fn is_query_id_mismatch(payload: str) -> bool {
     }
     for i in 0..errors.len() {
         let error: std.json.Value = errors[i].clone()
-        if bloodybird.lib.twitter_client_read.json_nested_str(error.clone(), ["extensions", "code"]) == .Some("GRAPHQL_VALIDATION_FAILED") {
+        if bloodybird.lib.twitter_client_read.json_nested_str(error, ["extensions", "code"]) == .Some("GRAPHQL_VALIDATION_FAILED") {
             return true
         }
-        let has_raw_query: bool = match bloodybird.lib.twitter_client_read.json_get(error.clone(), "path") {
+        let has_raw_query: bool = match bloodybird.lib.twitter_client_read.json_get(error, "path") {
             .Some(inner) => match bloodybird.lib.twitter_client_read.json_as_list(inner) {
                 .Some(items) => {
                     let found: bool = false
@@ -116,9 +116,9 @@ fn fetch_search_page(
                     last_error = .Some("Invalid JSON response")
                     continue
                 }
-                match bloodybird.lib.twitter_client_read.json_errors_joined(data.clone(), ", ") {
+                match bloodybird.lib.twitter_client_read.json_errors_joined(data, ", ") {
                     .Some(message) => {
-                        let should_refresh: bool = bloodybird.lib.twitter_client_read.json_errors_any_code(data.clone(), "GRAPHQL_VALIDATION_FAILED")
+                        let should_refresh: bool = bloodybird.lib.twitter_client_read.json_errors_any_code(data, "GRAPHQL_VALIDATION_FAILED")
                         return SearchPageResult {
                             success: false,
                             tweets: [],

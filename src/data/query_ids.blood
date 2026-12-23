@@ -4,41 +4,50 @@ namespace bloodybird.data.query_ids
 pub const QUERY_ID_COUNT: u64 = 18
 
 /// Baked query IDs from src/lib/query-ids.json, in source order.
+const DEFAULT_IDS: [(str, str); 18] = [
+    ("CreateTweet", "nmdAQXJDxw6-0KKF2on7eA"),
+    ("CreateRetweet", "LFho5rIi4xcKO90p9jwG7A"),
+    ("CreateFriendship", "8h9JVdV8dlSyqyRDJEPCsA"),
+    ("DestroyFriendship", "ppXWuagMNXgvzx6WoXBW0Q"),
+    ("FavoriteTweet", "lI07N6Otwv1PhnEgXILM7A"),
+    ("DeleteBookmark", "Wlmlj2-xzyS1GN3a6cj-mQ"),
+    ("TweetDetail", "_NvJCnIjOW__EP5-RF197A"),
+    ("SearchTimeline", "6AAys3t42mosm_yTI_QENg"),
+    ("Bookmarks", "RV1g3b8n_SGOHwkqKYSCFw"),
+    ("BookmarkFolderTimeline", "KJIQpsvxrTfRIlbaRIySHQ"),
+    ("Following", "mWYeougg_ocJS2Vr1Vt28w"),
+    ("Followers", "SFYY3WsgwjlXSLlfnEUE4A"),
+    ("Likes", "ETJflBunfqNa1uE1mBPCaw"),
+    ("ExploreSidebar", "lpSN4M6qpimkF4nRFPE3nQ"),
+    ("ExplorePage", "kheAINB_4pzRDqkzG3K-ng"),
+    ("GenericTimelineById", "uGSr7alSjR9v6QJAIaqSKQ"),
+    ("TrendHistory", "Sj4T-jSB9pr0Mxtsc1UKZQ"),
+    ("AboutAccountQuery", "zs_jFPFT78rBpXv9Z3U2YQ"),
+]
+
 pub fn default_query_ids() -> Map<str, str> {
     let m: Map<str, str> = Map.new()
-    m.insert("CreateTweet", "nmdAQXJDxw6-0KKF2on7eA")
-    m.insert("CreateRetweet", "LFho5rIi4xcKO90p9jwG7A")
-    m.insert("CreateFriendship", "8h9JVdV8dlSyqyRDJEPCsA")
-    m.insert("DestroyFriendship", "ppXWuagMNXgvzx6WoXBW0Q")
-    m.insert("FavoriteTweet", "lI07N6Otwv1PhnEgXILM7A")
-    m.insert("DeleteBookmark", "Wlmlj2-xzyS1GN3a6cj-mQ")
-    m.insert("TweetDetail", "_NvJCnIjOW__EP5-RF197A")
-    m.insert("SearchTimeline", "6AAys3t42mosm_yTI_QENg")
-    m.insert("Bookmarks", "RV1g3b8n_SGOHwkqKYSCFw")
-    m.insert("BookmarkFolderTimeline", "KJIQpsvxrTfRIlbaRIySHQ")
-    m.insert("Following", "mWYeougg_ocJS2Vr1Vt28w")
-    m.insert("Followers", "SFYY3WsgwjlXSLlfnEUE4A")
-    m.insert("Likes", "ETJflBunfqNa1uE1mBPCaw")
-    m.insert("ExploreSidebar", "lpSN4M6qpimkF4nRFPE3nQ")
-    m.insert("ExplorePage", "kheAINB_4pzRDqkzG3K-ng")
-    m.insert("GenericTimelineById", "uGSr7alSjR9v6QJAIaqSKQ")
-    m.insert("TrendHistory", "Sj4T-jSB9pr0Mxtsc1UKZQ")
-    m.insert("AboutAccountQuery", "zs_jFPFT78rBpXv9Z3U2YQ")
+    for i in 0..DEFAULT_IDS.len() {
+        m.insert(DEFAULT_IDS[i].0.clone(), DEFAULT_IDS[i].1.clone())
+    }
     m
 }
 
-/// Looks up one baked query ID.
-priv fn query_id(operation: str) -> Option<str> {
-    let m: Map<str, str> = default_query_ids()
-    m.get_cloned(operation)
+/// Looks up one baked query ID without building the map.
+pub fn query_id(operation: str) -> Option<str> {
+    for i in 0..DEFAULT_IDS.len() {
+        if DEFAULT_IDS[i].0 == operation {
+            return .Some(DEFAULT_IDS[i].1.clone())
+        }
+    }
+    .None
 }
 
 /// Operation names in source order.
 priv fn operation_names() -> Vec<str> {
     let out: Vec<str> = []
-    let m: Map<str, str> = default_query_ids()
-    for k in m.keys_view() {
-        out.push(k.clone())
+    for i in 0..DEFAULT_IDS.len() {
+        out.push(DEFAULT_IDS[i].0.clone())
     }
     out
 }
