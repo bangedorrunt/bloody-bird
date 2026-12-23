@@ -32,7 +32,7 @@ jobs:
         run: blood test
 
       - name: Lint
-        run: blood lint src
+        run: blood lint src cli/src
 
       - name: Build
         run: blood build

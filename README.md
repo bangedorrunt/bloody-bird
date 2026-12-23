@@ -16,8 +16,9 @@ replays the TypeScript CLI's recorded behaviour, 25 help-output fixtures, and a
 ## Requirements
 
 - Blood 0.0.19 (`export PATH="$HOME/.blood/bin:$PATH"`).
-- No other runtime dependencies. `pkg/verify` is resolved as a test dependency from
-  the Blood package registry (cached under `.blood/pkgs/`).
+- No other runtime dependencies. `pkg/verify` is a regular dependency from the Blood
+  package registry (cached under `.blood/pkgs/`), used by the `src/verify/` models
+  and tests.
 - Node.js is only needed to re-record the differential fixtures from the
   TypeScript reference; the port itself and its tests do not use it.
 
@@ -28,8 +29,8 @@ export PATH="$HOME/.blood/bin:$PATH"
 
 blood check          # type/ownership/effect check
 blood test           # 700 tests (unit, property, model conformance, mutation, differential)
-blood lint src       # 0 warnings (advice only)
-blood build          # builds ./bird
+blood lint src cli/src   # 0 warnings (advice only)
+blood build              # builds ./bird (bird.main from the cli/ workspace member)
 ```
 
 `blood test` exits 2 when no test matches a filter; use `blood test --list` to see
@@ -37,8 +38,57 @@ test names. The binary is ignored by git (`/bird`). The live tests are skipped
 unless `BIRD_LIVE=1` is set; see [Live tests](#live-tests).
 
 CI (`.github/workflows/ci.yml`) installs Blood and clang on `ubuntu-latest`, runs
-`blood pkg fetch`, then `blood check`, `blood test`, `blood lint src`, and
+`blood pkg fetch`, then `blood check`, `blood test`, `blood lint src cli/src`, and
 `blood build`.
+
+## Using `bird` as an external dependency
+
+The repository root is the `bird` library package (`name: "bird"`, `version: "0.8.0"`,
+`entry: "bird.main"`). The binary entry lives in the `bird_cli` workspace member
+(`cli/`), so the library package itself never provides `http.Client.Host` and can be
+loaded by an external consumer. `blood build` at the repository root builds
+`bird.main` from `cli/` into `./bird`.
+
+Add it to a consumer package with the capabilities it needs:
+
+```bash
+blood pkg add github:bangedorrunt/bloodybird@<rev> --name bird \
+  --caps Clock,Env,Fs,Net,Process,Random,Scheduler,Stdio
+```
+
+`blood pkg add` prints the transitive grants the consumer must paste into its
+`package.blood` (or `workspace.blood`); the current set is:
+
+```blood
+grants: [
+    Grant { via: ["bird", "bsqlite"], caps: [.Clock, .Fs, .Stdio] }
+    Grant { via: ["bird", "http"], caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+    Grant { via: ["bird", "http", "schedule"], caps: [.Clock] }
+    Grant { via: ["bird", "http", "tls"], caps: [.Fs] }
+    Grant { via: ["bird", "http", "tls.io"], caps: [.Fs, .Net] }
+]
+```
+
+Then `blood pkg lock` and `blood check`. A consumer can call the library modules
+(`bird.lib.*`, `bird.cli.*`, `bird.commands.*`, `bird.data.*`, `bird.types.*`,
+`bird.verify.*`) and `bird.run_cli` / `bird.Invocation`; the `bird.main` binary entry
+is only defined in the `cli/` workspace member and is not part of the external
+library surface. `verify` is a regular dependency so `src/verify/` stays loadable
+by consumers.
+
+### Package batches and `unloaded`
+
+- `unloaded` removes files from every load, including local `blood build` and
+  `blood test`, so it cannot be used for `src/main.blood` or the live tests while
+  keeping the binary and tests working.
+- Instead, `package.blood` declares two batches: the production `bird` batch
+  (`src/`, excluding `*_tests.blood` and `src/live/`) and a `.Test`/`.Leaf` `tests`
+  batch (`src/`, which claims the test files and `src/live/`). External packages
+  always load with `LoadPurpose.Ordinary`, so they skip the `.Test` batch; local
+  `blood check` and `blood test` load it.
+- The binary entry is a separate workspace member (`cli/package.blood`,
+  `cli/src/main.blood`) because only a program root may provide
+  `http.Client.Host`; an external package's `main` is not a root.
 
 ## Reference source
 
@@ -52,7 +102,10 @@ test fixtures are ported from this snapshot; do not invent new behavior.
 
 | Path | Contents |
 | --- | --- |
-| `src/main.blood` | Entry: `Invocation`/`run_cli` seam, `--help`, `--version`, config/env setup, dispatch for all 24 commands. |
+| `src/main.blood` | Library CLI seam: `Invocation`/`run_cli`/`run`, `--help`, `--version`, config/env setup, dispatch for all 24 commands. No `main`; the binary entry is in `cli/`. |
+| `cli/src/main.blood` | Binary entry `bird.main`: provides `http.Client.Host` and the live layers, then calls `bird.run()`. |
+| `cli/package.blood` | `bird_cli` workspace member manifest (entry `bird.main`, depends on the root `bird` package). |
+| `workspace.blood` | Workspace members `.` (library `bird`) and `cli` (binary `bird_cli`). |
 | `src/lib/ascii.blood` | ASCII helpers used by extractors and formatting. |
 | `src/lib/jsstr.blood` | JavaScript string semantics: UTF-16 length, slice, prefix (surrogate-safe). |
 | `src/lib/extract_tweet_id.blood` | Tweet ID extraction from IDs/URLs (mirrors `looksLikeTweetInput` quirks). |
@@ -125,7 +178,7 @@ test fixtures are ported from this snapshot; do not invent new behavior.
 | `tests/fixtures/differential/` | 217 recorded reference runs (argv, env, files, replies, expected code/stdout/stderr/transcript/requests). |
 | `tests/fixtures/help/` | 25 help-output fixtures (root + 24 commands) from the TS reference. |
 | `tests/fixtures/json5_reference.json` | 1000 JSON5 inputs with the reference package's accept/reject decision, value, and error message. |
-| `src/verify/pagination_model.blood` | `pkg/verify` model, SUT adapter, broken SUTs, invariants. |
+| `src/verify/pagination_model.blood` | `pkg/verify` model, SUT adapter, broken SUTs, invariants (`verify` is a regular dependency so `src/verify/` stays loadable by consumers). |
 | `src/verify/pagination_model_tests.blood` | Exhaustive exploration, conformance, mutation checks. |
 | `src/verify/cookie_model.blood` | Cookie resolution model + SUT over `resolve_credentials_with`; planted bugs: env skip, browser skip, missing warnings. |
 | `src/verify/query_id_cache_model.blood` | Query-ID cache store model + SUT over pure `store_*` functions; planted bugs: stale-as-fresh, no cache write, clear keeps snapshot, force ignored. |
@@ -137,7 +190,7 @@ test fixtures are ported from this snapshot; do not invent new behavior.
 | `src/verify/posting_model.blood` | Tweet/reply creation model + SUT over `create_tweet_outcome`, variables/input/forms, status fallback; planted bugs: retry non-404, retry without refresh, no retry on 404, ignore 226, skip bare, fallback success. |
 | `src/verify/follow_model.blood` | Follow/unfollow model + SUT over REST two-host fallback, GraphQL fallback, 404 refresh/retry; planted bugs: skip second host, retry without refresh, no retry after 404, rest terminal success, graphql error success, skip graphql fallback. |
 | `src/verify/browser_cookie_model.blood` | Browser cookie extraction model + SUT over `extract_chrome_with` / `extract_firefox_with` / `extract_safari_with`; covers source, profile modes, DB states, keychain states, row modes, Brave flag; 8 planted bugs. |
-| `src/live/live_support.blood` | Shared helpers for the opt-in live CLI tests (env/args, CLI invocation, whoami/tweet/list resolution, JSON assertions, home retry). |
+| `src/live/live_support.blood` | Shared helpers for the opt-in live CLI tests (env/args, CLI invocation, whoami/tweet/list resolution, JSON assertions, home retry); in the `.Test` batch, skipped by external consumers. |
 | `src/live/live_tests.blood` | Port of `tests/live/live.test.ts` (18 tests, skipped unless `BIRD_LIVE=1`). |
 | `src/live/live_all_tests.blood` | Port of `tests/live/live-all.test.ts` (23 tests, skipped unless `BIRD_LIVE=1`). |
 | `.github/workflows/ci.yml` | CI: install Blood + clang, fetch deps, check, test, lint, build. |

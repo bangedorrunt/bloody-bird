@@ -110,7 +110,10 @@ pub struct Invocation {
     pub version: str
 }
 
-fn run() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Clock, std.sys.Random, bird.lib.transport.Transport, bird.lib.cookies.BrowserCookieProvider } {
+/// Runs the CLI against the host services and live layers provided by the binary entry
+/// (`cli/src/main.blood`). The library package never provides `http.Client.Host`, so external
+/// consumers can load it without a program-root `provide`.
+pub fn run() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Clock, std.sys.Random, bird.lib.transport.Transport, bird.lib.cookies.BrowserCookieProvider } {
     let version: str = bird.lib.version.get_cli_version(
         std.sys.Env.var_non_empty("BIRD_VERSION"),
         std.sys.Env.var_non_empty("BIRD_GIT_SHA"),
@@ -195,11 +198,5 @@ pub fn run_cli(invocation: Invocation, mut sink: bird.cli.shared.CliSink) -> u8 
             }
             1
         },
-    }
-}
-
-pub fn main() -> u8 {
-    provide { http.Client.Host, bird.lib.transport.Transport.Live, bird.lib.cookies.KeychainProvider.Live, bird.lib.cookies.BrowserCookieProvider.Live } {
-        run()
     }
 }

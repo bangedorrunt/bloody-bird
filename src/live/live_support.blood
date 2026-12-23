@@ -87,7 +87,7 @@ priv fn bird_with_cookie_timeout(extra: Vec<str>, timeout_ms: u64) -> RunResult 
     run_bird(args, timeout_ms)
 }
 
-priv fn ensure_cli() -> bool needs { std.sys.Env, std.sys.Fs } {
+priv fn ensure_cli() -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
     let path: str = cli_path()
     let exists: bool = try {
         std.sys.Fs.exists(path)?
@@ -95,20 +95,20 @@ priv fn ensure_cli() -> bool needs { std.sys.Env, std.sys.Fs } {
         std.sys.IoError { .. } => false,
     }
     if !exists {
-        dbg("Missing live CLI binary. Run: blood build (or set BIRD_LIVE_CLI_PATH).")
+        std.sys.Stdio.eprintln("Missing live CLI binary. Run: blood build (or set BIRD_LIVE_CLI_PATH).")
     }
     exists
 }
 
-priv fn ensure_credentials() -> bool needs { std.sys.Env, std.sys.Process } {
+priv fn ensure_credentials() -> bool needs { std.sys.Env, std.sys.Process, std.sys.Stdio } {
     if auth_token().len() > 0 && ct0().len() > 0 {
         return true
     }
     let check: RunResult = bird_with_cookie_timeout(["check"], 45_000)
     if check.exit_code != 0 {
-        dbg("Missing live credentials. Set AUTH_TOKEN + CT0 (or TWITTER_AUTH_TOKEN/TWITTER_CT0) or log into x.com in Safari/Chrome/Firefox.")
-        dbg(check.stdout.clone())
-        dbg(check.stderr.clone())
+        std.sys.Stdio.eprintln("Missing live credentials. Set AUTH_TOKEN + CT0 (or TWITTER_AUTH_TOKEN/TWITTER_CT0) or log into x.com in Safari/Chrome/Firefox.")
+        std.sys.Stdio.eprintln(check.stdout.clone())
+        std.sys.Stdio.eprintln(check.stderr.clone())
         return false
     }
     true
@@ -163,11 +163,11 @@ priv fn run_whoami() -> RunResult needs { std.sys.Env, std.sys.Process } {
     bird_with_cookie_timeout(["whoami"], 45_000)
 }
 
-priv fn resolve_tweet_id(handle: str) -> str needs { std.sys.Env, std.sys.Process } {
+priv fn resolve_tweet_id(handle: str) -> str needs { std.sys.Env, std.sys.Process, std.sys.Stdio } {
     let forced: str = env_or("BIRD_LIVE_TWEET_ID", "")
     if forced.len() > 0 {
         if !is_digits(forced.clone()) {
-            dbg("Invalid BIRD_LIVE_TWEET_ID (expected digits)")
+            std.sys.Stdio.eprintln("Invalid BIRD_LIVE_TWEET_ID (expected digits)")
             return ""
         }
         return forced
@@ -175,8 +175,8 @@ priv fn resolve_tweet_id(handle: str) -> str needs { std.sys.Env, std.sys.Proces
     let query: str = env_or("BIRD_LIVE_SEARCH_QUERY", "from:${handle} -filter:replies -filter:retweets")
     let search: RunResult = bird_with_cookie_timeout(["search", query, "-n", "25", "--json"], 45_000)
     if search.exit_code != 0 {
-        dbg("search failed")
-        dbg(search.stderr.clone())
+        std.sys.Stdio.eprintln("search failed")
+        std.sys.Stdio.eprintln(search.stderr.clone())
         return ""
     }
     match parse_json(search.stdout.clone()) {

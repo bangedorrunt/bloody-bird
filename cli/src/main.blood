@@ -1,0 +1,11 @@
+namespace bird
+
+// Binary entry: the program root provides the host bundle and live layers, then runs the
+// library CLI. Kept in a separate workspace member so the `bird` library package never
+// provides `http.Client.Host` and can be consumed as an external Git dependency.
+
+pub fn main() -> u8 {
+    provide { http.Client.Host, bird.lib.transport.Transport.Live, bird.lib.cookies.KeychainProvider.Live, bird.lib.cookies.BrowserCookieProvider.Live } {
+        bird.run()
+    }
+}
