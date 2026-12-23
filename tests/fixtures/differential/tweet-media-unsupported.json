@@ -1,0 +1,30 @@
+{
+ "argv": [
+  "tweet",
+  "x",
+  "--media",
+  "/work/a.txt",
+  "--plain"
+ ],
+ "env": {
+  "AUTH_TOKEN": "test_auth_token",
+  "CT0": "test_ct0_token"
+ },
+ "tty": false,
+ "files": {
+  "a.txt": "T"
+ },
+ "replies": [],
+ "expect": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "[err] Unsupported media type for /work/a.txt. Supported: jpg, jpeg, png, webp, gif, mp4, mov\n",
+  "transcript": [
+   {
+    "stream": "err",
+    "text": "[err] Unsupported media type for /work/a.txt. Supported: jpg, jpeg, png, webp, gif, mp4, mov\n"
+   }
+  ],
+  "requests": []
+ }
+}

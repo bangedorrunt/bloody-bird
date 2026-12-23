@@ -23,9 +23,9 @@ pub fn run_help(
                 sink.out_raw(text)
                 return 0
             }
-            match bloodybird.cli.program.find_command(name.clone()) {
+            match bloodybird.cli.program.find_command_canonical(name.clone()) {
                 .Some(cmd) => {
-                    let text: str = bloodybird.cli.program.render_command_help(cmd, ctx.colors)
+                    let text: str = bloodybird.cli.program.render_command_help(cmd, version, ctx.colors)
                     sink.out_raw(text)
                     0
                 },

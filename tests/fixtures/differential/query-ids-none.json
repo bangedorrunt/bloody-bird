@@ -1,0 +1,25 @@
+{
+ "argv": [
+  "query-ids",
+  "--plain"
+ ],
+ "env": {
+  "AUTH_TOKEN": "test_auth_token",
+  "CT0": "test_ct0_token"
+ },
+ "tty": false,
+ "files": {},
+ "replies": [],
+ "expect": {
+  "code": 0,
+  "stdout": "[warn] No cached query IDs yet.\n[info] Run: bird query-ids --fresh\nfeatures_path: /home/test/.config/bird/features.json\n",
+  "stderr": "",
+  "transcript": [
+   {
+    "stream": "out",
+    "text": "[warn] No cached query IDs yet.\n[info] Run: bird query-ids --fresh\nfeatures_path: /home/test/.config/bird/features.json\n"
+   }
+  ],
+  "requests": []
+ }
+}

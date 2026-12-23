@@ -1,0 +1,27 @@
+{
+ "argv": [
+  "news",
+  "--tweets-per-item",
+  "x",
+  "--plain"
+ ],
+ "env": {
+  "AUTH_TOKEN": "test_auth_token",
+  "CT0": "test_ct0_token"
+ },
+ "tty": false,
+ "files": {},
+ "replies": [],
+ "expect": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "[err] --tweets-per-item must be a positive number\n",
+  "transcript": [
+   {
+    "stream": "err",
+    "text": "[err] --tweets-per-item must be a positive number\n"
+   }
+  ],
+  "requests": []
+ }
+}

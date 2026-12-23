@@ -123,15 +123,11 @@ pub fn load_feature_overrides_pure(
 }
 
 pub fn resolve_features_cache_path(env: Map<str, str>, home: str, cwd: str) -> str {
-    let override: Option<str> = match env.get_cloned("BIRD_FEATURES_CACHE") {
+    let chosen: Option<str> = match env.get_cloned("BIRD_FEATURES_CACHE") {
         .Some(v) => {
             let t: str = v.trim()
             if t.len() > 0 { .Some(t) } else { .None }
         },
-        .None => .None,
-    }
-    let chosen: Option<str> = match override {
-        .Some(v) => .Some(v),
         .None => match env.get_cloned("BIRD_FEATURES_PATH") {
             .Some(v) => {
                 let t: str = v.trim()
@@ -214,10 +210,19 @@ fn push_bool_map(mut out: str, m: Map<str, bool>, indent: u64) {
 
 /// Serializes overrides as pretty JSON, omitting empty global/sets (mirrors `toFeatureOverrides`).
 pub fn feature_overrides_to_json(overrides: bloodybird.data.features.FeatureOverrides) -> str {
-    let out: str = "{\n"
     let has_global: bool = overrides.global.len() > 0
-    let set_entries: Vec<(str, Map<str, bool>)> = overrides.sets.entries()
+    let all_sets: Vec<(str, Map<str, bool>)> = overrides.sets.entries()
+    let set_entries: Vec<(str, Map<str, bool>)> = []
+    for i in 0..all_sets.len() {
+        if all_sets[i].1.len() > 0 {
+            set_entries.push(all_sets[i].clone())
+        }
+    }
     let has_sets: bool = set_entries.len() > 0
+    if !has_global && !has_sets {
+        return "{}\n"
+    }
+    let out: str = "{\n"
     if has_global {
         out.push("  \"global\": ")
         push_bool_map(mut out, overrides.global.clone(), 1)

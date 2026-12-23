@@ -1,0 +1,25 @@
+{
+ "argv": [
+  "query-ids",
+  "--json"
+ ],
+ "env": {
+  "AUTH_TOKEN": "test_auth_token",
+  "CT0": "test_ct0_token"
+ },
+ "tty": false,
+ "files": {},
+ "replies": [],
+ "expect": {
+  "code": 0,
+  "stdout": "{\n  \"cached\": false,\n  \"cachePath\": \"/home/test/.config/bird/query-ids-cache.json\",\n  \"featuresPath\": \"/home/test/.config/bird/features.json\",\n  \"features\": {\n    \"global\": {\n      \"responsive_web_grok_annotations_enabled\": false,\n      \"post_ctas_fetch_enabled\": true,\n      \"responsive_web_graphql_exclude_directive_enabled\": true\n    },\n    \"sets\": {\n      \"lists\": {\n        \"blue_business_profile_image_shape_enabled\": true,\n        \"tweetypie_unmention_optimization_enabled\": true,\n        \"responsive_web_text_conversations_enabled\": false,\n        \"interactive_text_enabled\": true,\n        \"vibe_api_enabled\": true,\n        \"responsive_web_twitter_blue_verified_badge_is_enabled\": true\n      }\n    }\n  }\n}\n",
+  "stderr": "",
+  "transcript": [
+   {
+    "stream": "out",
+    "text": "{\n  \"cached\": false,\n  \"cachePath\": \"/home/test/.config/bird/query-ids-cache.json\",\n  \"featuresPath\": \"/home/test/.config/bird/features.json\",\n  \"features\": {\n    \"global\": {\n      \"responsive_web_grok_annotations_enabled\": false,\n      \"post_ctas_fetch_enabled\": true,\n      \"responsive_web_graphql_exclude_directive_enabled\": true\n    },\n    \"sets\": {\n      \"lists\": {\n        \"blue_business_profile_image_shape_enabled\": true,\n        \"tweetypie_unmention_optimization_enabled\": true,\n        \"responsive_web_text_conversations_enabled\": false,\n        \"interactive_text_enabled\": true,\n        \"vibe_api_enabled\": true,\n        \"responsive_web_twitter_blue_verified_badge_is_enabled\": true\n      }\n    }\n  }\n}\n"
+   }
+  ],
+  "requests": []
+ }
+}

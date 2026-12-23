@@ -1,0 +1,57 @@
+{
+ "argv": [
+  "tweet",
+  "x",
+  "--media",
+  "/work/a.webp",
+  "--plain"
+ ],
+ "env": {
+  "AUTH_TOKEN": "test_auth_token",
+  "CT0": "test_ct0_token"
+ },
+ "tty": false,
+ "files": {
+  "a.webp": "W"
+ },
+ "replies": [
+  {
+   "status": 413,
+   "headers": [],
+   "body": "too big",
+   "error": ""
+  }
+ ],
+ "expect": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "source: env AUTH_TOKEN\n[err] Media upload failed: HTTP 413: too big\n",
+  "transcript": [
+   {
+    "stream": "err",
+    "text": "source: env AUTH_TOKEN\n[err] Media upload failed: HTTP 413: too big\n"
+   }
+  ],
+  "requests": [
+   {
+    "method": "POST",
+    "url": "https://upload.twitter.com/i/media/upload.json",
+    "headers": {
+     "accept": "*/*",
+     "accept-language": "en-US,en;q=0.9",
+     "authorization": "Bearer AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7ttfk8LF81IUq16cHjhLTvJu4FA33AGWWjCpTnA",
+     "x-csrf-token": "test_ct0_token",
+     "x-twitter-auth-type": "OAuth2Session",
+     "x-twitter-active-user": "yes",
+     "x-twitter-client-language": "en",
+     "cookie": "auth_token=test_auth_token; ct0=test_ct0_token",
+     "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+     "origin": "https://x.com",
+     "referer": "https://x.com/",
+     "content-type": "application/x-www-form-urlencoded;charset=UTF-8"
+    },
+    "body": "command=INIT&total_bytes=1&media_type=image%2Fwebp&media_category=tweet_image"
+   }
+  ]
+ }
+}

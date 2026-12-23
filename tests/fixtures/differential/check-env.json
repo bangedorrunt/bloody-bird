@@ -1,0 +1,25 @@
+{
+ "argv": [
+  "check",
+  "--plain"
+ ],
+ "env": {
+  "AUTH_TOKEN": "test_auth_token",
+  "CT0": "test_ct0_token"
+ },
+ "tty": false,
+ "files": {},
+ "replies": [],
+ "expect": {
+  "code": 0,
+  "stdout": "[info] Credential check\n────────────────────────────────────────\n[ok] auth_token: test_auth_...\n[ok] ct0: test_ct0_t...\nsource: env AUTH_TOKEN\n\n[ok] Ready to tweet!\n",
+  "stderr": "",
+  "transcript": [
+   {
+    "stream": "out",
+    "text": "[info] Credential check\n────────────────────────────────────────\n[ok] auth_token: test_auth_...\n[ok] ct0: test_ct0_t...\nsource: env AUTH_TOKEN\n\n[ok] Ready to tweet!\n"
+   }
+  ],
+  "requests": []
+ }
+}

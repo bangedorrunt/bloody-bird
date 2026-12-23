@@ -1,0 +1,26 @@
+{
+ "argv": [
+  "user-tweets",
+  "bad handle",
+  "--plain"
+ ],
+ "env": {
+  "AUTH_TOKEN": "test_auth_token",
+  "CT0": "test_ct0_token"
+ },
+ "tty": false,
+ "files": {},
+ "replies": [],
+ "expect": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "[err] Invalid handle: bad handle\n",
+  "transcript": [
+   {
+    "stream": "err",
+    "text": "[err] Invalid handle: bad handle\n"
+   }
+  ],
+  "requests": []
+ }
+}

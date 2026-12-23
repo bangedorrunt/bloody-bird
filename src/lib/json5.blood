@@ -117,18 +117,48 @@ fn is_ident_continue(b: u8) -> bool {
     is_ident_start(b) || bloodybird.lib.ascii.is_digit(b)
 }
 
+/// Byte length of the non-ASCII JSON5 white space at `at` (U+00A0, U+FEFF, U+2028, U+2029 and
+/// the Unicode space separators), or 0.
+fn unicode_space_len(s: str, at: u64) -> u64 {
+    let b: u8 = s.byte(at)
+    if b == 0xc2u8 && at + 1 < s.len() && s.byte(at + 1) == 0xa0u8 {
+        return 2
+    }
+    if at + 2 >= s.len() {
+        return 0
+    }
+    let b1: u8 = s.byte(at + 1)
+    let b2: u8 = s.byte(at + 2)
+    let wide: bool = (b == 0xefu8 && b1 == 0xbbu8 && b2 == 0xbfu8)
+        || (b == 0xe1u8 && b1 == 0x9au8 && b2 == 0x80u8)
+        || (b == 0xe2u8 && b1 == 0x80u8 && ((b2 >= 0x80u8 && b2 <= 0x8au8) || b2 == 0xa8u8 || b2 == 0xa9u8 || b2 == 0xafu8))
+        || (b == 0xe2u8 && b1 == 0x81u8 && b2 == 0x9fu8)
+        || (b == 0xe3u8 && b1 == 0x80u8 && b2 == 0x80u8)
+    if wide { 3 } else { 0 }
+}
+
+/// True when a JSON5 line terminator (LF, CR, U+2028, U+2029) starts at `at`.
+fn is_line_end(s: str, at: u64) -> bool {
+    let b: u8 = s.byte(at)
+    if b == '\n' || b == '\r' {
+        return true
+    }
+    b == 0xe2u8 && at + 2 < s.len() && s.byte(at + 1) == 0x80u8 && (s.byte(at + 2) == 0xa8u8 || s.byte(at + 2) == 0xa9u8)
+}
+
 fn skip_ws(mut p: Parser) -> Result<(), ParseError> {
     while p.pos < p.src.len() {
         let b: u8 = p.src.byte(p.pos)
         if bloodybird.lib.ascii.is_space(b) {
             p.pos += 1
+        } else if b >= 0x80u8 && unicode_space_len(p.src, p.pos) > 0 {
+            p.pos += unicode_space_len(p.src, p.pos)
         } else if b == '/' && p.pos + 1 < p.src.len() && p.src.byte(p.pos + 1) == '/' {
             p.pos += 2
-            while p.pos < p.src.len() && p.src.byte(p.pos) != '\n' {
+            while p.pos < p.src.len() && !is_line_end(p.src, p.pos) {
                 p.pos += 1
             }
         } else if b == '/' && p.pos + 1 < p.src.len() && p.src.byte(p.pos + 1) == '*' {
-            let start: u64 = p.pos
             p.pos += 2
             let closed: bool = false
             while p.pos + 1 < p.src.len() {
@@ -140,8 +170,10 @@ fn skip_ws(mut p: Parser) -> Result<(), ParseError> {
                 p.pos += 1
             }
             if !closed {
-                return .Err(err("unterminated block comment", start))
+                return .Err(err("unterminated block comment", p.src.len()))
             }
+        } else if b == '/' {
+            return .Err(err("invalid comment", p.pos + 1))
         } else {
             break
         }
@@ -245,7 +277,12 @@ fn parse_string(mut p: Parser) -> Result<str, ParseError> {
             'r' => out.push_byte('\r'),
             't' => out.push_byte('\t'),
             'v' => out.push_byte(0x0bu8),
-            '0' => out.push_byte(0u8),
+            '0' => {
+                if p.pos < p.src.len() && bloodybird.lib.ascii.is_digit(p.src.byte(p.pos)) {
+                    return .Err(err("invalid escape sequence", p.pos))
+                }
+                out.push_byte(0u8)
+            },
             'x' => {
                 let cp: u32 = match parse_hex_digits(mut p, 2) {
                     .Ok(v) => v,
@@ -256,55 +293,35 @@ fn parse_string(mut p: Parser) -> Result<str, ParseError> {
                 }
             },
             'u' => {
-                if p.pos < p.src.len() && p.src.byte(p.pos) == '{' {
-                    p.pos += 1
-                    let cp: u32 = 0
-                    let digits: u64 = 0
-                    while p.pos < p.src.len() && p.src.byte(p.pos) != '}' {
-                        match hex_value(p.src.byte(p.pos)) {
-                            .Some(d) => {
-                                cp = cp * 16u32 + d
-                                digits += 1
-                                p.pos += 1
-                            },
-                            .None => return .Err(err("invalid unicode escape", p.pos)),
-                        }
-                    }
-                    if p.pos >= p.src.len() || digits == 0 {
-                        return .Err(err("unterminated unicode escape", p.pos))
-                    }
-                    p.pos += 1
-                    if !push_utf8(mut out, cp) {
-                        return .Err(err("invalid code point", p.pos))
-                    }
-                } else {
-                    let first: u32 = match parse_hex_digits(mut p, 4) {
+                let first: u32 = match parse_hex_digits(mut p, 4) {
+                    .Ok(v) => v,
+                    .Err(e) => return .Err(e),
+                }
+                if first >= 0xd800u32 && first <= 0xdbffu32 && p.pos + 1 < p.src.len() && p.src.byte(p.pos) == '\\' && p.src.byte(p.pos + 1) == 'u' {
+                    let saved: u64 = p.pos
+                    p.pos += 2
+                    let second: u32 = match parse_hex_digits(mut p, 4) {
                         .Ok(v) => v,
                         .Err(e) => return .Err(e),
                     }
-                    if first >= 0xd800u32 && first <= 0xdbffu32 {
-                        if p.pos + 1 < p.src.len() && p.src.byte(p.pos) == '\\' && p.src.byte(p.pos + 1) == 'u' {
-                            p.pos += 2
-                            let second: u32 = match parse_hex_digits(mut p, 4) {
-                                .Ok(v) => v,
-                                .Err(e) => return .Err(e),
-                            }
-                            if second >= 0xdc00u32 && second <= 0xdfffu32 {
-                                let cp: u32 = 0x10000u32 + ((first - 0xd800u32) << 10u32) + (second - 0xdc00u32)
-                                if !push_utf8(mut out, cp) {
-                                    return .Err(err("invalid code point", p.pos))
-                                }
-                            } else {
-                                return .Err(err("invalid surrogate pair", p.pos))
-                            }
-                        } else {
-                            return .Err(err("unpaired surrogate", p.pos))
+                    if second >= 0xdc00u32 && second <= 0xdfffu32 {
+                        let cp: u32 = 0x10000u32 + ((first - 0xd800u32) << 10u32) + (second - 0xdc00u32)
+                        if !push_utf8(mut out, cp) {
+                            return .Err(err("invalid code point", p.pos))
                         }
-                    } else if first >= 0xdc00u32 && first <= 0xdfffu32 {
-                        return .Err(err("unpaired surrogate", p.pos))
-                    } else if !push_utf8(mut out, first) {
+                    } else {
+                        // The reference keeps the lone high surrogate; UTF-8 output shows U+FFFD.
+                        p.pos = saved
+                        if !push_utf8(mut out, 0xfffdu32) {
+                            return .Err(err("invalid code point", p.pos))
+                        }
+                    }
+                } else if first >= 0xd800u32 && first <= 0xdfffu32 {
+                    if !push_utf8(mut out, 0xfffdu32) {
                         return .Err(err("invalid code point", p.pos))
                     }
+                } else if !push_utf8(mut out, first) {
+                    return .Err(err("invalid code point", p.pos))
                 }
             },
             '\n' => (),
@@ -313,10 +330,27 @@ fn parse_string(mut p: Parser) -> Result<str, ParseError> {
                     p.pos += 1
                 }
             },
-            _ => return .Err(err("invalid escape sequence", p.pos - 1)),
+            _ => {
+                if bloodybird.lib.ascii.is_digit(e) {
+                    return .Err(err("invalid escape sequence", p.pos - 1))
+                }
+                if e == 0xe2u8 && is_line_end(p.src, p.pos - 1) {
+                    p.pos += 2
+                } else {
+                    out.push_byte(e)
+                }
+            },
         }
     }
-    .Err(err("unterminated string", start))
+    .Err(err("unterminated string", p.src.len()))
+}
+
+fn common_prefix_len(s: str, at: u64, word: str) -> u64 {
+    let n: u64 = 0
+    while n < word.len() && at + n < s.len() && s.byte(at + n) == word.byte(n) {
+        n += 1
+    }
+    n
 }
 
 fn parse_number(mut p: Parser) -> Result<f64, ParseError> {
@@ -325,6 +359,18 @@ fn parse_number(mut p: Parser) -> Result<f64, ParseError> {
     if p.pos < p.src.len() && (p.src.byte(p.pos) == '+' || p.src.byte(p.pos) == '-') {
         negative = p.src.byte(p.pos) == '-'
         p.pos += 1
+    }
+    if p.pos > start && p.pos < p.src.len() && (p.src.byte(p.pos) == 'I' || p.src.byte(p.pos) == 'N') {
+        let word: str = if p.src.byte(p.pos) == 'I' { "Infinity" } else { "NaN" }
+        let matched: u64 = common_prefix_len(p.src, p.pos, word.clone())
+        if matched < word.len() {
+            return .Err(err("invalid number", p.pos + matched))
+        }
+        p.pos += matched
+        if word == "NaN" {
+            return .Ok(std.f64.NAN)
+        }
+        return .Ok(if negative { -std.f64.INFINITY } else { std.f64.INFINITY })
     }
     if p.pos + 1 < p.src.len() && p.src.byte(p.pos) == '0' && (p.src.byte(p.pos + 1) == 'x' || p.src.byte(p.pos + 1) == 'X') {
         p.pos += 2
@@ -340,7 +386,7 @@ fn parse_number(mut p: Parser) -> Result<f64, ParseError> {
             }
         }
         if p.pos == digits_start {
-            return .Err(err("invalid hex number", start))
+            return .Err(err("invalid hex number", p.pos))
         }
         if negative {
             return .Ok(-acc)
@@ -348,66 +394,56 @@ fn parse_number(mut p: Parser) -> Result<f64, ParseError> {
         return .Ok(acc)
     }
     let int_start: u64 = p.pos
-    let int_part: f64 = 0.0
     while p.pos < p.src.len() && bloodybird.lib.ascii.is_digit(p.src.byte(p.pos)) {
-        int_part = int_part * 10.0 + (p.src.byte(p.pos) - '0').to_f64()
         p.pos += 1
     }
     let int_digits: u64 = p.pos - int_start
-    let frac_part: f64 = 0.0
+    if int_digits > 1 && p.src.byte(int_start) == '0' {
+        // A leading zero is a whole number; the digit after it is the syntax error.
+        p.pos = int_start + 1
+        return .Ok(if negative { -0.0 } else { 0.0 })
+    }
+    let literal: str = "0"
+    literal.push(p.src[int_start..p.pos])
     let frac_digits: u64 = 0
     if p.pos < p.src.len() && p.src.byte(p.pos) == '.' {
         p.pos += 1
         let frac_start: u64 = p.pos
-        let scale: f64 = 0.1
         while p.pos < p.src.len() && bloodybird.lib.ascii.is_digit(p.src.byte(p.pos)) {
-            frac_part += (p.src.byte(p.pos) - '0').to_f64() * scale
-            scale *= 0.1
             p.pos += 1
         }
         frac_digits = p.pos - frac_start
+        if frac_digits > 0 {
+            literal.push(".")
+            literal.push(p.src[frac_start..p.pos])
+        }
     }
     if int_digits == 0 && frac_digits == 0 {
-        return .Err(err("invalid number", start))
+        return .Err(err("invalid number", p.pos))
     }
-    let mut_exp: i64 = 0
     if p.pos < p.src.len() && (p.src.byte(p.pos) == 'e' || p.src.byte(p.pos) == 'E') {
         p.pos += 1
-        let exp_neg: bool = false
+        let exp_from: u64 = p.pos
         if p.pos < p.src.len() && (p.src.byte(p.pos) == '+' || p.src.byte(p.pos) == '-') {
-            exp_neg = p.src.byte(p.pos) == '-'
             p.pos += 1
         }
         let exp_start: u64 = p.pos
         while p.pos < p.src.len() && bloodybird.lib.ascii.is_digit(p.src.byte(p.pos)) {
-            if mut_exp < 10000 {
-                mut_exp = mut_exp * 10 + (p.src.byte(p.pos) - '0').to_i64()
-            }
             p.pos += 1
         }
         if p.pos == exp_start {
-            return .Err(err("invalid exponent", start))
+            return .Err(err("invalid exponent", p.pos))
         }
-        if exp_neg {
-            mut_exp = -mut_exp
-        }
+        literal.push("e")
+        literal.push(p.src[exp_from..p.pos])
     }
-    let value: f64 = int_part + frac_part
-    if mut_exp > 0 {
-        let e: i64 = if mut_exp > 400 { 400 } else { mut_exp }
-        for _ in 0..e {
-            value *= 10.0
-        }
-    } else if mut_exp < 0 {
-        let e: i64 = if mut_exp < -400 { 400 } else { -mut_exp }
-        for _ in 0..e {
-            value /= 10.0
-        }
+    // An exponent too large for a float is infinite in JavaScript, not an error.
+    let magnitude: f64 = try {
+        std.num.parse_f64(literal)?
+    } catch {
+        std.Malformed { .. } => std.f64.INFINITY,
     }
-    if negative {
-        value = -value
-    }
-    .Ok(value)
+    .Ok(if negative { -magnitude } else { magnitude })
 }
 
 fn parse_ident(mut p: Parser) -> Option<str> {
@@ -416,11 +452,54 @@ fn parse_ident(mut p: Parser) -> Option<str> {
     }
     let start: u64 = p.pos
     p.pos += 1
-    while p.pos < p.src.len() && is_ident_continue(p.src.byte(p.pos)) {
+    while p.pos < p.src.len() && is_ident_at(p.src, p.pos) {
         p.pos += 1
     }
     let part: view str = p.src[start..p.pos]
     .Some(part.to_owned())
+}
+
+/// True when the byte at `at` continues an identifier: non-ASCII white space ends it.
+fn is_ident_at(s: str, at: u64) -> bool {
+    let b: u8 = s.byte(at)
+    is_ident_continue(b) && (b < 0x80u8 || unicode_space_len(s, at) == 0)
+}
+
+/// An unquoted object key, which may spell characters as `\uXXXX`.
+fn parse_key(mut p: Parser) -> Result<str, ParseError> {
+    let out: std.bytes.Bytes = std.bytes.Bytes.new()
+    let start: u64 = p.pos
+    while p.pos < p.src.len() {
+        let b: u8 = p.src.byte(p.pos)
+        if b == '\\' {
+            if p.pos + 1 >= p.src.len() || p.src.byte(p.pos + 1) != 'u' {
+                return .Err(err("invalid identifier escape", p.pos + 1))
+            }
+            p.pos += 2
+            let cp: u32 = match parse_hex_digits(mut p, 4) {
+                .Ok(v) => v,
+                .Err(e) => return .Err(e),
+            }
+            if !push_utf8(mut out, cp) {
+                return .Err(err("invalid code point", p.pos))
+            }
+            continue
+        }
+        let continues: bool = if p.pos == start { is_ident_start(b) } else { is_ident_at(p.src, p.pos) }
+        if !continues {
+            break
+        }
+        out.push_byte(b)
+        p.pos += 1
+    }
+    if p.pos == start {
+        return .Err(err("expected object key", p.pos))
+    }
+    try {
+        .Ok(out.to_str()?)
+    } catch {
+        _ => .Err(err("invalid UTF-8 in key", start)),
+    }
 }
 
 fn parse_object(mut p: Parser) -> Result<Value, ParseError> {
@@ -448,9 +527,9 @@ fn parse_object(mut p: Parser) -> Result<Value, ParseError> {
                 .Err(e) => return .Err(e),
             }
         } else {
-            match parse_ident(mut p) {
-                .Some(s) => s,
-                .None => return .Err(err("expected object key", p.pos)),
+            match parse_key(mut p) {
+                .Ok(s) => s,
+                .Err(e) => return .Err(e),
             }
         }
         match skip_ws(mut p) {
@@ -592,7 +671,15 @@ fn parse_value(mut p: Parser) -> Result<Value, ParseError> {
             if word == "NaN" {
                 return .Ok(Value.Number(std.f64.NAN))
             }
-            .Err(err("unexpected identifier", start))
+            // The reference's lexer stops at the first byte that departs from a literal.
+            let matched: u64 = 0
+            for literal in ["true", "false", "null", "Infinity", "NaN"] {
+                let n: u64 = common_prefix_len(p.src, start, literal.clone())
+                if n > matched {
+                    matched = n
+                }
+            }
+            .Err(err("unexpected identifier", start + matched))
         },
         .None => .Err(err("unexpected character", p.pos)),
     }
@@ -613,6 +700,88 @@ pub fn parse(raw: str) -> Result<Value, ParseError> {
         return .Err(err("unexpected trailing input", p.pos))
     }
     .Ok(value)
+}
+
+fn utf8_width(lead: u8) -> u64 {
+    if lead >= 0xf0u8 {
+        4
+    } else if lead >= 0xe0u8 {
+        3
+    } else if lead >= 0xc0u8 {
+        2
+    } else {
+        1
+    }
+}
+
+fn format_char(c: str) -> str {
+    if c == "'" {
+        return "\\'"
+    }
+    if c == "\"" {
+        return "\\\""
+    }
+    if c == "\\" {
+        return "\\\\"
+    }
+    if c == "\n" {
+        return "\\n"
+    }
+    if c == "\r" {
+        return "\\r"
+    }
+    if c == "\t" {
+        return "\\t"
+    }
+    if c == "\u{2028}" {
+        return "\\u2028"
+    }
+    if c == "\u{2029}" {
+        return "\\u2029"
+    }
+    let b: u8 = c.byte(0)
+    if b == 0x08u8 {
+        return "\\b"
+    }
+    if b == 0x0cu8 {
+        return "\\f"
+    }
+    if b == 0x0bu8 {
+        return "\\v"
+    }
+    if b == 0u8 {
+        return "\\0"
+    }
+    if b < 0x20u8 {
+        let hex: str = "0123456789abcdef"
+        let hi: u64 = (b >> 4u8).to_u64()
+        let lo: u64 = (b & 0x0fu8).to_u64()
+        return "\\x${hex[hi..hi + 1]}${hex[lo..lo + 1]}"
+    }
+    c.clone()
+}
+
+/// The `json5` package's message for a syntax error at byte `position` of `raw`: line and
+/// column count UTF-16 units up to and including the offending character.
+pub fn reference_message(raw: str, position: u64) -> str {
+    let line: u64 = 1
+    let column: u64 = 0
+    let i: u64 = 0
+    while i < raw.len() {
+        let width: u64 = utf8_width(raw.byte(i))
+        if raw.byte(i) == '\n' {
+            line += 1
+            column = 0
+        } else {
+            column += if width == 4 { 2 } else { 1 }
+        }
+        if position < i + width {
+            let part: view str = raw[i..i + width]
+            return "JSON5: invalid character '${format_char(part.to_owned())}' at ${line}:${column}"
+        }
+        i += width
+    }
+    "JSON5: invalid end of input at ${line}:${column + 1}"
 }
 
 priv fn escape_into(mut out: str, s: str, quote: u8) {
@@ -640,8 +809,8 @@ priv fn escape_into(mut out: str, s: str, quote: u8) {
             out.push("\\u00")
             out.push(hex[hi..hi + 1])
             out.push(hex[lo..lo + 1])
-        } else {
-            let ch: view str = s[i..i + 1]
+        } else if b < 0x80u8 || b >= 0xc0u8 {
+            let ch: view str = s[i..i + utf8_width(b)]
             out.push(ch)
         }
     }

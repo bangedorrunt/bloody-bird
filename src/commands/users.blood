@@ -15,11 +15,16 @@ fn parse_count(raw: Option<str>, default_value: str) -> Option<i64> {
 fn parse_max_pages(raw: Option<str>) -> Option<Option<u64>> {
     match raw {
         .None => .None,
-        .Some(s) => match bloodybird.lib.jsnum.parse_int_prefix(s) {
-            .Some(v) => {
-                if v > 0 { .Some(.Some(v.to_u64())) } else { .Some(.None) }
-            },
-            .None => .Some(.None),
+        .Some(s) => {
+            if s.len() == 0 {
+                return .None
+            }
+            match bloodybird.lib.jsnum.parse_int_prefix(s) {
+                .Some(v) => {
+                    if v > 0 { .Some(.Some(v.to_u64())) } else { .Some(.None) }
+                },
+                .None => .Some(.None),
+            }
         },
     }
 }
@@ -56,7 +61,7 @@ fn run_user_list(
         .None => false,
     }
     let use_pagination: bool = all || cursor_truthy
-    if max_pages_raw is .Some(_) && !all {
+    if max_pages_parsed is .Some(_) && !all {
         sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}--max-pages requires --all.")
         return 1
     }
@@ -64,7 +69,10 @@ fn run_user_list(
         sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}Invalid --max-pages. Expected a positive integer.")
         return 1
     }
-    let creds: bloodybird.lib.cookies.CookieExtractionResult = bloodybird.cli.shared.resolve_credentials_and_warn(parsed.clone(), ctx.clone(), mut sink)
+    let creds: bloodybird.lib.cookies.CookieExtractionResult = match bloodybird.cli.shared.resolve_credentials_and_warn(parsed.clone(), ctx.clone(), mut sink) {
+        .Some(found) => found,
+        .None => return 1,
+    }
     if !bloodybird.cli.shared.cookies_complete(creds.cookies.clone()) {
         sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}Missing required credentials")
         return 1
@@ -247,7 +255,10 @@ pub fn run_likes(
         .Some(.None) => true,
         _ => false,
     }
-    let creds: bloodybird.lib.cookies.CookieExtractionResult = bloodybird.cli.shared.resolve_credentials_and_warn(parsed.clone(), ctx.clone(), mut sink)
+    let creds: bloodybird.lib.cookies.CookieExtractionResult = match bloodybird.cli.shared.resolve_credentials_and_warn(parsed.clone(), ctx.clone(), mut sink) {
+        .Some(found) => found,
+        .None => return 1,
+    }
     if !bloodybird.cli.shared.cookies_complete(creds.cookies.clone()) {
         sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}Missing required credentials")
         return 1
@@ -258,7 +269,7 @@ pub fn run_likes(
         .None => false,
     }
     let use_pagination: bool = parsed.flag("all") || cursor_truthy
-    if max_pages_raw is .Some(_) && !use_pagination {
+    if max_pages_parsed is .Some(_) && !use_pagination {
         sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}--max-pages requires --all or --cursor.")
         return 1
     }
@@ -314,7 +325,10 @@ pub fn run_whoami(
 ) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random, bloodybird.lib.transport.Transport, bloodybird.lib.cookies.BrowserCookieProvider } {
     let timeout_ms: Option<f64> = ctx.resolve_timeout_from_options(parsed.value("timeout"))
     let quote_depth: Option<i64> = ctx.resolve_quote_depth_from_options(parsed.value("quote_depth"))
-    let creds: bloodybird.lib.cookies.CookieExtractionResult = bloodybird.cli.shared.resolve_credentials_and_warn(parsed.clone(), ctx.clone(), mut sink)
+    let creds: bloodybird.lib.cookies.CookieExtractionResult = match bloodybird.cli.shared.resolve_credentials_and_warn(parsed.clone(), ctx.clone(), mut sink) {
+        .Some(found) => found,
+        .None => return 1,
+    }
     if !bloodybird.cli.shared.cookies_complete(creds.cookies.clone()) {
         sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}Missing required credentials")
         return 1
@@ -362,7 +376,10 @@ pub fn run_about(
             return 1
         },
     }
-    let creds: bloodybird.lib.cookies.CookieExtractionResult = bloodybird.cli.shared.resolve_credentials_and_warn(parsed.clone(), ctx.clone(), mut sink)
+    let creds: bloodybird.lib.cookies.CookieExtractionResult = match bloodybird.cli.shared.resolve_credentials_and_warn(parsed.clone(), ctx.clone(), mut sink) {
+        .Some(found) => found,
+        .None => return 1,
+    }
     if !bloodybird.cli.shared.cookies_complete(creds.cookies.clone()) {
         sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}Missing required credentials")
         return 1

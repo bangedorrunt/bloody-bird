@@ -1,0 +1,5002 @@
+[
+ {
+  "input": "{ nope",
+  "error": "JSON5: invalid end of input at 1:7",
+  "value": ""
+ },
+ {
+  "input": "{",
+  "error": "JSON5: invalid end of input at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{a:}",
+  "error": "JSON5: invalid character '}' at 1:4",
+  "value": ""
+ },
+ {
+  "input": "{a 1}",
+  "error": "JSON5: invalid character '1' at 1:4",
+  "value": ""
+ },
+ {
+  "input": "[1,,2]",
+  "error": "JSON5: invalid character ',' at 1:4",
+  "value": ""
+ },
+ {
+  "input": "\"unterminated",
+  "error": "JSON5: invalid end of input at 1:14",
+  "value": ""
+ },
+ {
+  "input": "/* unterminated",
+  "error": "JSON5: invalid end of input at 1:16",
+  "value": ""
+ },
+ {
+  "input": "/x",
+  "error": "JSON5: invalid character 'x' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "/",
+  "error": "JSON5: invalid end of input at 1:2",
+  "value": ""
+ },
+ {
+  "input": "tru",
+  "error": "JSON5: invalid end of input at 1:4",
+  "value": ""
+ },
+ {
+  "input": "truex",
+  "error": "JSON5: invalid character 'x' at 1:5",
+  "value": ""
+ },
+ {
+  "input": "nul",
+  "error": "JSON5: invalid end of input at 1:4",
+  "value": ""
+ },
+ {
+  "input": "nope",
+  "error": "JSON5: invalid character 'o' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "Infinit",
+  "error": "JSON5: invalid end of input at 1:8",
+  "value": ""
+ },
+ {
+  "input": "-Infinity",
+  "error": "",
+  "value": ""
+ },
+ {
+  "input": "+Infinity",
+  "error": "",
+  "value": ""
+ },
+ {
+  "input": "-NaN",
+  "error": "",
+  "value": ""
+ },
+ {
+  "input": "-Inx",
+  "error": "JSON5: invalid character 'x' at 1:4",
+  "value": ""
+ },
+ {
+  "input": "01",
+  "error": "JSON5: invalid character '1' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{a:01}",
+  "error": "JSON5: invalid character '1' at 1:5",
+  "value": ""
+ },
+ {
+  "input": "{a:-01}",
+  "error": "JSON5: invalid character '1' at 1:6",
+  "value": ""
+ },
+ {
+  "input": ".",
+  "error": "JSON5: invalid end of input at 1:2",
+  "value": ""
+ },
+ {
+  "input": ".e1",
+  "error": "JSON5: invalid character 'e' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{a:+}",
+  "error": "JSON5: invalid character '}' at 1:5",
+  "value": ""
+ },
+ {
+  "input": "{a:1e}",
+  "error": "JSON5: invalid character '}' at 1:6",
+  "value": ""
+ },
+ {
+  "input": "{a:1e+}",
+  "error": "JSON5: invalid character '}' at 1:7",
+  "value": ""
+ },
+ {
+  "input": "{a:0x}",
+  "error": "JSON5: invalid character '}' at 1:6",
+  "value": ""
+ },
+ {
+  "input": "{a:1} extra",
+  "error": "JSON5: invalid character 'e' at 1:7",
+  "value": ""
+ },
+ {
+  "input": "1 2",
+  "error": "JSON5: invalid character '2' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "",
+  "error": "JSON5: invalid end of input at 1:1",
+  "value": ""
+ },
+ {
+  "input": "  ",
+  "error": "JSON5: invalid end of input at 1:3",
+  "value": ""
+ },
+ {
+  "input": "// only a comment",
+  "error": "JSON5: invalid end of input at 1:18",
+  "value": ""
+ },
+ {
+  "input": "{a:'\\1'}",
+  "error": "JSON5: invalid character '1' at 1:6",
+  "value": ""
+ },
+ {
+  "input": "{a:'\\01'}",
+  "error": "JSON5: invalid character '1' at 1:7",
+  "value": ""
+ },
+ {
+  "input": "{a:'\\0'}",
+  "error": "",
+  "value": "{\"a\":\"\\u0000\"}"
+ },
+ {
+  "input": "{a:'\\q'}",
+  "error": "",
+  "value": "{\"a\":\"q\"}"
+ },
+ {
+  "input": "{a:'\\é'}",
+  "error": "",
+  "value": "{\"a\":\"é\"}"
+ },
+ {
+  "input": "'line\\ next'",
+  "error": "",
+  "value": "\"linenext\""
+ },
+ {
+  "input": "'a\nb'",
+  "error": "JSON5: invalid character '\\n' at 2:0",
+  "value": ""
+ },
+ {
+  "input": "{a:'x\\xZ'}",
+  "error": "JSON5: invalid character 'Z' at 1:8",
+  "value": ""
+ },
+ {
+  "input": "{a:'\\u12'}",
+  "error": "JSON5: invalid character '\\'' at 1:9",
+  "value": ""
+ },
+ {
+  "input": "{a:'\\u{41}'}",
+  "error": "JSON5: invalid character '{' at 1:7",
+  "value": ""
+ },
+ {
+  "input": "{a:'\\uD83D'}",
+  "error": "",
+  "value": "{\"a\":\"\\ud83d\"}"
+ },
+ {
+  "input": "{a:'\\uD83D\\uDE00'}",
+  "error": "",
+  "value": "{\"a\":\"😀\"}"
+ },
+ {
+  "input": "{a:'\\uD83Dx'}",
+  "error": "",
+  "value": "{\"a\":\"\\ud83dx\"}"
+ },
+ {
+  "input": "{a:'\\uDE00'}",
+  "error": "",
+  "value": "{\"a\":\"\\ude00\"}"
+ },
+ {
+  "input": "{\n  a: 1\n  b: 2\n}",
+  "error": "JSON5: invalid character 'b' at 3:3",
+  "value": ""
+ },
+ {
+  "input": "{\n\n  a: @\n}",
+  "error": "JSON5: invalid character '@' at 3:6",
+  "value": ""
+ },
+ {
+  "input": "{é: 1, b: \"é\" x}",
+  "error": "JSON5: invalid character 'x' at 1:15",
+  "value": ""
+ },
+ {
+  "input": "﻿{a:1}",
+  "error": "",
+  "value": "{\"a\":1}"
+ },
+ {
+  "input": "{a: 1}",
+  "error": "",
+  "value": "{\"a\":1}"
+ },
+ {
+  "input": "{a:1}// c\r[",
+  "error": "JSON5: invalid character '[' at 1:11",
+  "value": ""
+ },
+ {
+  "input": "{\\u0061b: 1}",
+  "error": "",
+  "value": "{\"ab\":1}"
+ },
+ {
+  "input": "{a\\u00e9: 1}",
+  "error": "",
+  "value": "{\"aé\":1}"
+ },
+ {
+  "input": "{\\x61: 1}",
+  "error": "JSON5: invalid character 'x' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "{\\u00g1: 1}",
+  "error": "JSON5: invalid character 'g' at 1:6",
+  "value": ""
+ },
+ {
+  "input": "{a:1,}",
+  "error": "",
+  "value": "{\"a\":1}"
+ },
+ {
+  "input": "[,]",
+  "error": "JSON5: invalid character ',' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{,}",
+  "error": "JSON5: invalid character ',' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{a:1,,}",
+  "error": "JSON5: invalid character ',' at 1:6",
+  "value": ""
+ },
+ {
+  "input": "\"a\u0001b\" x",
+  "error": "JSON5: invalid character 'x' at 1:7",
+  "value": ""
+ },
+ {
+  "input": "{a:1}\u0001",
+  "error": "JSON5: invalid character '\\x01' at 1:6",
+  "value": ""
+ },
+ {
+  "input": "{a:1}\t'",
+  "error": "JSON5: invalid character '\\'' at 1:7",
+  "value": ""
+ },
+ {
+  "input": "{a:1}\\",
+  "error": "JSON5: invalid character '\\\\' at 1:6",
+  "value": ""
+ },
+ {
+  "input": "{\"a\":\"b\"",
+  "error": "JSON5: invalid end of input at 1:9",
+  "value": ""
+ },
+ {
+  "input": "{a",
+  "error": "JSON5: invalid end of input at 1:3",
+  "value": ""
+ },
+ {
+  "input": "{a:[1",
+  "error": "JSON5: invalid end of input at 1:6",
+  "value": ""
+ },
+ {
+  "input": "[",
+  "error": "JSON5: invalid end of input at 1:2",
+  "value": ""
+ },
+ {
+  "input": "[1",
+  "error": "JSON5: invalid end of input at 1:3",
+  "value": ""
+ },
+ {
+  "input": "[1,",
+  "error": "JSON5: invalid end of input at 1:4",
+  "value": ""
+ },
+ {
+  "input": "{a:1,",
+  "error": "JSON5: invalid end of input at 1:6",
+  "value": ""
+ },
+ {
+  "input": "😀",
+  "error": "JSON5: invalid character '😀' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{a:\"😀\" 😀}",
+  "error": "JSON5: invalid character '😀' at 1:10",
+  "value": ""
+ },
+ {
+  "input": "\n\n]",
+  "error": "JSON5: invalid character ']' at 3:1",
+  "value": ""
+ },
+ {
+  "input": "{NaN:b'*-",
+  "error": "JSON5: invalid character 'b' at 1:6",
+  "value": ""
+ },
+ {
+  "input": "{/Infinityu12{\n{bb",
+  "error": "JSON5: invalid character 'I' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "{true']﻿$e",
+  "error": "JSON5: invalid character '\\'' at 1:6",
+  "value": ""
+ },
+ {
+  "input": "{'x*] ﻿﻿",
+  "error": "JSON5: invalid end of input at 1:9",
+  "value": ""
+ },
+ {
+  "input": "{﻿\\u00410",
+  "error": "JSON5: invalid end of input at 1:10",
+  "value": ""
+ },
+ {
+  "input": "-''",
+  "error": "JSON5: invalid character '\\'' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{ $\\u00e9nullNaN\"",
+  "error": "JSON5: invalid character '\\\"' at 1:17",
+  "value": ""
+ },
+ {
+  "input": "{+null,+e_false",
+  "error": "JSON5: invalid character '+' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{*xfalsext",
+  "error": "JSON5: invalid character '*' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{.u12",
+  "error": "JSON5: invalid character '.' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{:]null}.é",
+  "error": "JSON5: invalid character ':' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "0}\\u00e9é+",
+  "error": "JSON5: invalid character '}' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "\\u0041b0null",
+  "error": "JSON5: invalid character '\\\\' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{**false x_",
+  "error": "JSON5: invalid character '*' at 1:2",
+  "value": ""
+ },
+ {
+  "input": " 0nullbtrueNaN$0}+",
+  "error": "JSON5: invalid character 'n' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "{ee ﻿$",
+  "error": "JSON5: invalid character '$' at 1:6",
+  "value": ""
+ },
+ {
+  "input": "{ :\\}truea/",
+  "error": "JSON5: invalid character ':' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "{b'key:]",
+  "error": "JSON5: invalid character '\\'' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "{}t-\\aNaNxkey:",
+  "error": "JSON5: invalid character 't' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "{\\'n,",
+  "error": "JSON5: invalid character '\\'' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "*\\NaN",
+  "error": "JSON5: invalid character '*' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "éu12/true-+u12e1]",
+  "error": "JSON5: invalid character 'é' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{0\\u00e9",
+  "error": "JSON5: invalid character '0' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "[né﻿\n,é",
+  "error": "JSON5: invalid character 'é' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "x\\u0041-[\\\\u0041:ébé",
+  "error": "JSON5: invalid character 'x' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{:e  null",
+  "error": "JSON5: invalid character ':' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{]}1",
+  "error": "JSON5: invalid character ']' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{$t",
+  "error": "JSON5: invalid end of input at 1:4",
+  "value": ""
+ },
+ {
+  "input": "{]n﻿é/,",
+  "error": "JSON5: invalid character ']' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "$",
+  "error": "JSON5: invalid character '$' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{e$\\Infinity\\u0041a}",
+  "error": "JSON5: invalid character 'I' at 1:5",
+  "value": ""
+ },
+ {
+  "input": "{nkey:.é_\\' ét",
+  "error": "JSON5: invalid character 'é' at 1:8",
+  "value": ""
+ },
+ {
+  "input": "$",
+  "error": "JSON5: invalid character '$' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{1+_, ' ",
+  "error": "JSON5: invalid character '1' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{,é]",
+  "error": "JSON5: invalid character ',' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "Infinity\\x}Infinity0nb+",
+  "error": "JSON5: invalid character '\\\\' at 1:9",
+  "value": ""
+ },
+ {
+  "input": "}",
+  "error": "JSON5: invalid character '}' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{NaN+\\u0041 anull 1",
+  "error": "JSON5: invalid character '+' at 1:5",
+  "value": ""
+ },
+ {
+  "input": "\\u00e9]/﻿NaNnull .",
+  "error": "JSON5: invalid character '\\\\' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "é$+/",
+  "error": "JSON5: invalid character 'é' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{-\\u00e9",
+  "error": "JSON5: invalid character '-' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "null.--:",
+  "error": "JSON5: invalid character '.' at 1:5",
+  "value": ""
+ },
+ {
+  "input": "{{,\"tu12]{e{0",
+  "error": "JSON5: invalid character '{' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{key:\\u0041a]'bé1\\u0041a",
+  "error": "JSON5: invalid character '\\\\' at 1:6",
+  "value": ""
+ },
+ {
+  "input": "0t\"\n+at,a[",
+  "error": "JSON5: invalid character 't' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "[key:_u12key:éee",
+  "error": "JSON5: invalid character 'k' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "xNaNnullu12a\\-_",
+  "error": "JSON5: invalid character 'x' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "*éNaNt\\],\n",
+  "error": "JSON5: invalid character '*' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "falsetrue_﻿NaN\\u0041*",
+  "error": "JSON5: invalid character 't' at 1:6",
+  "value": ""
+ },
+ {
+  "input": "falsenull-:_key:NaN{﻿",
+  "error": "JSON5: invalid character 'n' at 1:6",
+  "value": ""
+ },
+ {
+  "input": "key:u12\"",
+  "error": "JSON5: invalid character 'k' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{n",
+  "error": "JSON5: invalid end of input at 1:3",
+  "value": ""
+ },
+ {
+  "input": "{1Infinity {\n'",
+  "error": "JSON5: invalid character '1' at 1:2",
+  "value": ""
+ },
+ {
+  "input": ":NaN]ekey:_",
+  "error": "JSON5: invalid character ':' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "+,:1\"NaN[t",
+  "error": "JSON5: invalid character ',' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "\\u0041key:[",
+  "error": "JSON5: invalid character '\\\\' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "true:null",
+  "error": "JSON5: invalid character ':' at 1:5",
+  "value": ""
+ },
+ {
+  "input": "{.x b 1{e",
+  "error": "JSON5: invalid character '.' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "Infinity{",
+  "error": "JSON5: invalid character '{' at 1:9",
+  "value": ""
+ },
+ {
+  "input": "é*: true+NaNbe/",
+  "error": "JSON5: invalid character 'é' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "t a-",
+  "error": "JSON5: invalid character ' ' at 1:2",
+  "value": ""
+ },
+ {
+  "input": ",\n\\bb",
+  "error": "JSON5: invalid character ',' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "/Infinity{",
+  "error": "JSON5: invalid character 'I' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{u12\\u0041NaN* +\\u00e9",
+  "error": "JSON5: invalid character '*' at 1:14",
+  "value": ""
+ },
+ {
+  "input": "{nn  +key:false",
+  "error": "JSON5: invalid character '+' at 1:6",
+  "value": ""
+ },
+ {
+  "input": "/tkey:b_",
+  "error": "JSON5: invalid character 't' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{\\u00e9e.true0",
+  "error": "JSON5: invalid character '.' at 1:9",
+  "value": ""
+ },
+ {
+  "input": "false _0$",
+  "error": "JSON5: invalid character '_' at 1:7",
+  "value": ""
+ },
+ {
+  "input": "u12 [' '\n$nnull",
+  "error": "JSON5: invalid character 'u' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{\"{1u12$' \\u00e9é",
+  "error": "JSON5: invalid end of input at 1:18",
+  "value": ""
+ },
+ {
+  "input": "\n[+*\\u0041\"",
+  "error": "JSON5: invalid character '*' at 2:3",
+  "value": ""
+ },
+ {
+  "input": "{-InfinityInfinity b{ u12true",
+  "error": "JSON5: invalid character '-' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "'nulltrue-e[ ",
+  "error": "JSON5: invalid end of input at 1:14",
+  "value": ""
+ },
+ {
+  "input": "{\"trueu12_1\\,",
+  "error": "JSON5: invalid end of input at 1:14",
+  "value": ""
+ },
+ {
+  "input": "x",
+  "error": "JSON5: invalid character 'x' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "\n\nNaN\\a\n",
+  "error": "JSON5: invalid character '\\\\' at 3:4",
+  "value": ""
+ },
+ {
+  "input": "{a,[0: }$nullInfinity",
+  "error": "JSON5: invalid character ',' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "t",
+  "error": "JSON5: invalid end of input at 1:2",
+  "value": ""
+ },
+ {
+  "input": "a]  '",
+  "error": "JSON5: invalid character 'a' at 1:1",
+  "value": ""
+ },
+ {
+  "input": ":'.\\u0041b",
+  "error": "JSON5: invalid character ':' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{u12é\\",
+  "error": "JSON5: invalid end of input at 1:7",
+  "value": ""
+ },
+ {
+  "input": "[n",
+  "error": "JSON5: invalid end of input at 1:3",
+  "value": ""
+ },
+ {
+  "input": "_1:n0][u12te",
+  "error": "JSON5: invalid character '_' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "\\u0041['0true[$$",
+  "error": "JSON5: invalid character '\\\\' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{:",
+  "error": "JSON5: invalid character ':' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "-u12*key:u12eeInfinity{]",
+  "error": "JSON5: invalid character 'u' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "false_false\"",
+  "error": "JSON5: invalid character '_' at 1:6",
+  "value": ""
+ },
+ {
+  "input": "\"x\"é ﻿",
+  "error": "JSON5: invalid character 'é' at 1:4",
+  "value": ""
+ },
+ {
+  "input": "' *$",
+  "error": "JSON5: invalid end of input at 1:5",
+  "value": ""
+ },
+ {
+  "input": " \\",
+  "error": "JSON5: invalid character '\\\\' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{[\\u0041\n",
+  "error": "JSON5: invalid character '[' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{key:1}a}]key:",
+  "error": "JSON5: invalid character 'a' at 1:8",
+  "value": ""
+ },
+ {
+  "input": "{key:{/:{",
+  "error": "JSON5: invalid character ':' at 1:8",
+  "value": ""
+ },
+ {
+  "input": "{falsex\\u0041:false",
+  "error": "JSON5: invalid end of input at 1:20",
+  "value": ""
+ },
+ {
+  "input": "{Infinityu12.]-truee10t",
+  "error": "JSON5: invalid character '.' at 1:13",
+  "value": ""
+ },
+ {
+  "input": ".\\u00e9{éx\\ *-",
+  "error": "JSON5: invalid character '\\\\' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "/",
+  "error": "JSON5: invalid end of input at 1:2",
+  "value": ""
+ },
+ {
+  "input": "éNaN*\"0null﻿/",
+  "error": "JSON5: invalid character 'é' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "null}x\\n1",
+  "error": "JSON5: invalid character '}' at 1:5",
+  "value": ""
+ },
+ {
+  "input": "{{ .\\u0041a",
+  "error": "JSON5: invalid character '{' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "x}false$_false",
+  "error": "JSON5: invalid character 'x' at 1:1",
+  "value": ""
+ },
+ {
+  "input": ".nullkey:key:x]*.",
+  "error": "JSON5: invalid character 'n' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "null﻿\\",
+  "error": "JSON5: invalid character '\\\\' at 1:6",
+  "value": ""
+ },
+ {
+  "input": "{.Infinity_null",
+  "error": "JSON5: invalid character '.' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{{",
+  "error": "JSON5: invalid character '{' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "e",
+  "error": "JSON5: invalid character 'e' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "xfalset,-",
+  "error": "JSON5: invalid character 'x' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "'.0true/ee",
+  "error": "JSON5: invalid end of input at 1:11",
+  "value": ""
+ },
+ {
+  "input": "+:*",
+  "error": "JSON5: invalid character ':' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "$é",
+  "error": "JSON5: invalid character '$' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "key:\\u0041",
+  "error": "JSON5: invalid character 'k' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "Infinityan,*",
+  "error": "JSON5: invalid character 'a' at 1:9",
+  "value": ""
+ },
+ {
+  "input": "{*n,",
+  "error": "JSON5: invalid character '*' at 1:2",
+  "value": ""
+ },
+ {
+  "input": " .NaN+\"\\u0041xu12]",
+  "error": "JSON5: invalid character 'N' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "{+Infinity",
+  "error": "JSON5: invalid character '+' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "\"$a1_nbtx",
+  "error": "JSON5: invalid end of input at 1:10",
+  "value": ""
+ },
+ {
+  "input": "{\"_.",
+  "error": "JSON5: invalid end of input at 1:5",
+  "value": ""
+ },
+ {
+  "input": "null\\u00e9u12",
+  "error": "JSON5: invalid character '\\\\' at 1:5",
+  "value": ""
+ },
+ {
+  "input": "{ \\",
+  "error": "JSON5: invalid end of input at 1:4",
+  "value": ""
+ },
+ {
+  "input": "\\u0041$b0{t_b",
+  "error": "JSON5: invalid character '\\\\' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{\\u0041nulln'\\u0041-Infinityn/{",
+  "error": "JSON5: invalid character '\\'' at 1:13",
+  "value": ""
+ },
+ {
+  "input": "*$0n}",
+  "error": "JSON5: invalid character '*' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "é .",
+  "error": "JSON5: invalid character 'é' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "Infinity",
+  "error": "",
+  "value": ""
+ },
+ {
+  "input": "{,null0truetruen{{./",
+  "error": "JSON5: invalid character ',' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{\\$\\xu12_\\}$\\",
+  "error": "JSON5: invalid character '$' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "-",
+  "error": "JSON5: invalid end of input at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{﻿false0xfalsebé",
+  "error": "JSON5: invalid end of input at 1:17",
+  "value": ""
+ },
+ {
+  "input": "{u12$/u12",
+  "error": "JSON5: invalid character 'u' at 1:7",
+  "value": ""
+ },
+ {
+  "input": ":t\n*true",
+  "error": "JSON5: invalid character ':' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{]au12_$$",
+  "error": "JSON5: invalid character ']' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "null\\ \\u0041,:",
+  "error": "JSON5: invalid character '\\\\' at 1:5",
+  "value": ""
+ },
+ {
+  "input": "1u12 :]",
+  "error": "JSON5: invalid character 'u' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{ ",
+  "error": "JSON5: invalid end of input at 1:3",
+  "value": ""
+ },
+ {
+  "input": ".key:",
+  "error": "JSON5: invalid character 'k' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "-+",
+  "error": "JSON5: invalid character '+' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "\\u0041-\\{e\\1false",
+  "error": "JSON5: invalid character '\\\\' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "_, ,én*+*",
+  "error": "JSON5: invalid character '_' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{\"true\\u0041$\nNaNu12 ﻿﻿",
+  "error": "JSON5: invalid character '\\n' at 2:0",
+  "value": ""
+ },
+ {
+  "input": "{+x\n\\u00e9e,\nnullb_",
+  "error": "JSON5: invalid character '+' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{trueé",
+  "error": "JSON5: invalid end of input at 1:7",
+  "value": ""
+ },
+ {
+  "input": "{tInfinity",
+  "error": "JSON5: invalid end of input at 1:11",
+  "value": ""
+ },
+ {
+  "input": "{\"+nulln u12-a",
+  "error": "JSON5: invalid end of input at 1:15",
+  "value": ""
+ },
+ {
+  "input": "{ 1,null/ tkey:\\:",
+  "error": "JSON5: invalid character '1' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "\\u00e9\n ]}{1t",
+  "error": "JSON5: invalid character '\\\\' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{*t_[ékey:/t",
+  "error": "JSON5: invalid character '*' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "}",
+  "error": "JSON5: invalid character '}' at 1:1",
+  "value": ""
+ },
+ {
+  "input": ".b,0ttrue\\]",
+  "error": "JSON5: invalid character 'b' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "null*false :{",
+  "error": "JSON5: invalid character '*' at 1:5",
+  "value": ""
+ },
+ {
+  "input": "{n{éé",
+  "error": "JSON5: invalid character '{' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "{ .u12{+\\u0041n-NaN",
+  "error": "JSON5: invalid character '.' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "akey:\n falsex*\\u00e9a:",
+  "error": "JSON5: invalid character 'a' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{NaN étInfinity1.NaN ",
+  "error": "JSON5: invalid character 'é' at 1:6",
+  "value": ""
+ },
+ {
+  "input": "{aNaN{",
+  "error": "JSON5: invalid character '{' at 1:6",
+  "value": ""
+ },
+ {
+  "input": "null-0aInfinity-0",
+  "error": "JSON5: invalid character '-' at 1:5",
+  "value": ""
+ },
+ {
+  "input": ": .,\\falsetrue",
+  "error": "JSON5: invalid character ':' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "NaN+} [x",
+  "error": "JSON5: invalid character '+' at 1:4",
+  "value": ""
+ },
+ {
+  "input": "}00$bnullfalse.0",
+  "error": "JSON5: invalid character '}' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "key:]NaN*u12,",
+  "error": "JSON5: invalid character 'k' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "t0null ",
+  "error": "JSON5: invalid character '0' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{0é\\é",
+  "error": "JSON5: invalid character '0' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "$a\\u00e9 ﻿0$Infinitytrue",
+  "error": "JSON5: invalid character '$' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "xu12falseu12",
+  "error": "JSON5: invalid character 'x' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{é/null NaN1NaNa/null",
+  "error": "JSON5: invalid character 'n' at 1:4",
+  "value": ""
+ },
+ {
+  "input": "{é\\u12null\\ trueébb",
+  "error": "JSON5: invalid character 'n' at 1:7",
+  "value": ""
+ },
+ {
+  "input": "﻿true\ntx",
+  "error": "JSON5: invalid character 't' at 2:1",
+  "value": ""
+ },
+ {
+  "input": "{+{null'[$/ '",
+  "error": "JSON5: invalid character '+' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{-.",
+  "error": "JSON5: invalid character '-' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{*",
+  "error": "JSON5: invalid character '*' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{ \n",
+  "error": "JSON5: invalid end of input at 2:1",
+  "value": ""
+ },
+ {
+  "input": "key:ae.key:0",
+  "error": "JSON5: invalid character 'k' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{x$e,a\\u00e9",
+  "error": "JSON5: invalid character ',' at 1:5",
+  "value": ""
+ },
+ {
+  "input": "*é1\\u00e9é} ",
+  "error": "JSON5: invalid character '*' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "e-.nullInfinityNaN]",
+  "error": "JSON5: invalid character 'e' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "]n﻿+",
+  "error": "JSON5: invalid character ']' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "\"+n*+\"/é",
+  "error": "JSON5: invalid character 'é' at 1:8",
+  "value": ""
+ },
+ {
+  "input": "{x$",
+  "error": "JSON5: invalid end of input at 1:4",
+  "value": ""
+ },
+ {
+  "input": "1key:NaN:$ Infinity[ ",
+  "error": "JSON5: invalid character 'k' at 1:2",
+  "value": ""
+ },
+ {
+  "input": " \\u00e9NaN_/\\u0041*[nullnull",
+  "error": "JSON5: invalid character '\\\\' at 1:2",
+  "value": ""
+ },
+ {
+  "input": " }",
+  "error": "JSON5: invalid character '}' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{\\﻿t",
+  "error": "JSON5: invalid character '﻿' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "{\n﻿\\u0041",
+  "error": "JSON5: invalid end of input at 2:8",
+  "value": ""
+ },
+ {
+  "input": "{*﻿é/\"",
+  "error": "JSON5: invalid character '*' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{*xe t:",
+  "error": "JSON5: invalid character '*' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "﻿﻿",
+  "error": "JSON5: invalid end of input at 1:3",
+  "value": ""
+ },
+ {
+  "input": "0\" eé_Infinity",
+  "error": "JSON5: invalid character '\\\"' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "étrue]]n",
+  "error": "JSON5: invalid character 'é' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{*true",
+  "error": "JSON5: invalid character '*' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{0/_",
+  "error": "JSON5: invalid character '0' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{false\n",
+  "error": "JSON5: invalid end of input at 2:1",
+  "value": ""
+ },
+ {
+  "input": "{\"[_1{truexba\\u00e9",
+  "error": "JSON5: invalid end of input at 1:20",
+  "value": ""
+ },
+ {
+  "input": "{\n'_x\n1+\\u0041:",
+  "error": "JSON5: invalid character '\\n' at 3:0",
+  "value": ""
+ },
+ {
+  "input": "[+$",
+  "error": "JSON5: invalid character '$' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "{\"1_NaN te\\u0041",
+  "error": "JSON5: invalid end of input at 1:17",
+  "value": ""
+ },
+ {
+  "input": "Infinity\\u00e9",
+  "error": "JSON5: invalid character '\\\\' at 1:9",
+  "value": ""
+ },
+ {
+  "input": "{\"﻿u12,\\u00e9}[",
+  "error": "JSON5: invalid end of input at 1:16",
+  "value": ""
+ },
+ {
+  "input": "{\"a",
+  "error": "JSON5: invalid end of input at 1:4",
+  "value": ""
+ },
+ {
+  "input": "false* u12e",
+  "error": "JSON5: invalid character '*' at 1:6",
+  "value": ""
+ },
+ {
+  "input": "{key:\"",
+  "error": "JSON5: invalid end of input at 1:7",
+  "value": ""
+ },
+ {
+  "input": ":",
+  "error": "JSON5: invalid character ':' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "true/",
+  "error": "JSON5: invalid end of input at 1:6",
+  "value": ""
+ },
+ {
+  "input": "{{",
+  "error": "JSON5: invalid character '{' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "[u120}éfalse\nu12 ",
+  "error": "JSON5: invalid character 'u' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "0b\"\nu12é]",
+  "error": "JSON5: invalid character 'b' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "é/$./\\u0041{",
+  "error": "JSON5: invalid character 'é' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{t\"",
+  "error": "JSON5: invalid character '\\\"' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "{]null\\key:",
+  "error": "JSON5: invalid character ']' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "key:1[-false",
+  "error": "JSON5: invalid character 'k' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "\\u00e9truex",
+  "error": "JSON5: invalid character '\\\\' at 1:1",
+  "value": ""
+ },
+ {
+  "input": ",:,Infinityé['-,",
+  "error": "JSON5: invalid character ',' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{key:nullInfinity+t_é{",
+  "error": "JSON5: invalid character 'I' at 1:10",
+  "value": ""
+ },
+ {
+  "input": "{true",
+  "error": "JSON5: invalid end of input at 1:6",
+  "value": ""
+ },
+ {
+  "input": "false]/a0  ",
+  "error": "JSON5: invalid character ']' at 1:6",
+  "value": ""
+ },
+ {
+  "input": "ée+:false{e1",
+  "error": "JSON5: invalid character 'é' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{[-NaN",
+  "error": "JSON5: invalid character '[' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "énull\\[:{b/",
+  "error": "JSON5: invalid character 'é' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "/",
+  "error": "JSON5: invalid end of input at 1:2",
+  "value": ""
+ },
+ {
+  "input": "b\"e",
+  "error": "JSON5: invalid character 'b' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{[/null1*_\"",
+  "error": "JSON5: invalid character '[' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "ét0$",
+  "error": "JSON5: invalid character 'é' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{*[[au12Infinity0 é",
+  "error": "JSON5: invalid character '*' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{[a-Infinitytrue\nInfinityé[\n",
+  "error": "JSON5: invalid character '[' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{]\\u00e9",
+  "error": "JSON5: invalid character ']' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{0+\\u00e9a+",
+  "error": "JSON5: invalid character '0' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{* NaN﻿.﻿0n\n",
+  "error": "JSON5: invalid character '*' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{key:NaN$/",
+  "error": "JSON5: invalid character '$' at 1:9",
+  "value": ""
+ },
+ {
+  "input": "{,*false\\u00e9 éa",
+  "error": "JSON5: invalid character ',' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{\n",
+  "error": "JSON5: invalid end of input at 2:1",
+  "value": ""
+ },
+ {
+  "input": "etrue_",
+  "error": "JSON5: invalid character 'e' at 1:1",
+  "value": ""
+ },
+ {
+  "input": ",{x",
+  "error": "JSON5: invalid character ',' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{true﻿\\u0041\n",
+  "error": "JSON5: invalid character '\\\\' at 1:7",
+  "value": ""
+ },
+ {
+  "input": "NaNfalse/:x0",
+  "error": "JSON5: invalid character 'f' at 1:4",
+  "value": ""
+ },
+ {
+  "input": "{false]:é",
+  "error": "JSON5: invalid character ']' at 1:7",
+  "value": ""
+ },
+ {
+  "input": "  /﻿u12",
+  "error": "JSON5: invalid character '﻿' at 1:4",
+  "value": ""
+ },
+ {
+  "input": "NaN[\\a}:",
+  "error": "JSON5: invalid character '[' at 1:4",
+  "value": ""
+ },
+ {
+  "input": "[u12eNaN",
+  "error": "JSON5: invalid character 'u' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "0 {n,",
+  "error": "JSON5: invalid character '{' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "{_",
+  "error": "JSON5: invalid end of input at 1:3",
+  "value": ""
+ },
+ {
+  "input": "{e['\\u0041 ",
+  "error": "JSON5: invalid character '[' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "{_﻿",
+  "error": "JSON5: invalid end of input at 1:4",
+  "value": ""
+ },
+ {
+  "input": "{u12* ",
+  "error": "JSON5: invalid character '*' at 1:5",
+  "value": ""
+ },
+ {
+  "input": "n InfinitynullInfinity\\u0041",
+  "error": "JSON5: invalid character ' ' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{*key:+",
+  "error": "JSON5: invalid character '*' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{u12}}n*",
+  "error": "JSON5: invalid character '}' at 1:5",
+  "value": ""
+ },
+ {
+  "input": "e\\tn",
+  "error": "JSON5: invalid character 'e' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{[\\u0041[n{11'",
+  "error": "JSON5: invalid character '[' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{*﻿",
+  "error": "JSON5: invalid character '*' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "NaN\\u00e9.Infinity[1aént",
+  "error": "JSON5: invalid character '\\\\' at 1:4",
+  "value": ""
+ },
+ {
+  "input": "{]",
+  "error": "JSON5: invalid character ']' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "afalse,{anull. n",
+  "error": "JSON5: invalid character 'a' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "u12 bé_'Infinity[,",
+  "error": "JSON5: invalid character 'u' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{n*'",
+  "error": "JSON5: invalid character '*' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "\n$key:falset InfinityNaN",
+  "error": "JSON5: invalid character '$' at 2:1",
+  "value": ""
+ },
+ {
+  "input": "{*\nxu12b[Infinity",
+  "error": "JSON5: invalid character '*' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{{﻿",
+  "error": "JSON5: invalid character '{' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{b]NaN10\\u00e9null",
+  "error": "JSON5: invalid character ']' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "{*'key:",
+  "error": "JSON5: invalid character '*' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{]u12éInfinity true1$",
+  "error": "JSON5: invalid character ']' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{\n",
+  "error": "JSON5: invalid end of input at 2:1",
+  "value": ""
+ },
+ {
+  "input": "ekey::key:{-false.$",
+  "error": "JSON5: invalid character 'e' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{Infinity_\\u00e9",
+  "error": "JSON5: invalid end of input at 1:17",
+  "value": ""
+ },
+ {
+  "input": "{{:\nnInfinityb{",
+  "error": "JSON5: invalid character '{' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{b{ ,'}}/",
+  "error": "JSON5: invalid character '{' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "{{}",
+  "error": "JSON5: invalid character '{' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{\\u00e9u12\n,",
+  "error": "JSON5: invalid character ',' at 2:1",
+  "value": ""
+ },
+ {
+  "input": "{/u12éeInfinity$0}NaN,",
+  "error": "JSON5: invalid character 'u' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "key:u12 0$\"éé",
+  "error": "JSON5: invalid character 'k' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{]falseu12é'x{aee",
+  "error": "JSON5: invalid character ']' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "\\u00e90 é\\",
+  "error": "JSON5: invalid character '\\\\' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{.t[",
+  "error": "JSON5: invalid character '.' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "Infinity\\u0041\n\nb",
+  "error": "JSON5: invalid character '\\\\' at 1:9",
+  "value": ""
+ },
+ {
+  "input": "null',éfalse﻿ \\u00e9",
+  "error": "JSON5: invalid character '\\'' at 1:5",
+  "value": ""
+ },
+ {
+  "input": "+",
+  "error": "JSON5: invalid end of input at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{'é./\\u00e9$false\\u0041Infinity",
+  "error": "JSON5: invalid end of input at 1:32",
+  "value": ""
+ },
+ {
+  "input": "\\u0041e./null\"null",
+  "error": "JSON5: invalid character '\\\\' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "﻿é",
+  "error": "JSON5: invalid character 'é' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "$﻿$\"*$",
+  "error": "JSON5: invalid character '$' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{*anullfalsex\\\\u0041key:}",
+  "error": "JSON5: invalid character '*' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{true}null-\\u0041[.",
+  "error": "JSON5: invalid character '}' at 1:6",
+  "value": ""
+ },
+ {
+  "input": "ntruetrue}key:}e[x$",
+  "error": "JSON5: invalid character 't' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{:truex",
+  "error": "JSON5: invalid character ':' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{a11[/1",
+  "error": "JSON5: invalid character '[' at 1:5",
+  "value": ""
+ },
+ {
+  "input": "{\\truen",
+  "error": "JSON5: invalid character 't' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "{]$:xa ,x .",
+  "error": "JSON5: invalid character ']' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "[{/",
+  "error": "JSON5: invalid end of input at 1:4",
+  "value": ""
+ },
+ {
+  "input": "]{e﻿",
+  "error": "JSON5: invalid character ']' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "a$}bu12{**",
+  "error": "JSON5: invalid character 'a' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "[ \\u00e9{_ \\u0041﻿b",
+  "error": "JSON5: invalid character '\\\\' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "{n,+NaN$é",
+  "error": "JSON5: invalid character ',' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "x﻿$eu12{'*_",
+  "error": "JSON5: invalid character 'x' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "\"01false.'trueé",
+  "error": "JSON5: invalid end of input at 1:16",
+  "value": ""
+ },
+ {
+  "input": "_false_﻿]trueNaN-]",
+  "error": "JSON5: invalid character '_' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "}\"NaN",
+  "error": "JSON5: invalid character '}' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{\\",
+  "error": "JSON5: invalid end of input at 1:3",
+  "value": ""
+ },
+ {
+  "input": "{,\n\n\\'key:1aé_",
+  "error": "JSON5: invalid character ',' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "u12",
+  "error": "JSON5: invalid character 'u' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "u12{tn]/,{ ",
+  "error": "JSON5: invalid character 'u' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "true\\Infinity",
+  "error": "JSON5: invalid character '\\\\' at 1:5",
+  "value": ""
+ },
+ {
+  "input": ",-n *+]",
+  "error": "JSON5: invalid character ',' at 1:1",
+  "value": ""
+ },
+ {
+  "input": " +﻿/",
+  "error": "JSON5: invalid character '﻿' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "trueNaN\"",
+  "error": "JSON5: invalid character 'N' at 1:5",
+  "value": ""
+ },
+ {
+  "input": "{ ,\\u0041'$key:\\*1",
+  "error": "JSON5: invalid character ',' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "\"null0\\a\\n/+",
+  "error": "JSON5: invalid end of input at 1:13",
+  "value": ""
+ },
+ {
+  "input": "0{'key:",
+  "error": "JSON5: invalid character '{' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{$\\u0041false\\]+'",
+  "error": "JSON5: invalid character ']' at 1:15",
+  "value": ""
+ },
+ {
+  "input": "{\n}",
+  "error": "",
+  "value": "{}"
+ },
+ {
+  "input": "/_,é\\\"tb",
+  "error": "JSON5: invalid character '_' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{,\\u0041﻿",
+  "error": "JSON5: invalid character ',' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{:\"null",
+  "error": "JSON5: invalid character ':' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "+é  _NaN",
+  "error": "JSON5: invalid character 'é' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "u12_\n +null/",
+  "error": "JSON5: invalid character 'u' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{\\u0041++}",
+  "error": "JSON5: invalid character '+' at 1:8",
+  "value": ""
+ },
+ {
+  "input": "\n}null$",
+  "error": "JSON5: invalid character '}' at 2:1",
+  "value": ""
+ },
+ {
+  "input": "}.\n+-",
+  "error": "JSON5: invalid character '}' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{\\u00e9\n::",
+  "error": "JSON5: invalid character ':' at 2:2",
+  "value": ""
+ },
+ {
+  "input": ".[e,n+ \\n",
+  "error": "JSON5: invalid character '[' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "eInfinityb:_.\\u00e9{",
+  "error": "JSON5: invalid character 'e' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "a\n-a[key:",
+  "error": "JSON5: invalid character 'a' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "\\\\u00e9/\\u00e9u12InfinityNaN﻿",
+  "error": "JSON5: invalid character '\\\\' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "n-key:éfalse,[",
+  "error": "JSON5: invalid character '-' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "/true",
+  "error": "JSON5: invalid character 't' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{}/e",
+  "error": "JSON5: invalid character 'e' at 1:4",
+  "value": ""
+ },
+ {
+  "input": "{+",
+  "error": "JSON5: invalid character '+' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{bu12\\u00e9",
+  "error": "JSON5: invalid end of input at 1:12",
+  "value": ""
+ },
+ {
+  "input": "[anNaN.[é\\}",
+  "error": "JSON5: invalid character 'a' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{\\u0041,\\u00e9NaNu12e/]]",
+  "error": "JSON5: invalid character ',' at 1:8",
+  "value": ""
+ },
+ {
+  "input": "{ NaN]\\ *1null\n",
+  "error": "JSON5: invalid character ']' at 1:6",
+  "value": ""
+ },
+ {
+  "input": "{ /t",
+  "error": "JSON5: invalid character 't' at 1:4",
+  "value": ""
+ },
+ {
+  "input": "﻿1u12",
+  "error": "JSON5: invalid character 'u' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "\\ nkey:false:,./",
+  "error": "JSON5: invalid character '\\\\' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{\\+x\"/tnulltx\"",
+  "error": "JSON5: invalid character '+' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "aInfinityInfinity",
+  "error": "JSON5: invalid character 'a' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "true_false$:\\u0041t ",
+  "error": "JSON5: invalid character '_' at 1:5",
+  "value": ""
+ },
+ {
+  "input": "é-x'a",
+  "error": "JSON5: invalid character 'é' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "Infinity\"1 '_{\\u00e9",
+  "error": "JSON5: invalid character '\\\"' at 1:9",
+  "value": ""
+ },
+ {
+  "input": "{1\n",
+  "error": "JSON5: invalid character '1' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{1:.",
+  "error": "JSON5: invalid character '1' at 1:2",
+  "value": ""
+ },
+ {
+  "input": ".t",
+  "error": "JSON5: invalid character 't' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "Infinityb$11+'\\u00e9]",
+  "error": "JSON5: invalid character 'b' at 1:9",
+  "value": ""
+ },
+ {
+  "input": "'}\"\\u00e9_\\u0041",
+  "error": "JSON5: invalid end of input at 1:17",
+  "value": ""
+ },
+ {
+  "input": "{/u12key:'\\u00e9",
+  "error": "JSON5: invalid character 'u' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "{bNaN",
+  "error": "JSON5: invalid end of input at 1:6",
+  "value": ""
+ },
+ {
+  "input": "{x﻿{",
+  "error": "JSON5: invalid character '{' at 1:4",
+  "value": ""
+ },
+ {
+  "input": "{﻿x,_éxkey:x",
+  "error": "JSON5: invalid character ',' at 1:4",
+  "value": ""
+ },
+ {
+  "input": "{1false/",
+  "error": "JSON5: invalid character '1' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{é\\u00e9null",
+  "error": "JSON5: invalid end of input at 1:13",
+  "value": ""
+ },
+ {
+  "input": "{}\\u0041\\u00e9n-true\\u0041:]'",
+  "error": "JSON5: invalid character '\\\\' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "n",
+  "error": "JSON5: invalid end of input at 1:2",
+  "value": ""
+ },
+ {
+  "input": " false1true+*\\u0041+[é",
+  "error": "JSON5: invalid character '1' at 1:7",
+  "value": ""
+ },
+ {
+  "input": "- é-Infinity",
+  "error": "JSON5: invalid character ' ' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{\\u00e9{}key:e.[/",
+  "error": "JSON5: invalid character '{' at 1:8",
+  "value": ""
+ },
+ {
+  "input": ":}null'_\\u12﻿",
+  "error": "JSON5: invalid character ':' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "﻿_.NaNu12n+bx",
+  "error": "JSON5: invalid character '_' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{\\u0041 1falseé: :t",
+  "error": "JSON5: invalid character '1' at 1:9",
+  "value": ""
+ },
+ {
+  "input": "{:\"\nInfinityb",
+  "error": "JSON5: invalid character ':' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "u12",
+  "error": "JSON5: invalid character 'u' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{+\nén",
+  "error": "JSON5: invalid character '+' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "  0,$",
+  "error": "JSON5: invalid character ',' at 1:4",
+  "value": ""
+ },
+ {
+  "input": "{é+u12 true$\"e\n﻿",
+  "error": "JSON5: invalid character '+' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "{Infinitynull\\u00e9truex-t",
+  "error": "JSON5: invalid character '-' at 1:25",
+  "value": ""
+ },
+ {
+  "input": "-\\u00411nx,1null",
+  "error": "JSON5: invalid character '\\\\' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "true$\" /",
+  "error": "JSON5: invalid character '$' at 1:5",
+  "value": ""
+ },
+ {
+  "input": "Infinity\"11falseb\\",
+  "error": "JSON5: invalid character '\\\"' at 1:9",
+  "value": ""
+ },
+ {
+  "input": "{1[_,bInfinity",
+  "error": "JSON5: invalid character '1' at 1:2",
+  "value": ""
+ },
+ {
+  "input": ".}true{*key:'.",
+  "error": "JSON5: invalid character '}' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{[é]b",
+  "error": "JSON5: invalid character '[' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{x NaNé]key:key:e-*",
+  "error": "JSON5: invalid character 'N' at 1:4",
+  "value": ""
+ },
+ {
+  "input": ",Infinity﻿0+xnull-.",
+  "error": "JSON5: invalid character ',' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{x/NaN*key:",
+  "error": "JSON5: invalid character 'N' at 1:4",
+  "value": ""
+ },
+ {
+  "input": "{ *+",
+  "error": "JSON5: invalid character '*' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "{n,\"",
+  "error": "JSON5: invalid character ',' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "éInfinityNaN: \\u00e9+_a",
+  "error": "JSON5: invalid character 'é' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "* a}/t",
+  "error": "JSON5: invalid character '*' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{\n*a",
+  "error": "JSON5: invalid character '*' at 2:1",
+  "value": ""
+ },
+ {
+  "input": "{ ",
+  "error": "JSON5: invalid end of input at 1:3",
+  "value": ""
+ },
+ {
+  "input": "{_é.1+",
+  "error": "JSON5: invalid character '.' at 1:4",
+  "value": ""
+ },
+ {
+  "input": "{+\\u00e9",
+  "error": "JSON5: invalid character '+' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "Infinity",
+  "error": "",
+  "value": ""
+ },
+ {
+  "input": "\\u00e9x}",
+  "error": "JSON5: invalid character '\\\\' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{true\\u00e9/é",
+  "error": "JSON5: invalid character 'é' at 1:13",
+  "value": ""
+ },
+ {
+  "input": "\\étt}+b",
+  "error": "JSON5: invalid character '\\\\' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{$\"",
+  "error": "JSON5: invalid character '\\\"' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "{NaN}\\u0041x",
+  "error": "JSON5: invalid character '}' at 1:5",
+  "value": ""
+ },
+ {
+  "input": "key:e\n",
+  "error": "JSON5: invalid character 'k' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "0]",
+  "error": "JSON5: invalid character ']' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "/$'false}\\u0041nullbNaN",
+  "error": "JSON5: invalid character '$' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{]b-e/_* ]key:",
+  "error": "JSON5: invalid character ']' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "\"null",
+  "error": "JSON5: invalid end of input at 1:6",
+  "value": ""
+ },
+ {
+  "input": "1$afalse:",
+  "error": "JSON5: invalid character '$' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{null-${}",
+  "error": "JSON5: invalid character '-' at 1:6",
+  "value": ""
+ },
+ {
+  "input": "{false,Infinity,$truee",
+  "error": "JSON5: invalid character ',' at 1:7",
+  "value": ""
+ },
+ {
+  "input": "bb\"﻿\\u0041é 0:\\",
+  "error": "JSON5: invalid character 'b' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "$}/",
+  "error": "JSON5: invalid character '$' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{[n$u12é",
+  "error": "JSON5: invalid character '[' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "\\u00e9é/﻿u12 u12",
+  "error": "JSON5: invalid character '\\\\' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{ \\u00e9",
+  "error": "JSON5: invalid end of input at 1:9",
+  "value": ""
+ },
+ {
+  "input": "'",
+  "error": "JSON5: invalid end of input at 1:2",
+  "value": ""
+ },
+ {
+  "input": "e",
+  "error": "JSON5: invalid character 'e' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "eInfinity$ntruenullax",
+  "error": "JSON5: invalid character 'e' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "b:t{tInfinity",
+  "error": "JSON5: invalid character 'b' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "$b\" }\"\\u00e9",
+  "error": "JSON5: invalid character '$' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{x\"\\u00e9n﻿",
+  "error": "JSON5: invalid character '\\\"' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "{\\u0041",
+  "error": "JSON5: invalid end of input at 1:8",
+  "value": ""
+ },
+ {
+  "input": "{\\﻿\n",
+  "error": "JSON5: invalid character '﻿' at 1:3",
+  "value": ""
+ },
+ {
+  "input": ", Infinity_:'﻿",
+  "error": "JSON5: invalid character ',' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "x_0null]\"\\u00e9[\\u0041",
+  "error": "JSON5: invalid character 'x' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{b ",
+  "error": "JSON5: invalid end of input at 1:4",
+  "value": ""
+ },
+ {
+  "input": "{u12 t",
+  "error": "JSON5: invalid character 't' at 1:6",
+  "value": ""
+ },
+ {
+  "input": "{n",
+  "error": "JSON5: invalid end of input at 1:3",
+  "value": ""
+ },
+ {
+  "input": "\"a,  ttn'",
+  "error": "JSON5: invalid end of input at 1:10",
+  "value": ""
+ },
+ {
+  "input": "an",
+  "error": "JSON5: invalid character 'a' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{\nInfinity",
+  "error": "JSON5: invalid end of input at 2:9",
+  "value": ""
+ },
+ {
+  "input": "{falseaInfinity",
+  "error": "JSON5: invalid end of input at 1:16",
+  "value": ""
+ },
+ {
+  "input": "'*",
+  "error": "JSON5: invalid end of input at 1:3",
+  "value": ""
+ },
+ {
+  "input": "{+trueu12 \"null'[ ",
+  "error": "JSON5: invalid character '+' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "}\" :_: '\\u0041",
+  "error": "JSON5: invalid character '}' at 1:1",
+  "value": ""
+ },
+ {
+  "input": ".eu12",
+  "error": "JSON5: invalid character 'e' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{0nulltrue}n-+\\u00e9",
+  "error": "JSON5: invalid character '0' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "\"$b] é-:",
+  "error": "JSON5: invalid end of input at 1:9",
+  "value": ""
+ },
+ {
+  "input": "{e0key:,,'{truex",
+  "error": "JSON5: invalid character ',' at 1:8",
+  "value": ""
+ },
+ {
+  "input": "\n",
+  "error": "JSON5: invalid end of input at 2:1",
+  "value": ""
+ },
+ {
+  "input": "\\u00e9{0",
+  "error": "JSON5: invalid character '\\\\' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "$false]:",
+  "error": "JSON5: invalid character '$' at 1:1",
+  "value": ""
+ },
+ {
+  "input": ".ekey::true+b",
+  "error": "JSON5: invalid character 'e' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{'_\\u00e9",
+  "error": "JSON5: invalid end of input at 1:10",
+  "value": ""
+ },
+ {
+  "input": "{\\u0041",
+  "error": "JSON5: invalid end of input at 1:8",
+  "value": ""
+ },
+ {
+  "input": "NaNnulla*",
+  "error": "JSON5: invalid character 'n' at 1:4",
+  "value": ""
+ },
+ {
+  "input": "u12 ,t', Infinity,[",
+  "error": "JSON5: invalid character 'u' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "\\u00e9false",
+  "error": "JSON5: invalid character '\\\\' at 1:1",
+  "value": ""
+ },
+ {
+  "input": ":NaN,[",
+  "error": "JSON5: invalid character ':' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "$ée.\\u0041[0 ",
+  "error": "JSON5: invalid character '$' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "},",
+  "error": "JSON5: invalid character '}' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "\nkey:",
+  "error": "JSON5: invalid character 'k' at 2:1",
+  "value": ""
+ },
+ {
+  "input": "{xe1}true{ ",
+  "error": "JSON5: invalid character '}' at 1:5",
+  "value": ""
+ },
+ {
+  "input": "\\u0041[true\n",
+  "error": "JSON5: invalid character '\\\\' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{_--'null",
+  "error": "JSON5: invalid character '-' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "{\\e\\u00e9/",
+  "error": "JSON5: invalid character 'e' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "truefalse\\u0041:",
+  "error": "JSON5: invalid character 'f' at 1:5",
+  "value": ""
+ },
+ {
+  "input": "truen*'u12",
+  "error": "JSON5: invalid character 'n' at 1:5",
+  "value": ""
+ },
+ {
+  "input": "{null",
+  "error": "JSON5: invalid end of input at 1:6",
+  "value": ""
+ },
+ {
+  "input": "\"bxé",
+  "error": "JSON5: invalid end of input at 1:5",
+  "value": ""
+ },
+ {
+  "input": "1: \"\n+*\"\\u0041",
+  "error": "JSON5: invalid character ':' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "false}key:",
+  "error": "JSON5: invalid character '}' at 1:6",
+  "value": ""
+ },
+ {
+  "input": "{u12'[null",
+  "error": "JSON5: invalid character '\\'' at 1:5",
+  "value": ""
+ },
+ {
+  "input": "{u12u12_\n}/",
+  "error": "JSON5: invalid character '}' at 2:1",
+  "value": ""
+ },
+ {
+  "input": "{e_+1 [\":,x",
+  "error": "JSON5: invalid character '+' at 1:4",
+  "value": ""
+ },
+ {
+  "input": "{$nxNaNxe\"",
+  "error": "JSON5: invalid character '\\\"' at 1:10",
+  "value": ""
+ },
+ {
+  "input": "{\n{$_:",
+  "error": "JSON5: invalid character '{' at 2:1",
+  "value": ""
+ },
+ {
+  "input": "{0Infinity",
+  "error": "JSON5: invalid character '0' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{{x$",
+  "error": "JSON5: invalid character '{' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "e'\\u00e9.tn'-",
+  "error": "JSON5: invalid character 'e' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{xtrueé \\u0041+ tfalse0",
+  "error": "JSON5: invalid character '\\\\' at 1:9",
+  "value": ""
+ },
+ {
+  "input": "{,é]aInfinitybNaN",
+  "error": "JSON5: invalid character ',' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{akey:b{",
+  "error": "JSON5: invalid character 'b' at 1:7",
+  "value": ""
+ },
+ {
+  "input": "{\\u0041t\\u00e9\n'+],",
+  "error": "JSON5: invalid character '\\'' at 2:1",
+  "value": ""
+ },
+ {
+  "input": "{}t",
+  "error": "JSON5: invalid character 't' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "{*Infinity",
+  "error": "JSON5: invalid character '*' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "-$*\\u00e9",
+  "error": "JSON5: invalid character '$' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "false_\\}InfinityeNaN.é\\u0041",
+  "error": "JSON5: invalid character '_' at 1:6",
+  "value": ""
+ },
+ {
+  "input": "n\\$b﻿n",
+  "error": "JSON5: invalid character '\\\\' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "\"Infinity",
+  "error": "JSON5: invalid end of input at 1:10",
+  "value": ""
+ },
+ {
+  "input": "{tbé:Infinity0﻿",
+  "error": "JSON5: invalid character '0' at 1:14",
+  "value": ""
+ },
+ {
+  "input": "\n $/null}",
+  "error": "JSON5: invalid character '$' at 2:2",
+  "value": ""
+ },
+ {
+  "input": "{_\n} eInfinity:key:",
+  "error": "JSON5: invalid character '}' at 2:1",
+  "value": ""
+ },
+ {
+  "input": "{0\n_}\\.\\u00e9b",
+  "error": "JSON5: invalid character '0' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{ x\\é*﻿true- ",
+  "error": "JSON5: invalid character 'é' at 1:5",
+  "value": ""
+ },
+ {
+  "input": "{\\[eu12",
+  "error": "JSON5: invalid character '[' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "NaN",
+  "error": "",
+  "value": ""
+ },
+ {
+  "input": "{key:é\\ NaN0b}'*",
+  "error": "JSON5: invalid character 'é' at 1:6",
+  "value": ""
+ },
+ {
+  "input": "{'\\$\\u0041",
+  "error": "JSON5: invalid end of input at 1:11",
+  "value": ""
+ },
+ {
+  "input": "{NaN.true_*\\u00e9",
+  "error": "JSON5: invalid character '.' at 1:5",
+  "value": ""
+ },
+ {
+  "input": "{1]",
+  "error": "JSON5: invalid character '1' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{\\u0041{",
+  "error": "JSON5: invalid character '{' at 1:8",
+  "value": ""
+ },
+ {
+  "input": "{\\",
+  "error": "JSON5: invalid end of input at 1:3",
+  "value": ""
+ },
+ {
+  "input": "0}a\\ ]a-e-",
+  "error": "JSON5: invalid character '}' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{'﻿\n-ékey:",
+  "error": "JSON5: invalid character '\\n' at 2:0",
+  "value": ""
+ },
+ {
+  "input": "{'*+b_:",
+  "error": "JSON5: invalid end of input at 1:8",
+  "value": ""
+ },
+ {
+  "input": "{\nn",
+  "error": "JSON5: invalid end of input at 2:2",
+  "value": ""
+ },
+ {
+  "input": "\". +u12$﻿\\u0041/",
+  "error": "JSON5: invalid end of input at 1:17",
+  "value": ""
+ },
+ {
+  "input": "{bNaN}NaN+.",
+  "error": "JSON5: invalid character '}' at 1:6",
+  "value": ""
+ },
+ {
+  "input": "0.false* Infinity0\\u00e9key:a",
+  "error": "JSON5: invalid character 'f' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "*0truefalse\\u00e9[n﻿",
+  "error": "JSON5: invalid character '*' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{}key: é\"\\u00e9",
+  "error": "JSON5: invalid character 'k' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "+e_t\n'{\\ é",
+  "error": "JSON5: invalid character 'e' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "key:\\\\_key:n\n$",
+  "error": "JSON5: invalid character 'k' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "Infinity\\u0041]\\u00e9'\\u00410a\\e",
+  "error": "JSON5: invalid character '\\\\' at 1:9",
+  "value": ""
+ },
+ {
+  "input": "{null  ﻿\n",
+  "error": "JSON5: invalid end of input at 2:1",
+  "value": ""
+ },
+ {
+  "input": "\\u00e9[u120 ,﻿_u12$",
+  "error": "JSON5: invalid character '\\\\' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "\\u00e9\"x]\n-key:{bé",
+  "error": "JSON5: invalid character '\\\\' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "\"null\\u00e9 \né ,{ ",
+  "error": "JSON5: invalid character '\\n' at 2:0",
+  "value": ""
+ },
+ {
+  "input": "{-+u12:",
+  "error": "JSON5: invalid character '-' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{ebx\nn",
+  "error": "JSON5: invalid character 'n' at 2:1",
+  "value": ""
+ },
+ {
+  "input": "{1truen*",
+  "error": "JSON5: invalid character '1' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{\"\\u00e9*tb[,null",
+  "error": "JSON5: invalid end of input at 1:18",
+  "value": ""
+ },
+ {
+  "input": "{_",
+  "error": "JSON5: invalid end of input at 1:3",
+  "value": ""
+ },
+ {
+  "input": "{/false",
+  "error": "JSON5: invalid character 'f' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "{*0xtrue false]xn",
+  "error": "JSON5: invalid character '*' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "-t",
+  "error": "JSON5: invalid character 't' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{,",
+  "error": "JSON5: invalid character ',' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "\\u0041 $_:",
+  "error": "JSON5: invalid character '\\\\' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "false. .-.[\\u0041 n",
+  "error": "JSON5: invalid character '.' at 1:6",
+  "value": ""
+ },
+ {
+  "input": "{\"NaN/+\\Infinity_",
+  "error": "JSON5: invalid end of input at 1:18",
+  "value": ""
+ },
+ {
+  "input": "{-n\"\\u0041\\NaNkey:-0",
+  "error": "JSON5: invalid character '-' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{]key:/\\u0041\"é/NaN",
+  "error": "JSON5: invalid character ']' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{null.1]\\u00e9",
+  "error": "JSON5: invalid character '.' at 1:6",
+  "value": ""
+ },
+ {
+  "input": "true}au12/\"NaN'",
+  "error": "JSON5: invalid character '}' at 1:5",
+  "value": ""
+ },
+ {
+  "input": "NaN",
+  "error": "",
+  "value": ""
+ },
+ {
+  "input": "\"x[/]]\\u00e9",
+  "error": "JSON5: invalid end of input at 1:13",
+  "value": ""
+ },
+ {
+  "input": "{t NaNt+$:\\u00e9",
+  "error": "JSON5: invalid character 'N' at 1:4",
+  "value": ""
+ },
+ {
+  "input": "a",
+  "error": "JSON5: invalid character 'a' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{_e$0.$]':}",
+  "error": "JSON5: invalid character '.' at 1:6",
+  "value": ""
+ },
+ {
+  "input": "{key:,\"bx.1 ",
+  "error": "JSON5: invalid character ',' at 1:6",
+  "value": ""
+ },
+ {
+  "input": "{ b",
+  "error": "JSON5: invalid end of input at 1:4",
+  "value": ""
+ },
+ {
+  "input": "{b",
+  "error": "JSON5: invalid end of input at 1:3",
+  "value": ""
+ },
+ {
+  "input": "{'falseNaN/a+",
+  "error": "JSON5: invalid end of input at 1:14",
+  "value": ""
+ },
+ {
+  "input": "{ t",
+  "error": "JSON5: invalid end of input at 1:4",
+  "value": ""
+ },
+ {
+  "input": "{,nullx\nNaN::} .",
+  "error": "JSON5: invalid character ',' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{n]﻿",
+  "error": "JSON5: invalid character ']' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "{NaNkey:++Infinity '﻿",
+  "error": "JSON5: invalid character '+' at 1:10",
+  "value": ""
+ },
+ {
+  "input": " ,{key: ",
+  "error": "JSON5: invalid character ',' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{falsefalseanull_\"/",
+  "error": "JSON5: invalid character '\\\"' at 1:18",
+  "value": ""
+ },
+ {
+  "input": "{\\u0041nulla{\\u00e9\nu12:",
+  "error": "JSON5: invalid character '{' at 1:13",
+  "value": ""
+ },
+ {
+  "input": "{x1ekey:",
+  "error": "JSON5: invalid end of input at 1:9",
+  "value": ""
+ },
+ {
+  "input": " {",
+  "error": "JSON5: invalid end of input at 1:3",
+  "value": ""
+ },
+ {
+  "input": "{$\\u0041\\[u12*nfalse ",
+  "error": "JSON5: invalid character '[' at 1:10",
+  "value": ""
+ },
+ {
+  "input": "falsetrue+e+b*$﻿$",
+  "error": "JSON5: invalid character 't' at 1:6",
+  "value": ""
+ },
+ {
+  "input": "{]:*\\$\"/x'-",
+  "error": "JSON5: invalid character ']' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "key: ",
+  "error": "JSON5: invalid character 'k' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "Infinity null*",
+  "error": "JSON5: invalid character 'n' at 1:10",
+  "value": ""
+ },
+ {
+  "input": "{]false",
+  "error": "JSON5: invalid character ']' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{n0$a ",
+  "error": "JSON5: invalid end of input at 1:7",
+  "value": ""
+ },
+ {
+  "input": "0:a",
+  "error": "JSON5: invalid character ':' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{false, n1 $}}.",
+  "error": "JSON5: invalid character ',' at 1:7",
+  "value": ""
+ },
+ {
+  "input": "{-true",
+  "error": "JSON5: invalid character '-' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{+false\"﻿﻿\"1{+\\",
+  "error": "JSON5: invalid character '+' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{e",
+  "error": "JSON5: invalid end of input at 1:3",
+  "value": ""
+ },
+ {
+  "input": "{[[]null{[",
+  "error": "JSON5: invalid character '[' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "n:$ta-\n\\' ",
+  "error": "JSON5: invalid character ':' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "bInfinity\\u0041a\n{nulla\\",
+  "error": "JSON5: invalid character 'b' at 1:1",
+  "value": ""
+ },
+ {
+  "input": ".﻿e]b1",
+  "error": "JSON5: invalid character '﻿' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "false",
+  "error": "",
+  "value": "false"
+ },
+ {
+  "input": "false0",
+  "error": "JSON5: invalid character '0' at 1:6",
+  "value": ""
+ },
+ {
+  "input": "{}.[_a",
+  "error": "JSON5: invalid character '.' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "{ ",
+  "error": "JSON5: invalid end of input at 1:3",
+  "value": ""
+ },
+ {
+  "input": "[ at_a",
+  "error": "JSON5: invalid character 'a' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "{t/aInfinity.'",
+  "error": "JSON5: invalid character 'a' at 1:4",
+  "value": ""
+ },
+ {
+  "input": "{\n\" _Infinitykey:",
+  "error": "JSON5: invalid end of input at 2:16",
+  "value": ""
+ },
+ {
+  "input": "false*\\u0041false",
+  "error": "JSON5: invalid character '*' at 1:6",
+  "value": ""
+ },
+ {
+  "input": ": _ $ ",
+  "error": "JSON5: invalid character ':' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "['",
+  "error": "JSON5: invalid end of input at 1:3",
+  "value": ""
+ },
+ {
+  "input": "﻿bé'/e",
+  "error": "JSON5: invalid character 'b' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{*'é'\nt \\u00e9nInfinity",
+  "error": "JSON5: invalid character '*' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "é:﻿$/",
+  "error": "JSON5: invalid character 'é' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "$n\\]+ t",
+  "error": "JSON5: invalid character '$' at 1:1",
+  "value": ""
+ },
+ {
+  "input": " 'x],,x]{",
+  "error": "JSON5: invalid end of input at 1:10",
+  "value": ""
+ },
+ {
+  "input": "u12n\\u00e9{}]\"u12",
+  "error": "JSON5: invalid character 'u' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{Infinitykey:aNaN\\u00e9\\u00e9:",
+  "error": "JSON5: invalid character 'a' at 1:14",
+  "value": ""
+ },
+ {
+  "input": ",,true \\u00e9ntrue",
+  "error": "JSON5: invalid character ',' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{\"{",
+  "error": "JSON5: invalid end of input at 1:4",
+  "value": ""
+ },
+ {
+  "input": "é\\u0041Infinity-*[e,]",
+  "error": "JSON5: invalid character 'é' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "b0x\n",
+  "error": "JSON5: invalid character 'b' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{{*falseb\\u0041",
+  "error": "JSON5: invalid character '{' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{\n",
+  "error": "JSON5: invalid end of input at 2:1",
+  "value": ""
+ },
+ {
+  "input": "{ }null+]",
+  "error": "JSON5: invalid character 'n' at 1:4",
+  "value": ""
+ },
+ {
+  "input": " u12t",
+  "error": "JSON5: invalid character 'u' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "\\u0041*+NaN,n",
+  "error": "JSON5: invalid character '\\\\' at 1:1",
+  "value": ""
+ },
+ {
+  "input": ".\\u00e9",
+  "error": "JSON5: invalid character '\\\\' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "0+",
+  "error": "JSON5: invalid character '+' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "$\n*",
+  "error": "JSON5: invalid character '$' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "\\u0041InfinityNaNt0null\\",
+  "error": "JSON5: invalid character '\\\\' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "\"'_' \\u00e9",
+  "error": "JSON5: invalid end of input at 1:12",
+  "value": ""
+ },
+ {
+  "input": "_*_{.",
+  "error": "JSON5: invalid character '_' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "ttte",
+  "error": "JSON5: invalid character 't' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "﻿\\u0041\\/0",
+  "error": "JSON5: invalid character '\\\\' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "ékey:trueNaNn",
+  "error": "JSON5: invalid character 'é' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{'\\",
+  "error": "JSON5: invalid end of input at 1:4",
+  "value": ""
+ },
+ {
+  "input": "true",
+  "error": "",
+  "value": "true"
+ },
+ {
+  "input": "{],﻿",
+  "error": "JSON5: invalid character ']' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "-,",
+  "error": "JSON5: invalid character ',' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "[ *Infinity/",
+  "error": "JSON5: invalid character '*' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "_e*:a*}﻿key:\\u00e9",
+  "error": "JSON5: invalid character '_' at 1:1",
+  "value": ""
+ },
+ {
+  "input": ",true\n\n\\u00e9\\u00e9 \nn",
+  "error": "JSON5: invalid character ',' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "﻿,$null",
+  "error": "JSON5: invalid character ',' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "-bfalse'falseInfinity ",
+  "error": "JSON5: invalid character 'b' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{NaN/key:true",
+  "error": "JSON5: invalid character 'k' at 1:6",
+  "value": ""
+ },
+ {
+  "input": "{:]n ",
+  "error": "JSON5: invalid character ':' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{\n*true$t1tx*",
+  "error": "JSON5: invalid character '*' at 2:1",
+  "value": ""
+ },
+ {
+  "input": " t':true -",
+  "error": "JSON5: invalid character '\\'' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "{é1key:+xx0\\'key:",
+  "error": "JSON5: invalid character 'x' at 1:9",
+  "value": ""
+ },
+ {
+  "input": " ",
+  "error": "JSON5: invalid end of input at 1:2",
+  "value": ""
+ },
+ {
+  "input": "}",
+  "error": "JSON5: invalid character '}' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "Infinity",
+  "error": "",
+  "value": ""
+ },
+ {
+  "input": "\"",
+  "error": "JSON5: invalid end of input at 1:2",
+  "value": ""
+ },
+ {
+  "input": "Infinity0}",
+  "error": "JSON5: invalid character '0' at 1:9",
+  "value": ""
+ },
+ {
+  "input": "0a1\\u0041",
+  "error": "JSON5: invalid character 'a' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "ae",
+  "error": "JSON5: invalid character 'a' at 1:1",
+  "value": ""
+ },
+ {
+  "input": ",falseu12",
+  "error": "JSON5: invalid character ',' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{key:é+1]",
+  "error": "JSON5: invalid character 'é' at 1:6",
+  "value": ""
+ },
+ {
+  "input": "{bx\"NaN",
+  "error": "JSON5: invalid character '\\\"' at 1:4",
+  "value": ""
+ },
+ {
+  "input": "{{{.\\\nn_*﻿a",
+  "error": "JSON5: invalid character '{' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "key:.-t\n﻿",
+  "error": "JSON5: invalid character 'k' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{﻿",
+  "error": "JSON5: invalid end of input at 1:3",
+  "value": ""
+ },
+ {
+  "input": "{  aInfinity0'a",
+  "error": "JSON5: invalid character '\\'' at 1:14",
+  "value": ""
+ },
+ {
+  "input": "{.1,",
+  "error": "JSON5: invalid character '.' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "\n\\u0041",
+  "error": "JSON5: invalid character '\\\\' at 2:1",
+  "value": ""
+ },
+ {
+  "input": "{\"tt\\u00e9\\Infinity ",
+  "error": "JSON5: invalid end of input at 1:21",
+  "value": ""
+ },
+ {
+  "input": "{u12null",
+  "error": "JSON5: invalid end of input at 1:9",
+  "value": ""
+ },
+ {
+  "input": "{\n[nu12 u12{",
+  "error": "JSON5: invalid character '[' at 2:1",
+  "value": ""
+ },
+ {
+  "input": "key:--u12",
+  "error": "JSON5: invalid character 'k' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{\"\\_Infinity_\n",
+  "error": "JSON5: invalid character '\\n' at 2:0",
+  "value": ""
+ },
+ {
+  "input": "\\u00e9,e",
+  "error": "JSON5: invalid character '\\\\' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{b+",
+  "error": "JSON5: invalid character '+' at 1:3",
+  "value": ""
+ },
+ {
+  "input": "[",
+  "error": "JSON5: invalid end of input at 1:2",
+  "value": ""
+ },
+ {
+  "input": "é{]",
+  "error": "JSON5: invalid character 'é' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "a0key: }null",
+  "error": "JSON5: invalid character 'a' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "\"[",
+  "error": "JSON5: invalid end of input at 1:3",
+  "value": ""
+ },
+ {
+  "input": "{  -null_Infinity\\u00e9'$",
+  "error": "JSON5: invalid character '-' at 1:4",
+  "value": ""
+ },
+ {
+  "input": " ",
+  "error": "JSON5: invalid end of input at 1:2",
+  "value": ""
+ },
+ {
+  "input": "*",
+  "error": "JSON5: invalid character '*' at 1:1",
+  "value": ""
+ },
+ {
+  "input": ".\\:] _false\"",
+  "error": "JSON5: invalid character '\\\\' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "$ ",
+  "error": "JSON5: invalid character '$' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "{'null$\nkey:nNaNa",
+  "error": "JSON5: invalid character '\\n' at 2:0",
+  "value": ""
+ },
+ {
+  "input": "{_:key:Infinity]\nb",
+  "error": "JSON5: invalid character 'k' at 1:4",
+  "value": ""
+ },
+ {
+  "input": "﻿:\\NaN",
+  "error": "JSON5: invalid character ':' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "{-'\\u0041\\\"\\u00e9xaaInfinity",
+  "error": "JSON5: invalid character '-' at 1:2",
+  "value": ""
+ },
+ {
+  "input": "_﻿",
+  "error": "JSON5: invalid character '_' at 1:1",
+  "value": ""
+ },
+ {
+  "input": "\n[/**/[ false/**/,// c\n{ /**/}// c\n,// c\n{﻿'f' :\n-0,a:/* c */0/**/,\"d e\"\t:\t5.\t,\t},﻿]/* c */, false\t, {\t$c/* c */:\n[/* c */-0XA\n,\"\\u00e9\",\t],﻿}\t\n] ",
+  "error": "",
+  "value": "[[false,{},{\"f\":0,\"a\":0,\"d e\":5}],false,{\"$c\":[-10,\"é\"]}]"
+ },
+ {
+  "input": " {/* c */b_ : -0XA\t,// c\n\"d e\":/**/[+12﻿,\n] \t}\n",
+  "error": "",
+  "value": "{\"b_\":-10,\"d e\":[12]}"
+ },
+ {
+  "input": "﻿{ $c/* c */: [ // c\n]\n,\ta/**/:// c\n0/* c */}\t",
+  "error": "",
+  "value": "{\"$c\":[],\"a\":0}"
+ },
+ {
+  "input": "/* c */{\n }",
+  "error": "",
+  "value": "{}"
+ },
+ {
+  "input": "﻿{/* c */$c:﻿{$c/* c */:// c\n[﻿-0XA\n,﻿]/**/, \"d e\":/* c */[/* c */] /* c */} ,\ng\\u0041:// c\n[ /**/] ,// c\n}// c\n",
+  "error": "",
+  "value": "{\"$c\":{\"$c\":[-10],\"d e\":[]},\"gA\":[]}"
+ },
+ {
+  "input": "/* c */[\n{// c\n}﻿,/* c */]/* c */",
+  "error": "",
+  "value": "[{}]"
+ },
+ {
+  "input": "\t[/* c */]/**/",
+  "error": "",
+  "value": "[]"
+ },
+ {
+  "input": " {\t'f'\t: {// c\n$c// c\n:-0XA// c\n,\nnull:﻿0/**/,\na\n: { b_\t:﻿true// c\n,/* c */}\n,\t} ,/**/} ",
+  "error": "",
+  "value": "{\"f\":{\"$c\":-10,\"null\":0,\"a\":{\"b_\":true}}}"
+ },
+ {
+  "input": "﻿{ a : [\t[ -0// c\n,/**/7// c\n,], [+12 , ]﻿, [false,// c\n.5  ], ] ,/* c */'f'/* c */:﻿[/**//**/]\n,/* c */null\n:{a/**/:\n[ 7\t, 2.5E-2/* c */, false/* c */,/**/],}/* c */\n} ",
+  "error": "",
+  "value": "{\"a\":[[0,7],[12],[false,0.5]],\"f\":[],\"null\":{\"a\":[7,0.025,false]}}"
+ },
+ {
+  "input": "﻿null ",
+  "error": "",
+  "value": "null"
+ },
+ {
+  "input": "// c\n7﻿",
+  "error": "",
+  "value": "7"
+ },
+ {
+  "input": " {// c\nnull﻿:-0/**/,﻿g\\u0041 :[ +12\n,\n{ a :+12﻿,\n\"d e\"\t:.5/* c */,\nb_ : -0XA ,﻿}/**//* c */]// c\n, }",
+  "error": "",
+  "value": "{\"null\":0,\"gA\":[12,{\"a\":12,\"d e\":0.5,\"b_\":-10}]}"
+ },
+ {
+  "input": "7\n",
+  "error": "",
+  "value": "7"
+ },
+ {
+  "input": "/* c */[\n/* c */] ",
+  "error": "",
+  "value": "[]"
+ },
+ {
+  "input": "﻿{﻿'f':﻿{/* c */\"d e\"\t: {\n\"d e\"// c\n:0// c\n, }// c\n,/* c */'f':false\n,/* c */b_\n:// c\ntrue﻿ } ,/* c */}\n",
+  "error": "",
+  "value": "{\"f\":{\"d e\":{\"d e\":0},\"f\":false,\"b_\":true}}"
+ },
+ {
+  "input": "\t0x1F﻿",
+  "error": "",
+  "value": "31"
+ },
+ {
+  "input": "\n-0XA\n",
+  "error": "",
+  "value": "-10"
+ },
+ {
+  "input": "﻿{ \n}\t",
+  "error": "",
+  "value": "{}"
+ },
+ {
+  "input": "\ttrue",
+  "error": "",
+  "value": "true"
+ },
+ {
+  "input": "// c\n[\n-0\n﻿] ",
+  "error": "",
+  "value": "[0]"
+ },
+ {
+  "input": " {g\\u0041: {/**/a :\t[\n-0﻿,]\n, \"d e\" :\n{/* c */// c\n} ﻿} , 'f'\n:// c\n[\n] }// c\n",
+  "error": "",
+  "value": "{\"gA\":{\"a\":[0],\"d e\":{}},\"f\":[]}"
+ },
+ {
+  "input": " [{ },\t]",
+  "error": "",
+  "value": "[{}]"
+ },
+ {
+  "input": "\t{$c\t:.5﻿,/**/} ",
+  "error": "",
+  "value": "{\"$c\":0.5}"
+ },
+ {
+  "input": " {﻿null:{ null :-0 ,\n\"d e\"\n:\n[\t/* c */] ,\n$c\n: [ 7\t,7 ,0x1F ]\t } ﻿}\t",
+  "error": "",
+  "value": "{\"null\":{\"null\":0,\"d e\":[],\"$c\":[7,7,31]}}"
+ },
+ {
+  "input": "/**/7 ",
+  "error": "",
+  "value": "7"
+ },
+ {
+  "input": "\t[{ } ,1e3,-0\t,/**/] ",
+  "error": "",
+  "value": "[{},1000,0]"
+ },
+ {
+  "input": "5. ",
+  "error": "",
+  "value": "5"
+ },
+ {
+  "input": "\"\\u00e9\"/**/",
+  "error": "",
+  "value": "\"é\""
+ },
+ {
+  "input": "\t\"a\" ",
+  "error": "",
+  "value": "\"a\""
+ },
+ {
+  "input": "/**/5.// c\n",
+  "error": "",
+  "value": "5"
+ },
+ {
+  "input": "// c\n1e3/* c */",
+  "error": "",
+  "value": "1000"
+ },
+ {
+  "input": " 0/* c */",
+  "error": "",
+  "value": "0"
+ },
+ {
+  "input": "{// c\ng\\u0041:null/**/,\né\n:﻿null ,﻿} ",
+  "error": "",
+  "value": "{\"gA\":null,\"é\":null}"
+ },
+ {
+  "input": "/**/{/**/$c\n:\t{\n$c/**/:/**/{ } ,/**/} , null:/* c */[ +12 ,\n]\n, } ",
+  "error": "",
+  "value": "{\"$c\":{\"$c\":{}},\"null\":[12]}"
+ },
+ {
+  "input": "/* c */[/**/[\n{ 'f'\t:﻿1e3\n,/**/null/* c */:\tfalse\n, },\nnull// c\n,\n[/* c */ ]\t,﻿]\t,/* c */]\n",
+  "error": "",
+  "value": "[[{\"f\":1000,\"null\":false},null,[]]]"
+ },
+ {
+  "input": " 1e3﻿",
+  "error": "",
+  "value": "1000"
+ },
+ {
+  "input": " {}\t",
+  "error": "",
+  "value": "{}"
+ },
+ {
+  "input": "/**/\"é😀\"\t",
+  "error": "",
+  "value": "\"é😀\""
+ },
+ {
+  "input": " {﻿// c\n} ",
+  "error": "",
+  "value": "{}"
+ },
+ {
+  "input": "﻿{ \"d e\"﻿:1e3 ,// c\na// c\n: {﻿}// c\n,// c\n$c/**/:/**/{ a :7 ,﻿} /* c */}\n",
+  "error": "",
+  "value": "{\"d e\":1000,\"a\":{},\"$c\":{\"a\":7}}"
+ },
+ {
+  "input": "// c\n{// c\nb_/* c */:[/**/{ 'f'﻿:/* c */false// c\n }\n,\t] , null/**/:.5\t, \"d e\"// c\n:/**/{\ta : 2.5E-2 ,\t} , } ",
+  "error": "",
+  "value": "{\"b_\":[{\"f\":false}],\"null\":0.5,\"d e\":{\"a\":0.025}}"
+ },
+ {
+  "input": "﻿[﻿ ]﻿",
+  "error": "",
+  "value": "[]"
+ },
+ {
+  "input": " +12\n",
+  "error": "",
+  "value": "12"
+ },
+ {
+  "input": "\t[﻿{// c\na\n:/* c */[.5﻿,// c\n] ,/* c */b_/**/: +12,/* c */null/**/:// c\ntrue/**/,// c\n}﻿, ]\t",
+  "error": "",
+  "value": "[{\"a\":[0.5],\"b_\":12,\"null\":true}]"
+ },
+ {
+  "input": "/* c */{// c\n﻿}﻿",
+  "error": "",
+  "value": "{}"
+ },
+ {
+  "input": "\n1e3 ",
+  "error": "",
+  "value": "1000"
+ },
+ {
+  "input": "// c\n{// c\n\"d e\" :/* c */[{$c﻿: 7﻿\t}\t,// c\n] ,}/* c */",
+  "error": "",
+  "value": "{\"d e\":[{\"$c\":7}]}"
+ },
+ {
+  "input": "/**/[{// c\n} ,// c\n]﻿",
+  "error": "",
+  "value": "[{}]"
+ },
+ {
+  "input": "[ {\nb_ :{\n\t}﻿,// c\n} ,/**/[/**/{// c\n\"d e\"\t:false\t},\t{ é/**/:0x1F\n,﻿a\t:/**/false/**/,﻿null/* c */:\t1e3/**//**/}﻿,\n]/* c */\n]/**/",
+  "error": "",
+  "value": "[{\"b_\":{}},[{\"d e\":false},{\"é\":31,\"a\":false,\"null\":1000}]]"
+ },
+ {
+  "input": "'\\x41\\n'\t",
+  "error": "",
+  "value": "\"A\\n\""
+ },
+ {
+  "input": "[\t-0/* c */\t] ",
+  "error": "",
+  "value": "[0]"
+ },
+ {
+  "input": " -0\n",
+  "error": "",
+  "value": "0"
+ },
+ {
+  "input": "/* c */[\t{/* c */b_ :'\\x41\\n'\t/* c */}﻿, { é﻿: {  }, $c:// c\n[\t7 ,+12\n,\t] \n}﻿, ]",
+  "error": "",
+  "value": "[{\"b_\":\"A\\n\"},{\"é\":{},\"$c\":[7,12]}]"
+ },
+ {
+  "input": "\t1e3﻿",
+  "error": "",
+  "value": "1000"
+ },
+ {
+  "input": " {﻿$c/* c */:-0\t,/**/g\\u0041:\n[\t]\n,/**/}\t",
+  "error": "",
+  "value": "{\"$c\":0,\"gA\":[]}"
+ },
+ {
+  "input": " [ [\t ],]",
+  "error": "",
+  "value": "[[]]"
+ },
+ {
+  "input": "\t[ 1e3// c\n\t] ",
+  "error": "",
+  "value": "[1000]"
+ },
+ {
+  "input": "\t{\nb_// c\n:/* c */[ [/**/\"\\u00e9\" ]﻿,/* c */{\t$c\t:﻿7﻿,/* c */} ,﻿]  }﻿",
+  "error": "",
+  "value": "{\"b_\":[[\"é\"],{\"$c\":7}]}"
+ },
+ {
+  "input": "/**/[﻿-0XA ] ",
+  "error": "",
+  "value": "[-10]"
+ },
+ {
+  "input": "/**/[\t/**/]",
+  "error": "",
+  "value": "[]"
+ },
+ {
+  "input": "// c\n{/**/a : false\n,﻿}\t",
+  "error": "",
+  "value": "{\"a\":false}"
+ },
+ {
+  "input": " [ ﻿]",
+  "error": "",
+  "value": "[]"
+ },
+ {
+  "input": "\n[ [[/**/-0﻿\t]/**/,\ttrue \n] ,/* c */]// c\n",
+  "error": "",
+  "value": "[[[0],true]]"
+ },
+ {
+  "input": "/* c */0x1F﻿",
+  "error": "",
+  "value": "31"
+ },
+ {
+  "input": "{\t$c :/**/{$c/* c */:﻿[/**/true\n, null,/* c */]\t,/* c */'f' : 7 ,/* c */null\n:false , }\n,\n}/* c */",
+  "error": "",
+  "value": "{\"$c\":{\"$c\":[true,null],\"f\":7,\"null\":false}}"
+ },
+ {
+  "input": " 1e3 ",
+  "error": "",
+  "value": "1000"
+ },
+ {
+  "input": " \"q\\\nr\"/**/",
+  "error": "",
+  "value": "\"qr\""
+ },
+ {
+  "input": "// c\n{g\\u0041 :/* c */[// c\n+12// c\n,[ true// c\n,/**/5.\t﻿] ,-0,\n]\t,/**/'f'/**/:\t.5/* c */,/**/a :/**/{// c\né/* c */:1e3\t,﻿$c :{\n},/**/} ,// c\n} ",
+  "error": "",
+  "value": "{\"gA\":[12,[true,5],0],\"f\":0.5,\"a\":{\"é\":1000,\"$c\":{}}}"
+ },
+ {
+  "input": " {// c\n\"d e\"/**/:﻿{ g\\u0041/* c */: 5.,b_﻿:﻿[﻿-0﻿,1e3\n,true\t ], },\tg\\u0041/**/:﻿'\\a\\/'﻿,\tb_/* c */:/**/{\"d e\" : {é/* c */: 7 ,\n\"d e\"\n:﻿null ,\nnull/* c */: false\n﻿},\n}// c\n, }\t",
+  "error": "",
+  "value": "{\"d e\":{\"gA\":5,\"b_\":[0,1000,true]},\"gA\":\"a/\",\"b_\":{\"d e\":{\"é\":7,\"d e\":null,\"null\":false}}}"
+ },
+ {
+  "input": "/**/[ {g\\u0041// c\n:0\n,/**/\"d e\"﻿:﻿{  } , }﻿,\n+12,\n{g\\u0041\t:[\tfalse,/**/-0XA ,/**/null\n\t] ,/**/b_ : [ ] ,/**/a﻿:[/* c */\n]\n, }\t,]\t",
+  "error": "",
+  "value": "[{\"gA\":0,\"d e\":{}},12,{\"gA\":[false,-10,null],\"b_\":[],\"a\":[]}]"
+ },
+ {
+  "input": "/**/0x1F/* c */",
+  "error": "",
+  "value": "31"
+ },
+ {
+  "input": "﻿{ } ",
+  "error": "",
+  "value": "{}"
+ },
+ {
+  "input": "\n\"é😀\" ",
+  "error": "",
+  "value": "\"é😀\""
+ },
+ {
+  "input": "// c\n[  ]",
+  "error": "",
+  "value": "[]"
+ },
+ {
+  "input": "\n{ é : [/**/1e3\n] , null:[/**/[\n] , null, [ 5.,\t+12// c\n] ]﻿, g\\u0041:// c\n{é:{ } , } // c\n}\t",
+  "error": "",
+  "value": "{\"é\":[1000],\"null\":[[],null,[5,12]],\"gA\":{\"é\":{}}}"
+ },
+ {
+  "input": " [\tfalse/**/] ",
+  "error": "",
+  "value": "[false]"
+ },
+ {
+  "input": "// c\n{ /* c */}/**/",
+  "error": "",
+  "value": "{}"
+ },
+ {
+  "input": "\n[\t[\t{\n﻿} , { $c/**/:/**/.5\t,/**/'f':\n5.\n,/**/a\t: 0x1F\t}// c\n,// c\n]/* c */,/**/{\n// c\n},\n]\n",
+  "error": "",
+  "value": "[[{},{\"$c\":0.5,\"f\":5,\"a\":31}],{}]"
+ },
+ {
+  "input": "/**/{/**/a\n:[﻿0x1F// c\n,/* c */],/* c */é﻿:/**/[/**/ ] ,/* c */b_ :[.5  ]// c\n }/* c */",
+  "error": "",
+  "value": "{\"a\":[31],\"é\":[],\"b_\":[0.5]}"
+ },
+ {
+  "input": "﻿[ ]\n",
+  "error": "",
+  "value": "[]"
+ },
+ {
+  "input": "/* c */{/**/$c :/**/0/**/,\t}/* c */",
+  "error": "",
+  "value": "{\"$c\":0}"
+ },
+ {
+  "input": " {  }\t",
+  "error": "",
+  "value": "{}"
+ },
+ {
+  "input": "[\t{ b_﻿:/**/1e3}﻿/**/]/**/",
+  "error": "",
+  "value": "[{\"b_\":1000}]"
+ },
+ {
+  "input": " 2.5E-2 ",
+  "error": "",
+  "value": "0.025"
+ },
+ {
+  "input": "\n-0",
+  "error": "",
+  "value": "0"
+ },
+ {
+  "input": " {\t$c﻿:-0XA/* c */,/* c */b_: [ [/**/+12\t, ] ,[5./**/,// c\nnull\n,// c\ntrue , ]/* c */,[\n-0XA\n/**/] ,﻿],} ",
+  "error": "",
+  "value": "{\"$c\":-10,\"b_\":[[12],[5,null,true],[-10]]}"
+ },
+ {
+  "input": " {\nnull\t:\n{// c\n﻿},\n'f' :{ g\\u0041 :/**/[1e3 ,-0XA\n,\"é😀\"\t,/**/]\t},/* c */}",
+  "error": "",
+  "value": "{\"null\":{},\"f\":{\"gA\":[1000,-10,\"é😀\"]}}"
+ },
+ {
+  "input": "\n[ { null/**/:/**/{﻿'f'/* c */:7 ,/**/g\\u0041\n:/* c */1e3,// c\n}/**/, é\n:[/* c */\n]\n, $c\n:/* c */{\n\"d e\" : 0x1F/**/,﻿null﻿:\ttrue,/* c */}/**/}\n] ",
+  "error": "",
+  "value": "[{\"null\":{\"f\":7,\"gA\":1000},\"é\":[],\"$c\":{\"d e\":31,\"null\":true}}]"
+ },
+ {
+  "input": " 1e3 ",
+  "error": "",
+  "value": "1000"
+ },
+ {
+  "input": "\t[ { $c/**/: [/* c */false ,/* c */-0XA\t, ] ,/* c */\"d e\"/* c */:true\n,}/**/, {é:\n[\t/* c */]\n,\t}, [ {\t$c :// c\nfalse , é : false// c\n, g\\u0041﻿:0x1F/* c */\n}\t, { a :0x1F// c\n,// c\nb_/* c */:﻿0x1F,// c\nnull\t:﻿'b c'/**/ } , {// c\na﻿:\tnull, }// c\n,]/**/,﻿]﻿",
+  "error": "",
+  "value": "[{\"$c\":[false,-10],\"d e\":true},{\"é\":[]},[{\"$c\":false,\"é\":false,\"gA\":31},{\"a\":31,\"b_\":31,\"null\":\"b c\"},{\"a\":null}]]"
+ },
+ {
+  "input": "// c\n[/**/[\t7\n,\"a\"],\n] ",
+  "error": "",
+  "value": "[[7,\"a\"]]"
+ },
+ {
+  "input": "/* c */{/**/a// c\n:/**/7 }\t",
+  "error": "",
+  "value": "{\"a\":7}"
+ },
+ {
+  "input": "{/**/null:[/**//* c */]\t,// c\n}/**/",
+  "error": "",
+  "value": "{\"null\":[]}"
+ },
+ {
+  "input": "\t0",
+  "error": "",
+  "value": "0"
+ },
+ {
+  "input": "// c\n[/* c */5. ,/* c */[ [// c\n﻿]\t ] ,/* c */[1e3 , [0x1F﻿,// c\n-0// c\n,// c\n-0 /* c */]\t/* c */]/**/,\t] ",
+  "error": "",
+  "value": "[5,[[]],[1000,[31,0,0]]]"
+ },
+ {
+  "input": "﻿-0XA ",
+  "error": "",
+  "value": "-10"
+ },
+ {
+  "input": "﻿-0/* c */",
+  "error": "",
+  "value": "0"
+ },
+ {
+  "input": " 2.5E-2/* c */",
+  "error": "",
+  "value": "0.025"
+ },
+ {
+  "input": "/**/{/**/a :\t[{\t$c :\t0x1F// c\n,}﻿, ] }// c\n",
+  "error": "",
+  "value": "{\"a\":[{\"$c\":31}]}"
+ },
+ {
+  "input": "﻿{\n/**/}﻿",
+  "error": "",
+  "value": "{}"
+ },
+ {
+  "input": " {\n\t} ",
+  "error": "",
+  "value": "{}"
+ },
+ {
+  "input": "{ 'f' : null\n\n}/* c */",
+  "error": "",
+  "value": "{\"f\":null}"
+ },
+ {
+  "input": "/* c */[\t-0XA ,\n{ a : [ true/**/,] ,/* c */$c:// c\n.5 ,/* c */null﻿:[ true  ] ,/* c */}/**/,\n[1e3\n,[/* c */-0XA// c\n,\n] ,{\n } ,/* c */]/* c */, ]\n",
+  "error": "",
+  "value": "[-10,{\"a\":[true],\"$c\":0.5,\"null\":[true]},[1000,[-10],{}]]"
+ },
+ {
+  "input": "\n{ 'f'﻿:null/* c */,\t$c﻿:\t+12 ,\tg\\u0041 :// c\n1e3, } ",
+  "error": "",
+  "value": "{\"f\":null,\"$c\":12,\"gA\":1000}"
+ },
+ {
+  "input": "﻿[\t7 , \"é😀\"\t, '\\a\\/'﻿, ]/**/",
+  "error": "",
+  "value": "[7,\"é😀\",\"a/\"]"
+ },
+ {
+  "input": "\n{ }// c\n",
+  "error": "",
+  "value": "{}"
+ },
+ {
+  "input": "1e3",
+  "error": "",
+  "value": "1000"
+ },
+ {
+  "input": "\t[/* c */{/**/ },/**/[ [/**/-0 ]/**/\n] \t]﻿",
+  "error": "",
+  "value": "[{},[[0]]]"
+ },
+ {
+  "input": "\t{\t'f'﻿: [ {\nb_/* c */: false/**/ }/* c */,﻿{/* c */g\\u0041 :﻿-0XA ,// c\n$c : true// c\n,// c\n}// c\n, ]/* c */,\na\t:﻿[// c\nfalse/**/,\n[\n-0XA﻿,\"q\\\nr\"// c\n, ]  ]\t,/**/}\n",
+  "error": "",
+  "value": "{\"f\":[{\"b_\":false},{\"gA\":-10,\"$c\":true}],\"a\":[false,[-10,\"qr\"]]}"
+ },
+ {
+  "input": " { \t}\t",
+  "error": "",
+  "value": "{}"
+ },
+ {
+  "input": "[ \n]",
+  "error": "",
+  "value": "[]"
+ },
+ {
+  "input": " [/* c */[\ntrue\n,// c\n{/**/\"d e\":// c\n2.5E-2 ,\n}\n,// c\n{// c\n'f' : 'b c'/* c */,} ,// c\n] ,false,{b_ : [ 2.5E-2\n, +12 , .5\n, ]\t}/* c */]",
+  "error": "",
+  "value": "[[true,{\"d e\":0.025},{\"f\":\"b c\"}],false,{\"b_\":[0.025,12,0.5]}]"
+ },
+ {
+  "input": "\n{// c\n/**/}// c\n",
+  "error": "",
+  "value": "{}"
+ },
+ {
+  "input": "// c\n[/* c */[ 7 ], ] ",
+  "error": "",
+  "value": "[[7]]"
+ },
+ {
+  "input": "﻿[\t[ ]] ",
+  "error": "",
+  "value": "[[]]"
+ },
+ {
+  "input": " -0XA",
+  "error": "",
+  "value": "-10"
+ },
+ {
+  "input": " -0﻿",
+  "error": "",
+  "value": "0"
+ },
+ {
+  "input": "{/* c */﻿}\t",
+  "error": "",
+  "value": "{}"
+ },
+ {
+  "input": "﻿[// c\n[/* c */[7,// c\n]/* c */,\n]﻿, 5.\n]",
+  "error": "",
+  "value": "[[[7]],5]"
+ },
+ {
+  "input": "/* c */[\n[\t ] ] ",
+  "error": "",
+  "value": "[[]]"
+ },
+ {
+  "input": "{b_ :5.﻿,/**/\"d e\" : 0\t,/**/'f' :false /**/}/**/",
+  "error": "",
+  "value": "{\"b_\":5,\"d e\":0,\"f\":false}"
+ },
+ {
+  "input": "\n.5// c\n",
+  "error": "",
+  "value": "0.5"
+ },
+ {
+  "input": " [// c\n\t] ",
+  "error": "",
+  "value": "[]"
+ },
+ {
+  "input": "﻿0",
+  "error": "",
+  "value": "0"
+ },
+ {
+  "input": "/* c */5.// c\n",
+  "error": "",
+  "value": "5"
+ },
+ {
+  "input": " [﻿/* c */]/* c */",
+  "error": "",
+  "value": "[]"
+ },
+ {
+  "input": "/* c */[/**//**/]",
+  "error": "",
+  "value": "[]"
+ },
+ {
+  "input": " [\t ] ",
+  "error": "",
+  "value": "[]"
+ },
+ {
+  "input": "\t.5/* c */",
+  "error": "",
+  "value": "0.5"
+ },
+ {
+  "input": "{// c\n\t}/* c */",
+  "error": "",
+  "value": "{}"
+ },
+ {
+  "input": " [// c\n{\"d e\"// c\n:+12/**/﻿}﻿, ]/* c */",
+  "error": "",
+  "value": "[{\"d e\":12}]"
+ },
+ {
+  "input": "7/**/",
+  "error": "",
+  "value": "7"
+ },
+ {
+  "input": "// c\n[\t2.5E-2\t// c\n]/**/",
+  "error": "",
+  "value": "[0.025]"
+ },
+ {
+  "input": "\t0/**/",
+  "error": "",
+  "value": "0"
+ },
+ {
+  "input": "\n[/**/2.5E-2// c\n, [ 'b c' , true ,﻿], -0,﻿]\n",
+  "error": "",
+  "value": "[0.025,[\"b c\",true],0]"
+ },
+ {
+  "input": "﻿\"a\"\n",
+  "error": "",
+  "value": "\"a\""
+ },
+ {
+  "input": "\n0x1F ",
+  "error": "",
+  "value": "31"
+ },
+ {
+  "input": "﻿0\n",
+  "error": "",
+  "value": "0"
+ },
+ {
+  "input": "\ttrue ",
+  "error": "",
+  "value": "true"
+ },
+ {
+  "input": " .5 ",
+  "error": "",
+  "value": "0.5"
+ },
+ {
+  "input": "/* c */5.// c\n",
+  "error": "",
+  "value": "5"
+ },
+ {
+  "input": " { \t}﻿",
+  "error": "",
+  "value": "{}"
+ },
+ {
+  "input": "\t[{\n$c/**/:// c\n[ false/**/,2.5E-2\n] ,/**/'f'\t:/**/[ -0XA/**/,] ,/**/\"d e\"/* c */:/**/5.﻿,/**/}\t, {\tg\\u0041\t:false﻿// c\n}/**/, '\\0'// c\n,/**/] ",
+  "error": "",
+  "value": "[{\"$c\":[false,0.025],\"f\":[-10],\"d e\":5},{\"gA\":false},\"\\u0000\"]"
+ },
+ {
+  "input": " [/**/{/* c */b_ :// c\n.5 ,/**/null﻿:// c\n[ ] ,} ,[\t0\n,// c\nfalse/* c */\n]\n ]/**/",
+  "error": "",
+  "value": "[{\"b_\":0.5,\"null\":[]},[0,false]]"
+ },
+ {
+  "input": "/* c */[\n﻿] ",
+  "error": "",
+  "value": "[]"
+ },
+ {
+  "input": "/* c */[[\n],{ a\n: -0 ,/* c */$c\t:/* c */{\n\"d e\"// c\n:1e3,/**/a﻿: null/* c */}\n,/* c */\"d e\":{\tb_// c\n: +12 ,\tg\\u0041:.5\t}/**/\n},1e3/**/,// c\n]// c\n",
+  "error": "",
+  "value": "[[],{\"a\":0,\"$c\":{\"d e\":1000,\"a\":null},\"d e\":{\"b_\":12,\"gA\":0.5}},1000]"
+ },
+ {
+  "input": "/**/[[/* c *//**/]\n,]// c\n",
+  "error": "",
+  "value": "[[]]"
+ },
+ {
+  "input": "/**/{\t/* c */}\n",
+  "error": "",
+  "value": "{}"
+ },
+ {
+  "input": " { null\t:/**/{\tg\\u0041\t:/* c */[ -0\n,/**/false ,/**/-0XA\t,/* c */] ,/* c */'f'﻿:{﻿g\\u0041/**/: 0x1F﻿ },/* c */$c﻿: [﻿true\n ]\t// c\n} ,// c\n$c :/* c */[// c\ntrue \t] ,// c\né\t:﻿2.5E-2/* c */﻿}\t",
+  "error": "",
+  "value": "{\"null\":{\"gA\":[0,false,-10],\"f\":{\"gA\":31},\"$c\":[true]},\"$c\":[true],\"é\":0.025}"
+ },
+ {
+  "input": "\t{  } ",
+  "error": "",
+  "value": "{}"
+ },
+ {
+  "input": " [/**/5./* c */,// c\n{\"d e\"\n: false\t,é : 0x1F ,// c\n}\t,// c\n[﻿0 , [/* c */\t]  ] ,]/* c */",
+  "error": "",
+  "value": "[5,{\"d e\":false,\"é\":31},[0,[]]]"
+ },
+ {
+  "input": "{ /* c */}// c\n",
+  "error": "",
+  "value": "{}"
+ },
+ {
+  "input": "﻿[ [{  } // c\n]\t\t] ",
+  "error": "",
+  "value": "[[{}]]"
+ },
+ {
+  "input": "/**/0x1F ",
+  "error": "",
+  "value": "31"
+ },
+ {
+  "input": "// c\n{ g\\u0041 :\t[ [/* c */2.5E-2/* c */],{/**/é/**/: -0XA ,a :/* c */-0XA/* c */ } ]/**/,é/* c */: { a/* c */:/* c */false\t, g\\u0041/* c */:[/* c *//* c */] , }, } ",
+  "error": "",
+  "value": "{\"gA\":[[0.025],{\"é\":-10,\"a\":-10}],\"é\":{\"a\":false,\"gA\":[]}}"
+ },
+ {
+  "input": "// c\n[// c\n[\t[\n1e3 , .5/* c */, 0  ]// c\n,/* c */]/* c */] ",
+  "error": "",
+  "value": "[[[1000,0.5,0]]]"
+ },
+ {
+  "input": "// c\n[﻿{'f'\n:\n{// c\nnull\t:/* c */5./**/, $c :/**/null , \"d e\"// c\n: false/* c */,}\t,/* c */\"d e\" :{ $c\n:\t'\\a\\/'﻿ }/**/,/* c */g\\u0041:/**/1e3,// c\n}/* c */, 2.5E-2 ]\n",
+  "error": "",
+  "value": "[{\"f\":{\"null\":5,\"$c\":null,\"d e\":false},\"d e\":{\"$c\":\"a/\"},\"gA\":1000},0.025]"
+ },
+ {
+  "input": " [ { /* c */} ,{ /**/}, ]﻿",
+  "error": "",
+  "value": "[{},{}]"
+ },
+ {
+  "input": "/**/null\n",
+  "error": "",
+  "value": "null"
+ },
+ {
+  "input": "{/**/b_/* c */:[\n/* c */] }/* c */",
+  "error": "",
+  "value": "{\"b_\":[]}"
+ },
+ {
+  "input": " {  }/**/",
+  "error": "",
+  "value": "{}"
+ },
+ {
+  "input": " 5.",
+  "error": "",
+  "value": "5"
+ },
+ {
+  "input": "// c\n[[{ 'f':\tfalse\t}/**//* c */]// c\n,// c\n{ $c// c\n: [ true,// c\n'\\0'/* c */,// c\n0 , ]/**/,// c\n'f' : {\t}/* c */,// c\nb_:\n[﻿2.5E-2// c\n, 0x1F/**/, -0/* c */,\t]  } ,﻿]",
+  "error": "",
+  "value": "[[{\"f\":false}],{\"$c\":[true,\"\\u0000\",0],\"f\":{},\"b_\":[0.025,31,0]}]"
+ },
+ {
+  "input": "\n[/* c */0x1F ,]",
+  "error": "",
+  "value": "[31]"
+ },
+ {
+  "input": " -0 ",
+  "error": "",
+  "value": "0"
+ },
+ {
+  "input": " 7 ",
+  "error": "",
+  "value": "7"
+ },
+ {
+  "input": "\tfalse ",
+  "error": "",
+  "value": "false"
+ },
+ {
+  "input": "/**/[/* c */-0XA/**/, ]\t",
+  "error": "",
+  "value": "[-10]"
+ },
+ {
+  "input": "// c\n[ { }﻿] ",
+  "error": "",
+  "value": "[{}]"
+ },
+ {
+  "input": " {\n }// c\n",
+  "error": "",
+  "value": "{}"
+ },
+ {
+  "input": "/**/'\\a\\/'",
+  "error": "",
+  "value": "\"a/\""
+ },
+ {
+  "input": "/* c */[ [ [ 0/**/,/**/],\t{/* c */ } ,\t+12\n\n]/* c */]﻿",
+  "error": "",
+  "value": "[[[0],{},12]]"
+ },
+ {
+  "input": "﻿{'f' :// c\n{/**/g\\u0041/* c */:\n+12,/* c */b_:// c\n{ é:\t0x1F/* c */,// c\n}﻿, } ,null:﻿[\n{﻿'f'\n:﻿1e3 ,} ,\t[/* c *//**/]// c\n,]\n,a\n:\n0/**/, }\n",
+  "error": "",
+  "value": "{\"f\":{\"gA\":12,\"b_\":{\"é\":31}},\"null\":[{\"f\":1000},[]],\"a\":0}"
+ },
+ {
+  "input": "// c\n{\nb_\n: 1e3﻿, a\n:null/**/, $c/* c */:﻿{null\t:[/* c */.5﻿, -0/**/, 7 ,],// c\n} }/* c */",
+  "error": "",
+  "value": "{\"b_\":1000,\"a\":null,\"$c\":{\"null\":[0.5,0,7]}}"
+ },
+ {
+  "input": " [﻿]",
+  "error": "",
+  "value": "[]"
+ },
+ {
+  "input": "﻿[\n+12 ,/* c */[[\n1e3﻿,\n+12  ] ,// c\n[\t ],// c\n]/**/,/* c */7 , ] ",
+  "error": "",
+  "value": "[12,[[1000,12],[]],7]"
+ },
+ {
+  "input": "\t.5/**/",
+  "error": "",
+  "value": "0.5"
+ },
+ {
+  "input": " {// c\n// c\n}",
+  "error": "",
+  "value": "{}"
+ },
+ {
+  "input": "// c\n[﻿[/**/+12\n,﻿-0,﻿-0XA\t,﻿]/**/ ]// c\n",
+  "error": "",
+  "value": "[[12,0,-10]]"
+ },
+ {
+  "input": "/**/[// c\n{﻿b_ :﻿{ é :\n+12﻿,/* c */'f':\n7﻿,/* c */\"d e\"/**/:/* c */.5﻿}\n,}/* c */,﻿.5\n,\t] ",
+  "error": "",
+  "value": "[{\"b_\":{\"é\":12,\"f\":7,\"d e\":0.5}},0.5]"
+ },
+ {
+  "input": "/* c */{ \"d e\":{/**/b_/* c */:\t[ +12 /**/]// c\n/* c */}\t,}\t",
+  "error": "",
+  "value": "{\"d e\":{\"b_\":[12]}}"
+ },
+ {
+  "input": "﻿[// c\n[/**/[/* c *//**/] ,\t] ,0﻿ ]",
+  "error": "",
+  "value": "[[[]],0]"
+ },
+ {
+  "input": "/**/{\té﻿:[/**/\n]\t,a: +12\n,﻿}/**/",
+  "error": "",
+  "value": "{\"é\":[],\"a\":12}"
+ },
+ {
+  "input": "[﻿\n]/**/",
+  "error": "",
+  "value": "[]"
+ },
+ {
+  "input": "/* c */{// c\né\n: [5. ,\n[// c\n2.5E-2/**/ ],\n[/**/2.5E-2,5. ,5.// c\n,﻿]\n/**/]\t, b_/* c */:// c\n0﻿, \"d e\" :+12\n} ",
+  "error": "",
+  "value": "{\"é\":[5,[0.025],[0.025,5,5]],\"b_\":0,\"d e\":12}"
+ },
+ {
+  "input": "\n[// c\n2.5E-2,{ $c\n:﻿5.\n,\nnull\t:/**/{// c\né﻿: +12 /* c */} ,\nb_ :/* c */{é// c\n:// c\n+12\t,// c\n\"d e\"/**/:﻿7﻿,// c\nnull// c\n:-0XA﻿/* c */}\n/* c */}/* c */,{\n\"d e\"/* c */:{ \"d e\" :false } ,null : 0, } ,﻿]/**/",
+  "error": "",
+  "value": "[0.025,{\"$c\":5,\"null\":{\"é\":12},\"b_\":{\"é\":12,\"d e\":7,\"null\":-10}},{\"d e\":{\"d e\":false},\"null\":0}]"
+ },
+ {
+  "input": " 2.5E-2/* c */",
+  "error": "",
+  "value": "0.025"
+ },
+ {
+  "input": " [ /* c */] ",
+  "error": "",
+  "value": "[]"
+ },
+ {
+  "input": " -0/**/",
+  "error": "",
+  "value": "0"
+ },
+ {
+  "input": " { \"d e\"\n:﻿[﻿﻿]/**/,/* c */null/* c */: {  }\n\t}/* c */",
+  "error": "",
+  "value": "{\"d e\":[],\"null\":{}}"
+ },
+ {
+  "input": "\n.5 ",
+  "error": "",
+  "value": "0.5"
+ },
+ {
+  "input": " {/* c */a :\t'\\x41\\n'/**//* c */}// c\n",
+  "error": "",
+  "value": "{\"a\":\"A\\n\"}"
+ },
+ {
+  "input": "/**/{/**//* c */}",
+  "error": "",
+  "value": "{}"
+ },
+ {
+  "input": " {﻿\"d e\"\t:// c\n{/**/}\t,a :null ,é/**/:\t'\\0'\t\t}",
+  "error": "",
+  "value": "{\"d e\":{},\"a\":null,\"é\":\"\\u0000\"}"
+ },
+ {
+  "input": "/**/-0\n",
+  "error": "",
+  "value": "0"
+ },
+ {
+  "input": " +12/* c */",
+  "error": "",
+  "value": "12"
+ },
+ {
+  "input": "\n{﻿é\t:\n{ g\\u0041 :﻿[1e3﻿,\t]﻿, 'f':/* c */true, \"d e\"/* c */:// c\n{/* c */\t}// c\n﻿}  } ",
+  "error": "",
+  "value": "{\"é\":{\"gA\":[1000],\"f\":true,\"d e\":{}}}"
+ },
+ {
+  "input": "\n0x1F",
+  "error": "",
+  "value": "31"
+ },
+ {
+  "input": "\t0x1F/**/",
+  "error": "",
+  "value": "31"
+ },
+ {
+  "input": " { null﻿:﻿[ [ /**/] ,]/**/,\n'f'\n:\n{﻿null: [ false// c\n,/* c */false/**/,/* c */-0\t// c\n]\t, é/* c */:// c\n0﻿, } ,/**/}// c\n",
+  "error": "",
+  "value": "{\"null\":[[]],\"f\":{\"null\":[false,false,0],\"é\":0}}"
+ },
+ {
+  "input": " {/* c */$c :\n[﻿{$c :5.\n,/**/a :// c\ntrue  } ,/* c */-0 ,/* c */], g\\u0041\t:{﻿\t}/**/ }// c\n",
+  "error": "",
+  "value": "{\"$c\":[{\"$c\":5,\"a\":true},0],\"gA\":{}}"
+ },
+ {
+  "input": "[\t/* c */]/* c */",
+  "error": "",
+  "value": "[]"
+ },
+ {
+  "input": " -0XA﻿",
+  "error": "",
+  "value": "-10"
+ },
+ {
+  "input": "/* c */[\t{g\\u0041/**/: {/* c */'f': 5.\t,// c\na :/**/0/* c */,// c\né: 0/**/}// c\n, null: [ false ,\n'b c'/**/,\n\"q\\\nr\"\n, ] ,/**/} ,﻿7 ,\n] ",
+  "error": "",
+  "value": "[{\"gA\":{\"f\":5,\"a\":0,\"é\":0},\"null\":[false,\"b c\",\"qr\"]},7]"
+ },
+ {
+  "input": "\t{ $c :// c\n[ ]/**/, 'f' : false, null/* c */:/* c */[// c\n/**/]\n﻿}/* c */",
+  "error": "",
+  "value": "{\"$c\":[],\"f\":false,\"null\":[]}"
+ },
+ {
+  "input": " 7",
+  "error": "",
+  "value": "7"
+ },
+ {
+  "input": "{/**/null/* c */:\nfalse// c\n, 'f'\t:7 \t}﻿",
+  "error": "",
+  "value": "{\"null\":false,\"f\":7}"
+ },
+ {
+  "input": "// c\n[﻿\"\\u00e9\"/**/,\t[  ] ]/* c */",
+  "error": "",
+  "value": "[\"é\",[]]"
+ },
+ {
+  "input": "[ null/**/// c\n] ",
+  "error": "",
+  "value": "[null]"
+ },
+ {
+  "input": "﻿[\n]/* c */",
+  "error": "",
+  "value": "[]"
+ },
+ {
+  "input": "/**/2.5E-2",
+  "error": "",
+  "value": "0.025"
+ },
+ {
+  "input": "﻿[// c\n[\n[﻿\n],[ true ] ]﻿\t]/**/",
+  "error": "",
+  "value": "[[[],[true]]]"
+ },
+ {
+  "input": " [﻿[ [\n// c\n]\t,﻿[ -0XA﻿,false ]/**/// c\n] ,﻿[ [ 0\t, null ,﻿],\n[0,null,2.5E-2// c\n// c\n]\n,\n[/* c *//**/] ,\t] ,﻿[[﻿0// c\n,/**/] ,// c\n]/**/,// c\n] ",
+  "error": "",
+  "value": "[[[],[-10,false]],[[0,null],[0,null,0.025],[]],[[0]]]"
+ },
+ {
+  "input": "[﻿﻿] ",
+  "error": "",
+  "value": "[]"
+ },
+ {
+  "input": "\t{﻿$c/**/:\n{ null/* c */:\t2.5E-2 ,}/**/,g\\u0041/**/:/**/[ /**/] ,/**/} ",
+  "error": "",
+  "value": "{\"$c\":{\"null\":0.025},\"gA\":[]}"
+ },
+ {
+  "input": "/* c */5.﻿",
+  "error": "",
+  "value": "5"
+ },
+ {
+  "input": "/**/-0",
+  "error": "",
+  "value": "0"
+ },
+ {
+  "input": " {null/* c */:\n'\\x41\\n'  }/**/",
+  "error": "",
+  "value": "{\"null\":\"A\\n\"}"
+ },
+ {
+  "input": " {\"d e\" : [ [ null ,-0XA ,/* c */],\n0x1F,\n{ // c\n} ,﻿]﻿,\t}\t",
+  "error": "",
+  "value": "{\"d e\":[[null,-10],31,{}]}"
+ },
+ {
+  "input": " [ [/* c */] ,\t[]\n,\t{﻿a :{/**/'f' : true/**//**/} }/**/]/**/",
+  "error": "",
+  "value": "[[],[],{\"a\":{\"f\":true}}]"
+ },
+ {
+  "input": "{/* c */}/**/",
+  "error": "",
+  "value": "{}"
+ },
+ {
+  "input": "{ é/**/:/**/{ g\\u0041:[ -0 /* c */]\n,b_ :[ \t] ,\"d e\"\t:\t.5  },﻿'f':\t7 ,﻿\"d e\"﻿:[ 7// c\n,[\nfalse\n,﻿0x1F ] \n] , }",
+  "error": "",
+  "value": "{\"é\":{\"gA\":[0],\"b_\":[],\"d e\":0.5},\"f\":7,\"d e\":[7,[false,31]]}"
+ },
+ {
+  "input": "5.",
+  "error": "",
+  "value": "5"
+ },
+ {
+  "input": "/* c */[{ null:\t5. ,/* c */a:﻿+12 ,/* c */'f'\n:/* c */{null\n:/* c */+12 ,/**/g\\u0041\t: true\n, }/* c */ }// c\n, {\ta\n: { b_﻿: 0 , g\\u0041: false\n, \"d e\" :\tnull,﻿}\t} \t] ",
+  "error": "",
+  "value": "[{\"null\":5,\"a\":12,\"f\":{\"null\":12,\"gA\":true}},{\"a\":{\"b_\":0,\"gA\":false,\"d e\":null}}]"
+ },
+ {
+  "input": "\n{  }﻿",
+  "error": "",
+  "value": "{}"
+ },
+ {
+  "input": "/* c */[\n// c\n]\n",
+  "error": "",
+  "value": "[]"
+ },
+ {
+  "input": " {/**/a :/**/{\né﻿:-0XA ,/* c */},\ng\\u0041// c\n:/* c */{é : false,\ng\\u0041﻿:/* c */{ null// c\n:\n2.5E-2,\té/* c */:\n2.5E-2\t,\t\"d e\"\n:/* c */null , } ,/* c */}\t,\n'f' : 2.5E-2/**/, } ",
+  "error": "",
+  "value": "{\"a\":{\"é\":-10},\"gA\":{\"é\":false,\"gA\":{\"null\":0.025,\"é\":0.025,\"d e\":null}},\"f\":0.025}"
+ },
+ {
+  "input": " 1e3 ",
+  "error": "",
+  "value": "1000"
+ },
+ {
+  "input": "\t{ a:﻿1e3 , \"d e\"/**/:// c\n[﻿[ '\\x41\\n' ,]/**/, \"é😀\" ]/* c */, } ",
+  "error": "",
+  "value": "{\"a\":1000,\"d e\":[[\"A\\n\"],\"é😀\"]}"
+ },
+ {
+  "input": "\t5.\t",
+  "error": "",
+  "value": "5"
+ },
+ {
+  "input": "// c\n[\t[ -0XA,\n]/* c */,false// c\n,.5 ,﻿]",
+  "error": "",
+  "value": "[[-10],false,0.5]"
+ },
+ {
+  "input": " [-0XA﻿,\t[﻿\t],\n] ",
+  "error": "",
+  "value": "[-10,[]]"
+ },
+ {
+  "input": "/**/{// c\nnull\t: [// c\n[true/* c */, -0XA/**/, +12﻿,/* c */] ,\t[\n+12\t,﻿null,﻿+12 /* c */]\n,],\n} ",
+  "error": "",
+  "value": "{\"null\":[[true,-10,12],[12,null,12]]}"
+ },
+ {
+  "input": "{﻿} ",
+  "error": "",
+  "value": "{}"
+ },
+ {
+  "input": " false/**/",
+  "error": "",
+  "value": "false"
+ },
+ {
+  "input": " [/* c */ ] ",
+  "error": "",
+  "value": "[]"
+ },
+ {
+  "input": "/* c */{\t// c\n} ",
+  "error": "",
+  "value": "{}"
+ },
+ {
+  "input": "// c\n[ +12﻿,﻿-0,﻿{ b_\t:\t-0// c\n, $c :// c\n7 }/* c */\t]﻿",
+  "error": "",
+  "value": "[12,0,{\"b_\":0,\"$c\":7}]"
+ },
+ {
+  "input": "7",
+  "error": "",
+  "value": "7"
+ },
+ {
+  "input": "{ /* c */}/* c */",
+  "error": "",
+  "value": "{}"
+ },
+ {
+  "input": "[\n[[ false\n,\tfalse,/* c */],\t{\"d e\" :\ttrue/* c */,// c\ng\\u0041:true\n,// c\n'f' :// c\nfalse/* c */,﻿} \n]﻿, -0XA , 0﻿, ] ",
+  "error": "",
+  "value": "[[[false,false],{\"d e\":true,\"gA\":true,\"f\":false}],-10,0]"
+ },
+ {
+  "input": "﻿[\t0x1F// c\n,/* c */[﻿[+12﻿,\n'b c'\n// c\n],// c\n.5/* c */,// c\n'\\a\\/' ,/* c */] ,/* c */[/* c */ ], ]\t",
+  "error": "",
+  "value": "[31,[[12,\"b c\"],0.5,\"a/\"],[]]"
+ },
+ {
+  "input": " -0// c\n",
+  "error": "",
+  "value": "0"
+ },
+ {
+  "input": "/**/{g\\u0041: { g\\u0041 : {// c\n\"d e\": 7 ,﻿g\\u0041// c\n:/**/7\t,}\t,/**/}/* c */,/**/\"d e\" :/* c */[] ,}",
+  "error": "",
+  "value": "{\"gA\":{\"gA\":{\"d e\":7,\"gA\":7}},\"d e\":[]}"
+ },
+ {
+  "input": "﻿0",
+  "error": "",
+  "value": "0"
+ },
+ {
+  "input": "{/**/$c : 0/* c *//* c */}/**/",
+  "error": "",
+  "value": "{\"$c\":0}"
+ },
+ {
+  "input": "[ {\n'f': {﻿\"d e\"\n:\t.5 ,// c\n}\t}\t, -0XA// c\n\t]// c\n",
+  "error": "",
+  "value": "[{\"f\":{\"d e\":0.5}},-10]"
+ },
+ {
+  "input": "// c\n[// c\n[\n{\ta/* c */:/**/0/**/,/* c */\"d e\"\n:// c\n0 ,/* c */'f' :/**/1e3 \n}\t,{/**/\"d e\" :-0 ,/* c */g\\u0041// c\n:﻿-0 ,/* c */},\t]/* c *//* c */] ",
+  "error": "",
+  "value": "[[{\"a\":0,\"d e\":0,\"f\":1000},{\"d e\":0,\"gA\":0}]]"
+ },
+ {
+  "input": ".5\t",
+  "error": "",
+  "value": "0.5"
+ },
+ {
+  "input": "// c\n{/**/'f'﻿:{/* c */g\\u0041:\n{﻿g\\u0041 :5. , a\t:﻿5.}\n,}\n, } ",
+  "error": "",
+  "value": "{\"f\":{\"gA\":{\"gA\":5,\"a\":5}}}"
+ },
+ {
+  "input": " [// c\n[ [0x1F/**/, .5// c\n,\n]\t/**/]\t,\n[.5\t, null\n, { a:﻿-0 ,\t$c/**/: 1e3,/* c */}/* c */,// c\n],\n{\ng\\u0041 : [﻿false// c\n,/**/]/**/,b_// c\n:/**/{﻿g\\u0041/**/:\ntrue , } \n}\n,/* c */]",
+  "error": "",
+  "value": "[[[31,0.5]],[0.5,null,{\"a\":0,\"$c\":1000}],{\"gA\":[false],\"b_\":{\"gA\":true}}]"
+ },
+ {
+  "input": " false ",
+  "error": "",
+  "value": "false"
+ },
+ {
+  "input": "﻿{ null﻿:\ttrue\n,﻿a// c\n: {$c\t:\n{\nnull\n:// c\n0 \t}  }// c\n } ",
+  "error": "",
+  "value": "{\"null\":true,\"a\":{\"$c\":{\"null\":0}}}"
+ },
+ {
+  "input": "\t{} ",
+  "error": "",
+  "value": "{}"
+ },
+ {
+  "input": "2.5E-2",
+  "error": "",
+  "value": "0.025"
+ },
+ {
+  "input": "\ntrue/* c */",
+  "error": "",
+  "value": "true"
+ },
+ {
+  "input": "\n{ /* c */} ",
+  "error": "",
+  "value": "{}"
+ },
+ {
+  "input": "\t{/* c */'f' :﻿{ é:/* c */2.5E-2// c\n, g\\u0041:// c\n2.5E-2﻿, null :\n+12\t/**/} ,é// c\n:\t[/**/\t]// c\n,b_ :/* c */7﻿// c\n}\t",
+  "error": "",
+  "value": "{\"f\":{\"é\":0.025,\"gA\":0.025,\"null\":12},\"é\":[],\"b_\":7}"
+ },
+ {
+  "input": " {}\t",
+  "error": "",
+  "value": "{}"
+ },
+ {
+  "input": " [/**/[ 0 , [\n\n] /* c */] ,﻿[ [ 1e3\t, true/**/ ] , ]﻿\t] ",
+  "error": "",
+  "value": "[[0,[]],[[1000,true]]]"
+ },
+ {
+  "input": "{﻿null :{\n\"d e\" :/* c */[﻿false/* c */,// c\nfalse ﻿]\n, é/**/:5. , b_\n:-0﻿,\t},\n\"d e\"\t:﻿null/**/, }﻿",
+  "error": "",
+  "value": "{\"null\":{\"d e\":[false,false],\"é\":5,\"b_\":0},\"d e\":null}"
+ },
+ {
+  "input": " [ [ [// c\n]\t, {null\t: 1e3 , a/**/:﻿false , g\\u0041﻿: null/* c */\t} , [// c\n0\t,// c\n\"a\"/* c */,\n]\t\n]\n, ]// c\n",
+  "error": "",
+  "value": "[[[],{\"null\":1000,\"a\":false,\"gA\":null},[0,\"a\"]]]"
+ },
+ {
+  "input": " {// c\né:\t+12 ,g\\u0041/**/: 5., }\t",
+  "error": "",
+  "value": "{\"é\":12,\"gA\":5}"
+ },
+ {
+  "input": "{// c\ng\\u0041/* c */:\n[/* c */[0x1F ,﻿0 ,﻿2.5E-2]\n/**/] ,/**/é\n: [/* c */{\n'f'// c\n:\n1e3 ,/**/} , ]// c\n,﻿}/**/",
+  "error": "",
+  "value": "{\"gA\":[[31,0,0.025]],\"é\":[{\"f\":1000}]}"
+ },
+ {
+  "input": "\t1e3 ",
+  "error": "",
+  "value": "1000"
+ },
+ {
+  "input": "/**/.5",
+  "error": "",
+  "value": "0.5"
+ },
+ {
+  "input": " [\t[[/* c */1e3\t,\tnull\n,/* c */]// c\n,{ }/* c */,true/* c */\n]\n, ]﻿",
+  "error": "",
+  "value": "[[[1000,null],{},true]]"
+ },
+ {
+  "input": "﻿-0XA ",
+  "error": "",
+  "value": "-10"
+ },
+ {
+  "input": "/**/{ }﻿",
+  "error": "",
+  "value": "{}"
+ },
+ {
+  "input": "﻿0\n",
+  "error": "",
+  "value": "0"
+ },
+ {
+  "input": " {b_:/**/{// c\nb_\t:// c\n{/* c */// c\n}﻿,\t$c// c\n:﻿.5 ,\té\t:// c\n{\ng\\u0041/* c */:\t1e3﻿,/* c */b_﻿:/* c */+12// c\n,}/**/,﻿}, }",
+  "error": "",
+  "value": "{\"b_\":{\"b_\":{},\"$c\":0.5,\"é\":{\"gA\":1000,\"b_\":12}}}"
+ },
+ {
+  "input": "// c\n-0// c\n",
+  "error": "",
+  "value": "0"
+ },
+ {
+  "input": "﻿+12﻿",
+  "error": "",
+  "value": "12"
+ },
+ {
+  "input": "{// c\n/**/} ",
+  "error": "",
+  "value": "{}"
+ },
+ {
+  "input": " [/* c */{ g\\u0041 :{// c\n// c\n}, null :[﻿null , 0x1F/* c */, -0XA/* c */,]/**/, a\t:/**/-0XA,}﻿, {// c\n// c\n} ]/**/",
+  "error": "",
+  "value": "[{\"gA\":{},\"null\":[null,31,-10],\"a\":-10},{}]"
+ },
+ {
+  "input": "\n{ é/* c */:// c\n[// c\ntrue﻿,\t]\n,/**/'f': 1e3\t/**/}",
+  "error": "",
+  "value": "{\"é\":[true],\"f\":1000}"
+ },
+ {
+  "input": "// c\n[\n{\n'f':// c\ntrue\n,\ta﻿:\t{ null﻿:﻿5. },}/* c */,﻿{// c\na/* c */:﻿{/* c */é\t:\n7/**/,\n}/* c */,\n}  ]﻿",
+  "error": "",
+  "value": "[{\"f\":true,\"a\":{\"null\":5}},{\"a\":{\"é\":7}}]"
+ },
+ {
+  "input": "/**/[﻿{\"d e\" :.5\n, } ,// c\n0,// c\n{\nnull/* c */:\t5./* c */,'f':﻿+12,\"d e\"/**/:[/**/+12 ,true\t/* c */]\n}﻿]\n",
+  "error": "",
+  "value": "[{\"d e\":0.5},0,{\"null\":5,\"f\":12,\"d e\":[12,true]}]"
+ },
+ {
+  "input": "﻿[\n[// c\n[\n],\n[﻿true,2.5E-2// c\n﻿]﻿,\n2.5E-2  ],﻿{ \t},﻿{/**/a// c\n:\ntrue ,/**/}/**/]/**/",
+  "error": "",
+  "value": "[[[],[true,0.025],0.025],{},{\"a\":true}]"
+ },
+ {
+  "input": "/**/{null\n:/* c */[\t] ,\"d e\" :\t.5,g\\u0041 : .5/**/} ",
+  "error": "",
+  "value": "{\"null\":[],\"d e\":0.5,\"gA\":0.5}"
+ },
+ {
+  "input": "/**/[﻿]// c\n",
+  "error": "",
+  "value": "[]"
+ },
+ {
+  "input": "\"q\\\nr\"\t",
+  "error": "",
+  "value": "\"qr\""
+ },
+ {
+  "input": "// c\n{\n}/* c */",
+  "error": "",
+  "value": "{}"
+ },
+ {
+  "input": "\n2.5E-2﻿",
+  "error": "",
+  "value": "0.025"
+ },
+ {
+  "input": "[﻿0x1F, [ ] , ] ",
+  "error": "",
+  "value": "[31,[]]"
+ },
+ {
+  "input": "// c\n[/**/{﻿b_// c\n:\t[0 ,true/* c */, ]\n,/* c */a :/**/[  ] ,/* c */$c :[// c\n-0XA,/**/2.5E-2\n/**/] \n}\t]\t",
+  "error": "",
+  "value": "[{\"b_\":[0,true],\"a\":[],\"$c\":[-10,0.025]}]"
+ },
+ {
+  "input": "/* c */[/* c */null/* c */,/**/true\n,/**/[{﻿g\\u0041:﻿null\n,}﻿,﻿],﻿]/**/",
+  "error": "",
+  "value": "[null,true,[{\"gA\":null}]]"
+ },
+ {
+  "input": "/**/{$c\t: 0x1F// c\n,﻿é :\t7 ,﻿a// c\n: true/* c */ }\t",
+  "error": "",
+  "value": "{\"$c\":31,\"é\":7,\"a\":true}"
+ },
+ {
+  "input": "/**/{/**/'f' :\n[﻿/**/], \"d e\" :// c\n[/**/]// c\n, b_ :\n[ {\n } ,[\n\"a\"// c\n,\ntrue/**/, ] ,] ﻿}/**/",
+  "error": "",
+  "value": "{\"f\":[],\"d e\":[],\"b_\":[{},[\"a\",true]]}"
+ },
+ {
+  "input": " {// c\n﻿} ",
+  "error": "",
+  "value": "{}"
+ },
+ {
+  "input": "[﻿+12,-0\t,{ null :\t[ -0,5./**/,'\\0'/* c *//**/]\n, }// c\n, ] ",
+  "error": "",
+  "value": "[12,0,{\"null\":[0,5,\"\\u0000\"]}]"
+ },
+ {
+  "input": " [  ]\t",
+  "error": "",
+  "value": "[]"
+ },
+ {
+  "input": " 5.// c\n",
+  "error": "",
+  "value": "5"
+ },
+ {
+  "input": " 'b c' ",
+  "error": "",
+  "value": "\"b c\""
+ },
+ {
+  "input": "// c\n\"é😀\"﻿",
+  "error": "",
+  "value": "\"é😀\""
+ },
+ {
+  "input": " {/* c *//* c */} ",
+  "error": "",
+  "value": "{}"
+ },
+ {
+  "input": "﻿[-0XA ,/* c */[// c\n[/* c */]/* c */,5.,2.5E-2,\n]\n ] ",
+  "error": "",
+  "value": "[-10,[[],5,0.025]]"
+ },
+ {
+  "input": " {/* c */null/* c */:\n{null/* c */:\ntrue\n,\n$c/**/:// c\n{a :\t-0XA/**/, 'f'/* c */: \"a\"// c\n, b_\t:5., } ,\t}\t,/* c */\"d e\"/**/:﻿[ \n]/* c */ }",
+  "error": "",
+  "value": "{\"null\":{\"null\":true,\"$c\":{\"a\":-10,\"f\":\"a\",\"b_\":5}},\"d e\":[]}"
+ },
+ {
+  "input": "﻿[﻿[/**/{ b_:// c\n0x1F/* c */,﻿} ,﻿0x1F/**/,﻿[\t+12/**/, '\\x41\\n',\n] ,﻿]\t\t]",
+  "error": "",
+  "value": "[[{\"b_\":31},31,[12,\"A\\n\"]]]"
+ },
+ {
+  "input": "\n1e3 ",
+  "error": "",
+  "value": "1000"
+ }
+]

@@ -77,9 +77,7 @@ fn fetch_home_page(
                 }
                 match bloodybird.lib.twitter_client_read.json_errors_joined(data.clone(), ", ") {
                     .Some(message) => {
-                        let mismatch: bool = bloodybird.lib.twitter_client_read.json_errors_any_message_contains(data.clone(), "Query: Unspecified")
-                            || bloodybird.lib.twitter_client_read.json_errors_any_message_contains(data.clone(), "query: unspecified")
-                            || bloodybird.lib.twitter_client_read.json_errors_any_message_contains(data.clone(), "Query: unspecified")
+                        let mismatch: bool = bloodybird.lib.twitter_client_read.json_errors_any_query_unspecified(data.clone())
                         return HomePageResult {
                             success: false,
                             tweets: [],

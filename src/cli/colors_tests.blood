@@ -15,7 +15,7 @@ test "colors: disabled returns text unchanged" {
 
 test "colors: enabled wraps with ANSI codes" {
     let c = bloodybird.cli.colors.CliColors { enabled: true }
-    assert c.banner("bird") == "\x1b[1m\x1b[34mbird\x1b[39m\x1b[22m"
+    assert c.banner("bird") == "\x1b[1m\x1b[34mbird\x1b[22m\x1b[39m"
     assert c.muted("x") == "\x1b[90mx\x1b[39m"
     assert c.accent("ok") == "\x1b[32mok\x1b[39m"
 }

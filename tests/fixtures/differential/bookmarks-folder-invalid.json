@@ -1,0 +1,27 @@
+{
+ "argv": [
+  "bookmarks",
+  "--folder-id",
+  "abc",
+  "--plain"
+ ],
+ "env": {
+  "AUTH_TOKEN": "test_auth_token",
+  "CT0": "test_ct0_token"
+ },
+ "tty": false,
+ "files": {},
+ "replies": [],
+ "expect": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "[err] Invalid --folder-id. Expected numeric ID or https://x.com/i/bookmarks/<id>.\n",
+  "transcript": [
+   {
+    "stream": "err",
+    "text": "[err] Invalid --folder-id. Expected numeric ID or https://x.com/i/bookmarks/<id>.\n"
+   }
+  ],
+  "requests": []
+ }
+}

@@ -1,0 +1,78 @@
+bird 0.8.0 — fast X CLI for tweeting, replying, and reading
+Usage: bird [options] [command]
+
+Post tweets and replies via Twitter/X GraphQL API
+
+Options:
+  -V, --version                             output the version number
+  --auth-token <token>                      Twitter auth_token cookie
+  --ct0 <token>                             Twitter ct0 cookie
+  --chrome-profile <name>                   Chrome profile name for cookie extraction
+  --chrome-profile-dir <path>               Chrome/Chromium profile directory or cookie DB path for cookie extraction
+  --firefox-profile <name>                  Firefox profile name for cookie extraction
+  --cookie-timeout <ms>                     Cookie extraction timeout in milliseconds (keychain/OS helpers)
+  --cookie-source <source>                  Cookie source for browser cookie extraction (repeatable)
+  --media <path>                            Attach media file (repeatable, up to 4 images or 1 video)
+  --alt <text>                              Alt text for the corresponding --media (repeatable)
+  --timeout <ms>                            Request timeout in milliseconds
+  --quote-depth <depth>                     Max quoted tweet depth (default: 1; 0 disables)
+  --plain                                   Plain output (stable, no emoji, no color)
+  --no-emoji                                Disable emoji output
+  --no-color                                Disable ANSI colors (or set NO_COLOR)
+  -h, --help                                display help for command
+
+Commands:
+  help [command]                            Show help for a command
+  query-ids [options]                       Show or refresh cached Twitter GraphQL query IDs
+  tweet <text>                              Post a new tweet
+  reply <tweet-id-or-url> <text>            Reply to an existing tweet
+  read [options] <tweet-id-or-url>          Read/fetch a tweet by ID or URL
+  replies [options] <tweet-id-or-url>       List replies to a tweet (by ID or URL)
+  thread [options] <tweet-id-or-url>        Show the full conversation thread containing the tweet
+  search [options] <query>                  Search for tweets
+  mentions [options]                        Find tweets mentioning a user (defaults to current user)
+  bookmarks [options]                       Get your bookmarked tweets
+  unbookmark <tweet-id-or-url...>           Remove bookmarked tweets
+  follow <username-or-id>                   Follow a user
+  unfollow <username-or-id>                 Unfollow a user
+  lists [options]                           Get your Twitter lists
+  list-timeline [options] <list-id-or-url>  Get tweets from a list timeline
+  home [options]                            Get your home timeline ("For You" feed)
+  following [options]                       Get users that you (or another user) follow
+  followers [options]                       Get users that follow you (or another user)
+  likes [options]                           Get your liked tweets
+  whoami                                    Show which Twitter account the current credentials belong to
+  about [options] <username>                Get account origin and location information for a user
+  user-tweets [options] <handle>            Get tweets from a user's profile timeline
+  news|trending [options]                   Fetch AI-curated news and trending topics from Explore tabs
+  check                                     Check credential availability
+
+Examples
+  bird whoami
+    Show the logged-in account via GraphQL cookies
+
+  bird --firefox-profile default-release whoami
+    Use Firefox profile cookies
+
+  bird tweet "hello from bird"
+    Send a tweet
+
+  bird 1234567890123456789 --json
+    Read a tweet (ID or URL shorthand for `read`) and print JSON
+
+Shortcuts
+  bird <tweet-id-or-url> [--json]
+    Shorthand for `bird read <tweet-id-or-url>`
+
+JSON Output
+  Add --json to: read, replies, thread, search, mentions, bookmarks, likes, following, followers, about, lists, list-timeline, user-tweets, query-ids
+  Add --json-full to include raw API response in _raw field (tweet commands only)
+  (Run bird <command> --help to see per-command flags.)
+
+
+Config
+  Reads ~/.config/bird/config.json5 and ./.birdrc.json5 (JSON5)
+  Supports: chromeProfile, chromeProfileDir, firefoxProfile, cookieSource, cookieTimeoutMs, timeoutMs, quoteDepth
+
+Env
+  NO_COLOR, BIRD_TIMEOUT_MS, BIRD_COOKIE_TIMEOUT_MS, BIRD_QUOTE_DEPTH

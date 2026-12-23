@@ -33,13 +33,13 @@ test "commands: read renders plain and json output" {
         let sink = bloodybird.cli.shared.CliSink {}
         let code = bloodybird.commands.read.run_read(parsed(["read", "123", "--plain"]), ctx_for(["read", "123", "--plain"], env.clone()), mut sink)
         assert code == 0
-        let out = sink.stdout()
+        let out = bloodybird.lib.test_support.sink_stdout(sink)
         assert out.contains("@alice (alice):")
         assert out.contains("hello world")
         let jsink = bloodybird.cli.shared.CliSink {}
         let jcode = bloodybird.commands.read.run_read(parsed(["read", "123", "--json"]), ctx_for(["read", "123", "--json"], env), mut jsink)
         assert jcode == 0
-        assert jsink.stdout().contains("\"id\": \"123\"")
+        assert bloodybird.lib.test_support.sink_stdout(jsink).contains("\"id\": \"123\"")
     }
     assert bloodybird.lib.test_support.request_count(handle) == 2
 }
@@ -54,7 +54,7 @@ test "commands: read reports failures and missing credentials" {
         let sink = bloodybird.cli.shared.CliSink {}
         let code = bloodybird.commands.read.run_read(parsed(["read", "123", "--plain"]), ctx_for(["read", "123", "--plain"], env), mut sink)
         assert code == 1
-        assert sink.stderr().contains("Failed to read tweet: HTTP 500")
+        assert bloodybird.lib.test_support.sink_stderr(sink).contains("Failed to read tweet: HTTP 500")
     }
     let st2 = bloodybird.lib.test_support.fake_state([])
     let handle2 = std.sync.Shared.share(st2)
@@ -64,7 +64,7 @@ test "commands: read reports failures and missing credentials" {
         let sink = bloodybird.cli.shared.CliSink {}
         let code = bloodybird.commands.read.run_read(parsed(["read", "123", "--plain"]), ctx_for(["read", "123", "--plain"], env2), mut sink)
         assert code == 1
-        assert sink.stderr().contains("Missing required credentials")
+        assert bloodybird.lib.test_support.sink_stderr(sink).contains("Missing required credentials")
     }
 }
 
@@ -83,11 +83,11 @@ test "commands: replies and thread validate pagination and render" {
         let sink = bloodybird.cli.shared.CliSink {}
         let code = bloodybird.commands.read.run_replies(parsed(["replies", "100", "--plain"]), ctx_for(["replies", "100", "--plain"], env.clone()), mut sink)
         assert code == 0
-        assert sink.stdout().contains("a reply")
+        assert bloodybird.lib.test_support.sink_stdout(sink).contains("a reply")
         let tsink = bloodybird.cli.shared.CliSink {}
         let tcode = bloodybird.commands.read.run_thread(parsed(["thread", "100", "--plain"]), ctx_for(["thread", "100", "--plain"], env), mut tsink)
         assert tcode == 0
-        assert tsink.stdout().contains("a reply")
+        assert bloodybird.lib.test_support.sink_stdout(tsink).contains("a reply")
     }
 }
 
@@ -111,15 +111,15 @@ test "commands: search validates flags and paginates json" {
         let bad = bloodybird.cli.shared.CliSink {}
         let bad_code = bloodybird.commands.search.run_search(parsed(["search", "q", "--max-pages", "2", "--plain"]), ctx_for(["search", "q", "--max-pages", "2", "--plain"], env.clone()), mut bad)
         assert bad_code == 1
-        assert bad.stderr().contains("--max-pages requires --all or --cursor.")
+        assert bloodybird.lib.test_support.sink_stderr(bad).contains("--max-pages requires --all or --cursor.")
         let zero = bloodybird.cli.shared.CliSink {}
         let zero_code = bloodybird.commands.search.run_search(parsed(["search", "q", "--count", "0", "--plain"]), ctx_for(["search", "q", "--count", "0", "--plain"], env.clone()), mut zero)
         assert zero_code == 1
-        assert zero.stderr().contains("Invalid --count")
+        assert bloodybird.lib.test_support.sink_stderr(zero).contains("Invalid --count")
         let sink = bloodybird.cli.shared.CliSink {}
         let code = bloodybird.commands.search.run_search(parsed(["search", "q", "--all", "--json"]), ctx_for(["search", "q", "--all", "--json"], env), mut sink)
         assert code == 0
-        let out = sink.stdout()
+        let out = bloodybird.lib.test_support.sink_stdout(sink)
         assert out.contains("\"nextCursor\": null")
         assert out.contains("\"id\": \"1\"")
         assert out.contains("\"id\": \"2\"")
@@ -140,7 +140,7 @@ test "commands: mentions uses --user query and renders tweets" {
         let sink = bloodybird.cli.shared.CliSink {}
         let code = bloodybird.commands.search.run_mentions(parsed(["mentions", "--user", "@alice", "--plain"]), ctx_for(["mentions", "--user", "@alice", "--plain"], env), mut sink)
         assert code == 0
-        assert sink.stdout().contains("mention")
+        assert bloodybird.lib.test_support.sink_stdout(sink).contains("mention")
     }
     assert bloodybird.lib.test_support.request_url(handle, 0).contains("alice")
 }
@@ -161,11 +161,11 @@ test "commands: home renders timeline and selects following feed" {
         let sink = bloodybird.cli.shared.CliSink {}
         let code = bloodybird.commands.home.run_home(parsed(["home", "--count", "1", "--plain"]), ctx_for(["home", "--count", "1", "--plain"], env.clone()), mut sink)
         assert code == 0
-        assert sink.stdout().contains("home tweet")
+        assert bloodybird.lib.test_support.sink_stdout(sink).contains("home tweet")
         let fsink = bloodybird.cli.shared.CliSink {}
         let fcode = bloodybird.commands.home.run_home(parsed(["home", "--count", "1", "--following", "--plain"]), ctx_for(["home", "--count", "1", "--following", "--plain"], env), mut fsink)
         assert fcode == 0
-        assert fsink.stdout().contains("home tweet")
+        assert bloodybird.lib.test_support.sink_stdout(fsink).contains("home tweet")
     }
     assert bloodybird.lib.test_support.request_count(handle) == 2
     assert bloodybird.lib.test_support.request_url(handle, 0).contains("/HomeTimeline?")
@@ -189,13 +189,13 @@ test "commands: user-tweets looks up user then renders tweets" {
         let sink = bloodybird.cli.shared.CliSink {}
         let code = bloodybird.commands.user_tweets.run_user_tweets(parsed(["user-tweets", "@alice", "--count", "1", "--plain"]), ctx_for(["user-tweets", "@alice", "--count", "1", "--plain"], env.clone()), mut sink)
         assert code == 0
-        assert sink.stderr().contains("Looking up @alice...")
-        assert sink.stderr().contains("Fetching tweets from Alice (@alice)...")
-        assert sink.stdout().contains("user tweet")
+        assert bloodybird.lib.test_support.sink_stderr(sink).contains("Looking up @alice...")
+        assert bloodybird.lib.test_support.sink_stderr(sink).contains("Fetching tweets from Alice (@alice)...")
+        assert bloodybird.lib.test_support.sink_stdout(sink).contains("user tweet")
         let too_many = bloodybird.cli.shared.CliSink {}
         let tcode = bloodybird.commands.user_tweets.run_user_tweets(parsed(["user-tweets", "@alice", "--count", "201", "--plain"]), ctx_for(["user-tweets", "@alice", "--count", "201", "--plain"], env), mut too_many)
         assert tcode == 2
-        assert too_many.stderr().contains("Max 200 tweets")
+        assert bloodybird.lib.test_support.sink_stderr(too_many).contains("Max 200 tweets")
     }
     assert bloodybird.lib.test_support.request_count(handle) == 2
 }
@@ -217,12 +217,12 @@ test "commands: following and followers render users and json" {
         let sink = bloodybird.cli.shared.CliSink {}
         let code = bloodybird.commands.users.run_following(parsed(["following", "--user", "42", "--plain"]), ctx_for(["following", "--user", "42", "--plain"], env.clone()), mut sink)
         assert code == 0
-        assert sink.stdout().contains("@alice (alice)")
-        assert sink.stderr().contains("Next cursor: c2")
+        assert bloodybird.lib.test_support.sink_stdout(sink).contains("@alice (alice)")
+        assert bloodybird.lib.test_support.sink_stderr(sink).contains("Next cursor: c2")
         let jsink = bloodybird.cli.shared.CliSink {}
         let jcode = bloodybird.commands.users.run_followers(parsed(["followers", "--user", "42", "--json"]), ctx_for(["followers", "--user", "42", "--json"], env), mut jsink)
         assert jcode == 0
-        assert jsink.stdout().contains("\"username\": \"alice\"")
+        assert bloodybird.lib.test_support.sink_stdout(jsink).contains("\"username\": \"alice\"")
     }
     assert bloodybird.lib.test_support.request_count(handle) == 2
 }
@@ -244,7 +244,7 @@ test "commands: likes resolves current user and renders" {
         let sink = bloodybird.cli.shared.CliSink {}
         let code = bloodybird.commands.users.run_likes(parsed(["likes", "--count", "1", "--plain"]), ctx_for(["likes", "--count", "1", "--plain"], env), mut sink)
         assert code == 0
-        assert sink.stdout().contains("liked tweet")
+        assert bloodybird.lib.test_support.sink_stdout(sink).contains("liked tweet")
     }
     assert bloodybird.lib.test_support.request_count(handle) == 2
 }
@@ -265,18 +265,18 @@ test "commands: whoami and about render account info" {
         let sink = bloodybird.cli.shared.CliSink {}
         let code = bloodybird.commands.users.run_whoami(parsed(["whoami", "--plain"]), ctx_for(["whoami", "--plain"], env.clone()), mut sink)
         assert code == 0
-        assert sink.stdout().contains("@me (Me)")
-        assert sink.stdout().contains("42")
-        assert sink.stdout().contains("graphql")
+        assert bloodybird.lib.test_support.sink_stdout(sink).contains("@me (Me)")
+        assert bloodybird.lib.test_support.sink_stdout(sink).contains("42")
+        assert bloodybird.lib.test_support.sink_stdout(sink).contains("graphql")
         let asink = bloodybird.cli.shared.CliSink {}
         let acode = bloodybird.commands.users.run_about(parsed(["about", "alice", "--plain"]), ctx_for(["about", "alice", "--plain"], env.clone()), mut asink)
         assert acode == 0
-        assert asink.stdout().contains("Account information for @alice:")
-        assert asink.stdout().contains("Account based in: US")
+        assert bloodybird.lib.test_support.sink_stdout(asink).contains("Account information for @alice:")
+        assert bloodybird.lib.test_support.sink_stdout(asink).contains("Account based in: US")
         let jsink = bloodybird.cli.shared.CliSink {}
         let jcode = bloodybird.commands.users.run_about(parsed(["about", "alice", "--json"]), ctx_for(["about", "alice", "--json"], env), mut jsink)
         assert jcode == 0
-        assert jsink.stdout().contains("\"accountBasedIn\": \"US\"")
+        assert bloodybird.lib.test_support.sink_stdout(jsink).contains("\"accountBasedIn\": \"US\"")
     }
     assert bloodybird.lib.test_support.request_count(handle) == 3
 }
@@ -302,15 +302,15 @@ test "commands: lists and list-timeline render and validate" {
         let sink = bloodybird.cli.shared.CliSink {}
         let code = bloodybird.commands.lists.run_lists(parsed(["lists", "--plain"]), ctx_for(["lists", "--plain"], env.clone()), mut sink)
         assert code == 0
-        assert sink.stdout().contains("Tech [public]")
+        assert bloodybird.lib.test_support.sink_stdout(sink).contains("Tech [public]")
         let tsink = bloodybird.cli.shared.CliSink {}
         let tcode = bloodybird.commands.lists.run_list_timeline(parsed(["list-timeline", "12345", "--count", "1", "--plain"]), ctx_for(["list-timeline", "12345", "--count", "1", "--plain"], env.clone()), mut tsink)
         assert tcode == 0
-        assert tsink.stdout().contains("list tweet")
+        assert bloodybird.lib.test_support.sink_stdout(tsink).contains("list tweet")
         let bad = bloodybird.cli.shared.CliSink {}
         let bcode = bloodybird.commands.lists.run_list_timeline(parsed(["list-timeline", "not-a-list", "--plain"]), ctx_for(["list-timeline", "not-a-list", "--plain"], env), mut bad)
         assert bcode == 2
-        assert bad.stderr().contains("Invalid list ID")
+        assert bloodybird.lib.test_support.sink_stderr(bad).contains("Invalid list ID")
     }
     assert bloodybird.lib.test_support.request_count(handle) == 3
 }
@@ -335,23 +335,23 @@ test "commands: bookmarks validates flags and renders with thread metadata" {
         let sink = bloodybird.cli.shared.CliSink {}
         let code = bloodybird.commands.bookmarks.run_bookmarks(parsed(["bookmarks", "--count", "1", "--plain"]), ctx_for(["bookmarks", "--count", "1", "--plain"], env.clone()), mut sink)
         assert code == 0
-        assert sink.stdout().contains("saved tweet")
+        assert bloodybird.lib.test_support.sink_stdout(sink).contains("saved tweet")
         let jsink = bloodybird.cli.shared.CliSink {}
         let jcode = bloodybird.commands.bookmarks.run_bookmarks(parsed(["bookmarks", "--count", "1", "--thread-meta", "--json"]), ctx_for(["bookmarks", "--count", "1", "--thread-meta", "--json"], env.clone()), mut jsink)
         assert jcode == 0
-        assert jsink.stdout().contains("\"isThread\"")
+        assert bloodybird.lib.test_support.sink_stdout(jsink).contains("\"isThread\"")
         let bad = bloodybird.cli.shared.CliSink {}
         let bcode = bloodybird.commands.bookmarks.run_bookmarks(parsed(["bookmarks", "--max-pages", "2", "--plain"]), ctx_for(["bookmarks", "--max-pages", "2", "--plain"], env.clone()), mut bad)
         assert bcode == 1
-        assert bad.stderr().contains("--max-pages requires --all or --cursor.")
+        assert bloodybird.lib.test_support.sink_stderr(bad).contains("--max-pages requires --all or --cursor.")
         let bad2 = bloodybird.cli.shared.CliSink {}
         let b2 = bloodybird.commands.bookmarks.run_bookmarks(parsed(["bookmarks", "--folder-id", "bad", "--plain"]), ctx_for(["bookmarks", "--folder-id", "bad", "--plain"], env.clone()), mut bad2)
         assert b2 == 1
-        assert bad2.stderr().contains("Invalid --folder-id")
+        assert bloodybird.lib.test_support.sink_stderr(bad2).contains("Invalid --folder-id")
         let bad3 = bloodybird.cli.shared.CliSink {}
         let b3 = bloodybird.commands.bookmarks.run_bookmarks(parsed(["bookmarks", "--count", "0", "--plain"]), ctx_for(["bookmarks", "--count", "0", "--plain"], env), mut bad3)
         assert b3 == 1
-        assert bad3.stderr().contains("Invalid --count")
+        assert bloodybird.lib.test_support.sink_stderr(bad3).contains("Invalid --count")
     }
     assert bloodybird.lib.test_support.request_count(handle) == 3
 }
@@ -371,20 +371,20 @@ test "commands: news validates counts and renders items" {
         let sink = bloodybird.cli.shared.CliSink {}
         let code = bloodybird.commands.news.run_news(parsed(["news", "--count", "1", "--plain"]), ctx_for(["news", "--count", "1", "--plain"], env.clone()), mut sink)
         assert code == 0
-        assert sink.stdout().contains("[News] Big headline")
-        assert sink.stdout().contains("1.2K posts")
+        assert bloodybird.lib.test_support.sink_stdout(sink).contains("[News] Big headline")
+        assert bloodybird.lib.test_support.sink_stdout(sink).contains("1.2K posts")
         let jsink = bloodybird.cli.shared.CliSink {}
         let jcode = bloodybird.commands.news.run_news(parsed(["news", "--count", "1", "--for-you", "--json"]), ctx_for(["news", "--count", "1", "--for-you", "--json"], env.clone()), mut jsink)
         assert jcode == 0
-        assert jsink.stdout().contains("\"headline\": \"Big headline\"")
+        assert bloodybird.lib.test_support.sink_stdout(jsink).contains("\"headline\": \"Big headline\"")
         let bad = bloodybird.cli.shared.CliSink {}
         let bcode = bloodybird.commands.news.run_news(parsed(["news", "--count", "0", "--plain"]), ctx_for(["news", "--count", "0", "--plain"], env.clone()), mut bad)
         assert bcode == 1
-        assert bad.stderr().contains("--count must be a positive number")
+        assert bloodybird.lib.test_support.sink_stderr(bad).contains("--count must be a positive number")
         let bad2 = bloodybird.cli.shared.CliSink {}
         let b2 = bloodybird.commands.news.run_news(parsed(["news", "--tweets-per-item", "0", "--plain"]), ctx_for(["news", "--tweets-per-item", "0", "--plain"], env), mut bad2)
         assert b2 == 1
-        assert bad2.stderr().contains("--tweets-per-item must be a positive number")
+        assert bloodybird.lib.test_support.sink_stderr(bad2).contains("--tweets-per-item must be a positive number")
     }
     assert bloodybird.lib.test_support.request_count(handle) == 2
 }
@@ -398,7 +398,7 @@ test "commands: check reports credentials and missing options" {
         let sink = bloodybird.cli.shared.CliSink {}
         let code = bloodybird.commands.check.run_check(parsed(["check", "--plain"]), ctx_for(["check", "--plain"], env), mut sink)
         assert code == 0
-        let out = sink.stdout()
+        let out = bloodybird.lib.test_support.sink_stdout(sink)
         assert out.contains("Credential check")
         assert out.contains("auth_token: test_auth_...")
         assert out.contains("ct0: test_ct0_t...")
@@ -412,7 +412,7 @@ test "commands: check reports credentials and missing options" {
         let sink = bloodybird.cli.shared.CliSink {}
         let code = bloodybird.commands.check.run_check(parsed(["check", "--plain"]), ctx_for(["check", "--plain"], env2), mut sink)
         assert code == 1
-        let out = sink.stdout()
+        let out = bloodybird.lib.test_support.sink_stdout(sink)
         assert out.contains("auth_token: not found")
         assert out.contains("Missing credentials. Options:")
         assert out.contains("Warnings:")
@@ -428,15 +428,15 @@ test "commands: help renders root, command and unknown errors" {
         let sink = bloodybird.cli.shared.CliSink {}
         let code = bloodybird.commands.help.run_help(parsed(["help", "--plain"]), ctx_for(["help", "--plain"], env.clone()), mut sink)
         assert code == 0
-        assert sink.stdout().contains("Usage: bird")
+        assert bloodybird.lib.test_support.sink_stdout(sink).contains("Usage: bird")
         let csink = bloodybird.cli.shared.CliSink {}
         let ccode = bloodybird.commands.help.run_help(parsed(["help", "read", "--plain"]), ctx_for(["help", "read", "--plain"], env.clone()), mut csink)
         assert ccode == 0
-        assert csink.stdout().contains("Usage: bird read")
+        assert bloodybird.lib.test_support.sink_stdout(csink).contains("Usage: bird read")
         let usink = bloodybird.cli.shared.CliSink {}
         let ucode = bloodybird.commands.help.run_help(parsed(["help", "nope", "--plain"]), ctx_for(["help", "nope", "--plain"], env), mut usink)
         assert ucode == 2
-        assert usink.stderr().contains("Unknown command: nope")
+        assert bloodybird.lib.test_support.sink_stderr(usink).contains("Unknown command: nope")
     }
 }
 
@@ -454,29 +454,29 @@ test "commands: query-ids reports cache state and refreshes" {
         let empty = bloodybird.cli.shared.CliSink {}
         let ecode = bloodybird.commands.query_ids.run_query_ids(parsed(["query-ids", "--plain"]), ctx_for(["query-ids", "--plain"], env.clone()), mut empty)
         assert ecode == 0
-        assert empty.stdout().contains("No cached query IDs yet.")
+        assert bloodybird.lib.test_support.sink_stdout(empty).contains("No cached query IDs yet.")
         let ej = bloodybird.cli.shared.CliSink {}
         let ejcode = bloodybird.commands.query_ids.run_query_ids(parsed(["query-ids", "--json"]), ctx_for(["query-ids", "--json"], env.clone()), mut ej)
         assert ejcode == 0
-        assert ej.stdout().contains("\"cached\": false")
+        assert bloodybird.lib.test_support.sink_stdout(ej).contains("\"cached\": false")
         bloodybird.lib.test_support.seed_cache()
         let sink = bloodybird.cli.shared.CliSink {}
         let code = bloodybird.commands.query_ids.run_query_ids(parsed(["query-ids", "--plain"]), ctx_for(["query-ids", "--plain"], env.clone()), mut sink)
         assert code == 0
-        let out = sink.stdout()
+        let out = bloodybird.lib.test_support.sink_stdout(sink)
         assert out.contains("GraphQL query IDs cached")
         assert out.contains("fresh: yes")
         assert out.contains("ops: 29")
         let jsink = bloodybird.cli.shared.CliSink {}
         let jcode = bloodybird.commands.query_ids.run_query_ids(parsed(["query-ids", "--json"]), ctx_for(["query-ids", "--json"], env.clone()), mut jsink)
         assert jcode == 0
-        assert jsink.stdout().contains("\"cached\": true")
-        assert jsink.stdout().contains("\"isFresh\": true")
+        assert bloodybird.lib.test_support.sink_stdout(jsink).contains("\"cached\": true")
+        assert bloodybird.lib.test_support.sink_stdout(jsink).contains("\"isFresh\": true")
         let fresh = bloodybird.cli.shared.CliSink {}
         let fcode = bloodybird.commands.query_ids.run_query_ids(parsed(["query-ids", "--fresh", "--plain"]), ctx_for(["query-ids", "--fresh", "--plain"], env), mut fresh)
         assert fcode == 0
-        assert fresh.stderr().contains("Refreshing GraphQL query IDs…")
-        assert fresh.stderr().contains("Refreshing feature overrides…")
+        assert bloodybird.lib.test_support.sink_stderr(fresh).contains("Refreshing GraphQL query IDs…")
+        assert bloodybird.lib.test_support.sink_stderr(fresh).contains("Refreshing feature overrides…")
     }
     assert bloodybird.lib.test_support.request_count(handle) == 4
 }
@@ -499,9 +499,9 @@ test "commands: tweet posts with media upload and prints success" {
         let sink = bloodybird.cli.shared.CliSink {}
         let code = bloodybird.commands.post.run_tweet(parsed(["tweet", "Hello world!", "--media", "/pic.png", "--alt", "alt text", "--plain"]), ctx_for(["tweet", "Hello world!", "--media", "/pic.png", "--alt", "alt text", "--plain"], env), mut sink)
         assert code == 0
-        assert sink.stdout().contains("[ok] Tweet posted successfully!")
-        assert sink.stdout().contains("https://x.com/i/status/1234567890")
-        assert sink.stderr().contains("source: env AUTH_TOKEN")
+        assert bloodybird.lib.test_support.sink_stdout(sink).contains("[ok] Tweet posted successfully!")
+        assert bloodybird.lib.test_support.sink_stdout(sink).contains("https://x.com/i/status/1234567890")
+        assert bloodybird.lib.test_support.sink_stderr(sink).contains("source: env AUTH_TOKEN")
     }
     assert bloodybird.lib.test_support.request_count(handle) == 6
     assert bloodybird.lib.test_support.request_body(handle, 0).contains("command=INIT")
@@ -527,15 +527,15 @@ test "commands: tweet validates media, credentials and failures" {
         let bad = bloodybird.cli.shared.CliSink {}
         let bad_code = bloodybird.commands.post.run_tweet(parsed(["tweet", "hi", "--media", "/a.txt", "--plain"]), ctx_for(["tweet", "hi", "--media", "/a.txt", "--plain"], env.clone()), mut bad)
         assert bad_code == 1
-        assert bad.stderr().contains("Unsupported media type for /a.txt")
+        assert bloodybird.lib.test_support.sink_stderr(bad).contains("Unsupported media type for /a.txt")
         let fail = bloodybird.cli.shared.CliSink {}
         let fail_code = bloodybird.commands.post.run_tweet(parsed(["tweet", "hi", "--plain"]), ctx_for(["tweet", "hi", "--plain"], env.clone()), mut fail)
         assert fail_code == 1
-        assert fail.stderr().contains("Failed to post tweet: HTTP 500")
+        assert bloodybird.lib.test_support.sink_stderr(fail).contains("Failed to post tweet: HTTP 500")
         let upload = bloodybird.cli.shared.CliSink {}
         let upload_code = bloodybird.commands.post.run_tweet(parsed(["tweet", "hi", "--media", "/pic.png", "--plain"]), ctx_for(["tweet", "hi", "--media", "/pic.png", "--plain"], env), mut upload)
         assert upload_code == 1
-        assert upload.stderr().contains("Media upload failed: HTTP 500")
+        assert bloodybird.lib.test_support.sink_stderr(upload).contains("Media upload failed: HTTP 500")
     }
     assert bloodybird.lib.test_support.request_count(handle) == 3
     let st2 = bloodybird.lib.test_support.fake_state([])
@@ -546,7 +546,7 @@ test "commands: tweet validates media, credentials and failures" {
         let sink = bloodybird.cli.shared.CliSink {}
         let code = bloodybird.commands.post.run_tweet(parsed(["tweet", "hi", "--plain"]), ctx_for(["tweet", "hi", "--plain"], env2), mut sink)
         assert code == 1
-        assert sink.stderr().contains("Missing required credentials")
+        assert bloodybird.lib.test_support.sink_stderr(sink).contains("Missing required credentials")
     }
 }
 
@@ -565,14 +565,14 @@ test "commands: reply extracts tweet id, prints info line and posts" {
         let sink = bloodybird.cli.shared.CliSink {}
         let code = bloodybird.commands.post.run_reply(parsed(["reply", "https://x.com/alice/status/1234567890", "This is a reply", "--plain"]), ctx_for(["reply", "https://x.com/alice/status/1234567890", "This is a reply", "--plain"], env.clone()), mut sink)
         assert code == 0
-        assert sink.stdout().contains("[ok] Reply posted successfully!")
-        assert sink.stdout().contains("https://x.com/i/status/9876543210")
-        assert sink.stderr().contains("[info] Replying to tweet: 1234567890")
-        assert sink.stderr().contains("source: env AUTH_TOKEN")
+        assert bloodybird.lib.test_support.sink_stdout(sink).contains("[ok] Reply posted successfully!")
+        assert bloodybird.lib.test_support.sink_stdout(sink).contains("https://x.com/i/status/9876543210")
+        assert bloodybird.lib.test_support.sink_stderr(sink).contains("[info] Replying to tweet: 1234567890")
+        assert bloodybird.lib.test_support.sink_stderr(sink).contains("source: env AUTH_TOKEN")
         let fail = bloodybird.cli.shared.CliSink {}
         let fail_code = bloodybird.commands.post.run_reply(parsed(["reply", "1234567890", "nope", "--plain"]), ctx_for(["reply", "1234567890", "nope", "--plain"], env), mut fail)
         assert fail_code == 1
-        assert fail.stderr().contains("Failed to post reply: HTTP 500")
+        assert bloodybird.lib.test_support.sink_stderr(fail).contains("Failed to post reply: HTTP 500")
     }
     assert bloodybird.lib.test_support.request_count(handle) == 4
     let body = bloodybird.lib.test_support.request_body(handle, 1)
@@ -594,9 +594,9 @@ test "commands: unbookmark handles multiple ids and failures" {
         let sink = bloodybird.cli.shared.CliSink {}
         let code = bloodybird.commands.unbookmark.run_unbookmark(parsed(["unbookmark", "123", "https://x.com/alice/status/456", "789", "--plain"]), ctx_for(["unbookmark", "123", "https://x.com/alice/status/456", "789", "--plain"], env), mut sink)
         assert code == 1
-        assert sink.stdout().contains("[ok] Removed bookmark for 123")
-        assert sink.stdout().contains("Removed bookmark for 456")
-        assert sink.stderr().contains("[err] Failed to remove bookmark for 789: not allowed")
+        assert bloodybird.lib.test_support.sink_stdout(sink).contains("[ok] Removed bookmark for 123")
+        assert bloodybird.lib.test_support.sink_stdout(sink).contains("Removed bookmark for 456")
+        assert bloodybird.lib.test_support.sink_stderr(sink).contains("[err] Failed to remove bookmark for 789: not allowed")
     }
     assert bloodybird.lib.test_support.request_count(handle) == 3
     assert bloodybird.lib.test_support.request_body(handle, 1).contains("\"tweet_id\":\"456\"")
@@ -616,11 +616,11 @@ test "commands: follow resolves usernames and numeric fallbacks" {
         let sink = bloodybird.cli.shared.CliSink {}
         let code = bloodybird.commands.follow.run_follow(parsed(["follow", "@alice", "--plain"]), ctx_for(["follow", "@alice", "--plain"], env.clone()), mut sink)
         assert code == 0
-        assert sink.stdout().contains("[ok] Now following @alice")
+        assert bloodybird.lib.test_support.sink_stdout(sink).contains("[ok] Now following @alice")
         let bad = bloodybird.cli.shared.CliSink {}
         let bad_code = bloodybird.commands.follow.run_follow(parsed(["follow", "bad name!", "--plain"]), ctx_for(["follow", "bad name!", "--plain"], env), mut bad)
         assert bad_code == 1
-        assert bad.stderr().contains("Invalid username: bad name!")
+        assert bloodybird.lib.test_support.sink_stderr(bad).contains("Invalid username: bad name!")
     }
     assert bloodybird.lib.test_support.request_count(handle) == 3
     assert bloodybird.lib.test_support.request_url(handle, 0).contains("UserByScreenName")
@@ -647,11 +647,11 @@ test "commands: follow prefers username lookup for numeric handles and falls bac
         let sink = bloodybird.cli.shared.CliSink {}
         let code = bloodybird.commands.follow.run_follow(parsed(["follow", "12345", "--plain"]), ctx_for(["follow", "12345", "--plain"], env.clone()), mut sink)
         assert code == 0
-        assert sink.stdout().contains("Now following @12345")
+        assert bloodybird.lib.test_support.sink_stdout(sink).contains("Now following @12345")
         let fallback = bloodybird.cli.shared.CliSink {}
         let fcode = bloodybird.commands.follow.run_follow(parsed(["follow", "12345", "--plain"]), ctx_for(["follow", "12345", "--plain"], env), mut fallback)
         assert fcode == 0
-        assert fallback.stdout().contains("Now following @12345")
+        assert bloodybird.lib.test_support.sink_stdout(fallback).contains("Now following @12345")
     }
     assert bloodybird.lib.test_support.request_count(handle) == 9
     assert bloodybird.lib.test_support.request_url(handle, 0).contains("UserByScreenName")
@@ -678,11 +678,11 @@ test "commands: unfollow and follow failure output" {
         let sink = bloodybird.cli.shared.CliSink {}
         let code = bloodybird.commands.follow.run_unfollow(parsed(["unfollow", "alice", "--plain"]), ctx_for(["unfollow", "alice", "--plain"], env.clone()), mut sink)
         assert code == 0
-        assert sink.stdout().contains("[ok] Unfollowed @alice")
+        assert bloodybird.lib.test_support.sink_stdout(sink).contains("[ok] Unfollowed @alice")
         let fail = bloodybird.cli.shared.CliSink {}
         let fcode = bloodybird.commands.follow.run_follow(parsed(["follow", "alice", "--plain"]), ctx_for(["follow", "alice", "--plain", ], env), mut fail)
         assert fcode == 1
-        assert fail.stderr().contains("Failed to follow @alice: e2")
+        assert bloodybird.lib.test_support.sink_stderr(fail).contains("Failed to follow @alice: e2")
     }
     assert bloodybird.lib.test_support.request_count(handle) == 9
     assert bloodybird.lib.test_support.request_url(handle, 2).contains("friendships/destroy.json")

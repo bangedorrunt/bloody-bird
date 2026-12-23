@@ -267,7 +267,11 @@ pub fn parse_snapshot(raw: str) -> Option<QueryIdSnapshot> {
         .None => return .None,
     }
     let ids_obj: std.json.Value = match ids_value {
-        .Some(x) => x,
+        .Some(x) => match x {
+            std.json.Value.Object { .. } => x,
+            std.json.Value.List { .. } => x,
+            _ => return .None,
+        },
         .None => return .None,
     }
     let discovery_obj: std.json.Value = match discovery_value {
@@ -285,7 +289,17 @@ pub fn parse_snapshot(raw: str) -> Option<QueryIdSnapshot> {
         .None => return .None,
     }
     let ids: Map<str, str> = Map.new()
-    let id_entries: Vec<(str, std.json.Value)> = json_object_entries(ids_obj)
+    let id_entries: Vec<(str, std.json.Value)> = match ids_obj {
+        std.json.Value.List { items } => {
+            let xs: [std.json.Value] = std.buf.view_of(items)
+            let entries: Vec<(str, std.json.Value)> = []
+            for i in 0..xs.len() {
+                entries.push(("${i}", xs[i].clone()))
+            }
+            entries
+        },
+        _ => json_object_entries(ids_obj),
+    }
     for i in 0..id_entries.len() {
         match id_entries[i].1 {
             std.json.Value.Str { value } => {
@@ -564,14 +578,30 @@ pub fn extract_bundle_urls(html: str) -> Vec<str> {
                 p += 1
             }
             let run_len: u64 = p - start
-            if run_len > 3 && html[p - 3..p] == ".js" {
-                let url: str = html[found..p].clone()
-                if !seen.contains(url.clone()) {
-                    seen.insert(url.clone(), true)
-                    out.push(url)
+            if run_len > 3 {
+                let last_js: Option<u64> = {
+                    let found_js: Option<u64> = .None
+                    let k: u64 = start + 1
+                    while k + 3 <= p {
+                        if html[k..k + 3] == ".js" {
+                            found_js = .Some(k)
+                        }
+                        k += 1
+                    }
+                    found_js
                 }
-                at = p
-                continue
+                match last_js {
+                    .Some(j) => {
+                        let url: str = html[found..j + 3].clone()
+                        if !seen.contains(url.clone()) {
+                            seen.insert(url.clone(), true)
+                            out.push(url)
+                        }
+                        at = j + 3
+                        continue
+                    },
+                    .None => (),
+                }
             }
         }
         at = found + 1
@@ -734,13 +764,13 @@ fn find_key_value_within(
     key: str,
 ) -> Option<(str, u64)> {
     let at: u64 = from
-    while at < limit && at < s.len() {
+    while at <= limit && at < s.len() {
         let found: u64 = try {
             s.find_from(key, at)?
         } catch {
             NotFound { .. } => return .None,
         }
-        if found >= limit {
+        if found > limit {
             return .None
         }
         match match_key_value(s, found, key, true) {
@@ -855,7 +885,11 @@ fn fetch_text(url: str) -> Result<str, str> needs { bloodybird.lib.transport.Tra
         err => return .Err(transport_error_message(err)),
     }
     if resp.status < 200 || resp.status >= 300 {
-        let body: str = if resp.body.len() > 120 { resp.body[0..120].clone() } else { resp.body.clone() }
+        let body: str = if bloodybird.lib.jsstr.utf16_len(resp.body.clone()) > 120 {
+            bloodybird.lib.jsstr.utf16_prefix(resp.body.clone(), 120)
+        } else {
+            resp.body.clone()
+        }
         return .Err("HTTP ${resp.status} for ${url}: ${body}")
     }
     .Ok(resp.body)

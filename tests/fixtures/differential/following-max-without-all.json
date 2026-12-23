@@ -1,0 +1,27 @@
+{
+ "argv": [
+  "following",
+  "--max-pages",
+  "2",
+  "--plain"
+ ],
+ "env": {
+  "AUTH_TOKEN": "test_auth_token",
+  "CT0": "test_ct0_token"
+ },
+ "tty": false,
+ "files": {},
+ "replies": [],
+ "expect": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "[err] --max-pages requires --all.\n",
+  "transcript": [
+   {
+    "stream": "err",
+    "text": "[err] --max-pages requires --all.\n"
+   }
+  ],
+  "requests": []
+ }
+}

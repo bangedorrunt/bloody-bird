@@ -1,0 +1,52 @@
+{
+ "argv": [
+  "about",
+  "bob"
+ ],
+ "env": {
+  "AUTH_TOKEN": "test_auth_token",
+  "CT0": "test_ct0_token"
+ },
+ "tty": false,
+ "files": {},
+ "replies": [
+  {
+   "status": 200,
+   "headers": [],
+   "body": "{\"data\":{\"user_result_by_screen_name\":{\"result\":{\"about_profile\":{\"account_based_in\":\"Australia\",\"source\":\"Australia App Store\",\"created_country_accurate\":true,\"location_accurate\":false,\"learn_more_url\":\"https://help.x.com/about\"}}}}}",
+   "error": ""
+  }
+ ],
+ "expect": {
+  "code": 0,
+  "stdout": "ℹ️ Account information for @bob:\n  Account based in: Australia\n  Creation country accurate: Yes\n  Location accurate: No\n📍 Australia App Store\n  Learn more: https://help.x.com/about\n",
+  "stderr": "",
+  "transcript": [
+   {
+    "stream": "out",
+    "text": "ℹ️ Account information for @bob:\n  Account based in: Australia\n  Creation country accurate: Yes\n  Location accurate: No\n📍 Australia App Store\n  Learn more: https://help.x.com/about\n"
+   }
+  ],
+  "requests": [
+   {
+    "method": "GET",
+    "url": "https://x.com/i/api/graphql/zs_jFPFT78rBpXv9Z3U2YQ/AboutAccountQuery?variables=%7B%22screenName%22%3A%22bob%22%7D",
+    "headers": {
+     "accept": "*/*",
+     "accept-language": "en-US,en;q=0.9",
+     "authorization": "Bearer AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7ttfk8LF81IUq16cHjhLTvJu4FA33AGWWjCpTnA",
+     "x-csrf-token": "test_ct0_token",
+     "x-twitter-auth-type": "OAuth2Session",
+     "x-twitter-active-user": "yes",
+     "x-twitter-client-language": "en",
+     "cookie": "auth_token=test_auth_token; ct0=test_ct0_token",
+     "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+     "origin": "https://x.com",
+     "referer": "https://x.com/",
+     "content-type": "application/json"
+    },
+    "body": ""
+   }
+  ]
+ }
+}

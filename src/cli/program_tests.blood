@@ -80,7 +80,7 @@ test "program: read help shows global options and json-full" {
     assert help.contains("--quote-depth")
     assert help.contains("--json-full")
     assert help.contains("_raw")
-    assert help.contains("Usage: bird read <tweet-id-or-url> [options]")
+    assert help.contains("Usage: bird read [options] <tweet-id-or-url>")
 }
 
 test "program: search help shows json-full" {
@@ -217,14 +217,38 @@ test "program: global defaults from config apply unless overridden" {
 }
 
 test "program: parse errors" {
-    assert parse_err([]) == "missing command"
-    assert parse_err(["nope"]) == "unknown command 'nope'"
+    assert parse_err(["nope"]) == "unknown command 'nope'\n(Did you mean home?)"
     assert parse_err(["read"]) == "missing required argument 'tweet-id-or-url'"
-    assert parse_err(["read", "a", "b"]) == "too many arguments for 'read'"
+    assert parse_err(["read", "a", "b"]) == "too many arguments for 'read'. Expected 1 argument but got 2."
     assert parse_err(["read", "a", "--bogus"]) == "unknown option '--bogus'"
-    assert parse_err(["read", "a", "--timeout"]) == "option '--timeout' argument missing"
-    assert parse_err(["read", "a", "--plain=1"]) == "option '--plain' does not take a value"
+    assert parse_err(["read", "a", "--timeout"]) == "option '--timeout <ms>' argument missing"
+    assert parse_err(["read", "a", "--plain=1"]) == "unknown option '--plain=1'\n(Did you mean --plain?)"
     assert parse_err(["unbookmark"]) == "missing required argument 'tweet-id-or-url'"
+    assert parse_err(["news", "1"]) == "too many arguments for 'news'. Expected 0 arguments but got 1."
+    assert parse_err(["help", "read", "extra"]) == "too many arguments for 'help'. Expected 1 argument but got 2."
+    assert parse_err(["rea"]) == "unknown command 'rea'\n(Did you mean read?)"
+    assert parse_err(["tren"]) == "unknown command 'tren'\n(Did you mean thread?)"
+    assert parse_err(["read", "--jso"]) == "unknown option '--jso'\n(Did you mean --json?)"
+    assert parse_err(["read", "--auth"]) == "unknown option '--auth'\n(Did you mean --alt?)"
+    assert parse_err(["read", "--version=1"]) == "unknown option '--version=1'\n(Did you mean --version?)"
+    assert parse_err(["read", "--help=1"]) == "unknown option '--help=1'\n(Did you mean --help?)"
+    assert parse_err(["read", "-hV"]) == "unknown option '-hV'"
+    assert parse_err(["read", "-h=1"]) == "unknown option '-h=1'"
+    assert parse_err(["read", "--cookie-source", "bogus"]) == "Invalid --cookie-source \"bogus\". Allowed: safari, chrome, firefox."
+    assert parse_err(["read", "--help", "--auth-token"]) == "option '--auth-token <token>' argument missing"
+    assert parse_err(["search", "q", "--count"]) == "option '-n, --count <number>' argument missing"
+    assert parse_err(["search", "q", "--max-page", "1"]) == "unknown option '--max-page'\n(Did you mean --max-pages?)"
+    assert parse_err(["read", "--json", "--bogus", "123"]) == "unknown option '--bogus'"
+    assert parse_err(["read", "--json=1", "123"]) == "unknown option '--json=1'\n(Did you mean --json?)"
+    assert parse_err(["read", "--no-color=1", "123"]) == "unknown option '--no-color=1'\n(Did you mean --no-color?)"
+    assert parse_err(["read", "--json=", "123"]) == "unknown option '--json='\n(Did you mean --json?)"
+    assert parse_err(["read", "--", "--json", "123"]) == "too many arguments for 'read'. Expected 1 argument but got 2."
+    assert parse_err(["read", "--", "--help"]) == ""
+    assert parse_err(["bogus", "--bogus"]) == "unknown command 'bogus'"
+    assert parse_err(["--bogus", "read"]) == "unknown option '--bogus'"
+    assert parse_err(["--json", "read", "123"]) == "unknown option '--json'"
+    assert parse_err(["help", "--bogus", "read"]) == "unknown option '--bogus'"
+    assert parse_err(["help", "read", "--bogus"]) == "unknown option '--bogus'"
 }
 
 test "program: shorthand rewrites bare tweet URL and ID to read" {
@@ -315,6 +339,129 @@ test "program property: count values round-trip through search" {
         match bloodybird.cli.program.parse_args(["search", "q", "-n", "${n}"]) {
             .Ok(p) => p.value("count") == .Some("${n}"),
             .Err(_) => false,
+        }
+    }
+}
+
+
+test "program: commander parse precedence for help, version, and eager errors" {
+    // version wins over help and unknown options anywhere before --
+    let v1 = parse_ok(["-h", "-V"])
+    assert v1.version && !v1.help
+    let v2 = parse_ok(["read", "--bogus", "--version"])
+    assert v2.version
+    let v3 = parse_ok(["read", "-Vx"])
+    assert v3.version
+    let v4 = parse_ok(["read", "-V=1"])
+    assert v4.version
+    let v5 = parse_ok(["bogus", "--version"])
+    assert v5.version
+    // help wins over unknown options and missing/excess args
+    let h1 = parse_ok(["read", "--bogus", "--help"])
+    assert h1.help && h1.command == "read"
+    let h2 = parse_ok(["--bogus", "read", "--help"])
+    assert h2.help && h2.command == ""
+    let h3 = parse_ok(["bogus", "--help"])
+    assert h3.help && h3.command == ""
+    let h4 = parse_ok(["--help", "read"])
+    assert h4.help && h4.command == ""
+    let h5 = parse_ok(["read", "--help", "news"])
+    assert h5.help && h5.command == "read"
+    let h6 = parse_ok(["help", "read", "--help"])
+    assert h6.help && h6.command == "help"
+    // eager errors beat help
+    assert parse_err(["read", "--help", "--auth-token"]) == "option '--auth-token <token>' argument missing"
+    assert parse_err(["read", "--help", "--cookie-source", "bogus"]) == "Invalid --cookie-source \"bogus\". Allowed: safari, chrome, firefox."
+    assert parse_err(["read", "--cookie-source", "bogus", "--version"]) == "Invalid --cookie-source \"bogus\". Allowed: safari, chrome, firefox."
+    // version before invalid cookie-source wins
+    let v6 = parse_ok(["read", "--version", "--cookie-source", "bogus"])
+    assert v6.version
+    // --auth-token consumes --help as its value
+    assert parse_err(["read", "--auth-token", "--help"]) == "missing required argument 'tweet-id-or-url'"
+    // -- stops option parsing
+    let dd = parse_ok(["read", "--", "--help"])
+    assert dd.command == "read" && dd.positional(0) == .Some("--help")
+    assert parse_err(["read", "--", "--json", "123"]) == "too many arguments for 'read'. Expected 1 argument but got 2."
+}
+
+test "program: leading -- is stripped before invocation resolution" {
+    let v = match bloodybird.cli.program.parse_invocation(["--", "--version"]) {
+        .Ok(p) => p,
+        .Err(_) => parse_ok(["read", "x"]),
+    }
+    assert v.version
+    let h = match bloodybird.cli.program.parse_invocation(["--", "--help"]) {
+        .Ok(p) => p,
+        .Err(_) => parse_ok(["read", "x"]),
+    }
+    assert h.help && h.command == ""
+    let r = match bloodybird.cli.program.parse_invocation(["--", "read", "123"]) {
+        .Ok(p) => p,
+        .Err(_) => parse_ok(["read", "x"]),
+    }
+    assert r.command == "read" && r.positional(0) == .Some("123")
+    let e = match bloodybird.cli.program.parse_invocation(["--"]) {
+        .Ok(p) => p,
+        .Err(_) => parse_ok(["read", "x"]),
+    }
+    assert e.help
+}
+
+test "program: root help error when no command and no unknown args" {
+    match bloodybird.cli.program.parse_args(["--plain"]) {
+        .Ok(p) => assert p.help && p.help_error,
+        .Err(_) => assert false,
+    }
+    match bloodybird.cli.program.parse_args(["--auth-token", "x"]) {
+        .Ok(p) => assert p.help && p.help_error,
+        .Err(_) => assert false,
+    }
+    match bloodybird.cli.program.parse_args(["--plain", "--help"]) {
+        .Ok(p) => assert p.help && !p.help_error,
+        .Err(_) => assert false,
+    }
+}
+
+test "program: short option attached values keep = and negative numbers are operands" {
+    let p = parse_ok(["search", "q", "-n=5"])
+    assert p.value("count") == .Some("=5")
+    let q = parse_ok(["search", "q", "-n5"])
+    assert q.value("count") == .Some("5")
+    let r = parse_ok(["read", "-123"])
+    assert r.positional(0) == .Some("-123")
+    let s = parse_ok(["read", "-1.5e3"])
+    assert s.positional(0) == .Some("-1.5e3")
+    let t = parse_ok(["read", "-.5"])
+    assert t.positional(0) == .Some("-.5")
+    assert parse_err(["read", "-1."]) == "unknown option '-1.'"
+    assert parse_err(["read", "-1E3"]) == "unknown option '-1E3'"
+}
+
+test "program: cookie-source normalizes values and rejects invalid eagerly" {
+    let p = parse_ok(["read", "123", "--cookie-source", " CHROME ", "--cookie-source=Firefox"])
+    assert p.values("cookie_source") == ["chrome", "firefox"]
+    assert parse_err(["read", "123", "--cookie-source="]) == "Invalid --cookie-source \"\". Allowed: safari, chrome, firefox."
+}
+
+test "program: help command matches canonical names only" {
+    match bloodybird.cli.program.render_help_for(.Some("trending"), "0.8.0", plain_colors()) {
+        .Ok(_) => assert false,
+        .Err(e) => assert e == "Unknown command: trending",
+    }
+    match bloodybird.cli.program.render_help_for(.Some("news"), "0.8.0", plain_colors()) {
+        .Ok(s) => assert s.contains("Usage: bird news|trending [options]"),
+        .Err(_) => assert false,
+    }
+}
+
+test "program: help output matches TS reference fixtures" {
+    provide { std.sys.SystemFs } {
+        let names: Vec<str> = ["root", "help", "query-ids", "tweet", "reply", "read", "replies", "thread", "search", "mentions", "bookmarks", "unbookmark", "follow", "unfollow", "lists", "list-timeline", "home", "following", "followers", "likes", "whoami", "about", "user-tweets", "news", "check"]
+        for i in 0..names.len() {
+            let name: str = names[i].clone()
+            let expected: str = std.sys.Fs.read_text("tests/fixtures/help/${name}.txt")?
+            let actual: str = if name == "root" { root_help() } else { cmd_help(name.clone()) }
+            assert actual == expected
         }
     }
 }

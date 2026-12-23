@@ -47,7 +47,6 @@ test "read: json navigation and error helpers" {
     assert json_nested_str(v.clone(), ["nested", "deep"]) == .Some("yes")
     assert json_errors_joined(v.clone(), "; ") == .Some("bad; rawQuery must be defined")
     assert json_errors_any_code(v.clone(), "GRAPHQL_VALIDATION_FAILED") == true
-    assert json_errors_any_message_contains(v.clone(), "must be defined") == true
     assert parse_json("not json") is .None
     assert contains_query_unspecified("query: unspecified") == true
     assert contains_must_be_defined("rawQuery must be defined") == true

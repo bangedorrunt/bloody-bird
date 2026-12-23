@@ -1,0 +1,33 @@
+{
+ "argv": [
+  "tweet",
+  "x",
+  "--media",
+  "/work/a.mp4",
+  "--media",
+  "/work/a.mov",
+  "--plain"
+ ],
+ "env": {
+  "AUTH_TOKEN": "test_auth_token",
+  "CT0": "test_ct0_token"
+ },
+ "tty": false,
+ "files": {
+  "a.mp4": "P",
+  "a.mov": "Q"
+ },
+ "replies": [],
+ "expect": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "[err] Only one video can be attached\n",
+  "transcript": [
+   {
+    "stream": "err",
+    "text": "[err] Only one video can be attached\n"
+   }
+  ],
+  "requests": []
+ }
+}

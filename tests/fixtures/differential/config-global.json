@@ -1,0 +1,27 @@
+{
+ "argv": [
+  "check",
+  "--plain"
+ ],
+ "env": {
+  "AUTH_TOKEN": "test_auth_token",
+  "CT0": "test_ct0_token"
+ },
+ "tty": false,
+ "files": {
+  "~/.config/bird/config.json5": "{ cookieSource: \"bogus\" }"
+ },
+ "replies": [],
+ "expect": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "Error: Invalid --cookie-source \"bogus\". Allowed: safari, chrome, firefox.\n",
+  "transcript": [
+   {
+    "stream": "err",
+    "text": "Error: Invalid --cookie-source \"bogus\". Allowed: safari, chrome, firefox.\n"
+   }
+  ],
+  "requests": []
+ }
+}

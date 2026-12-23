@@ -1,0 +1,81 @@
+bird 0.8.0 — fast X CLI for tweeting, replying, and reading
+Usage: bird bookmarks [options]
+
+Get your bookmarked tweets
+
+Options:
+  -n, --count <number>         Number of bookmarks to fetch (default: "20")
+  --folder-id <id>             Bookmark folder (collection) id
+  --all                        Fetch all bookmarks (paged)
+  --max-pages <number>         Stop after N pages when using --all
+  --cursor <string>            Resume pagination from a cursor
+  --expand-root-only           Only expand threads when bookmarked tweet is root
+  --author-chain               Only include author self-reply chains connected
+                               to the bookmark
+  --author-only                Include all tweets from bookmarked tweet author
+                               in thread
+  --full-chain-only            Save entire reply chain connected to the
+                               bookmarked tweet
+  --include-ancestor-branches  Include sibling branches for ancestors when using
+                               --full-chain-only
+  --include-parent             Include direct parent tweet for non-root
+                               bookmarks
+  --thread-meta                Add metadata fields (isThread, threadPosition,
+                               etc.)
+  --sort-chronological         Sort output globally oldest -> newest
+  --json                       Output as JSON
+  --json-full                  Output as JSON with full raw API response in _raw
+                               field
+  -h, --help                   display help for command
+
+Global Options:
+  -V, --version                output the version number
+  --auth-token <token>         Twitter auth_token cookie
+  --ct0 <token>                Twitter ct0 cookie
+  --chrome-profile <name>      Chrome profile name for cookie extraction
+  --chrome-profile-dir <path>  Chrome/Chromium profile directory or cookie DB
+                               path for cookie extraction
+  --firefox-profile <name>     Firefox profile name for cookie extraction
+  --cookie-timeout <ms>        Cookie extraction timeout in milliseconds
+                               (keychain/OS helpers)
+  --cookie-source <source>     Cookie source for browser cookie extraction
+                               (repeatable)
+  --media <path>               Attach media file (repeatable, up to 4 images or
+                               1 video)
+  --alt <text>                 Alt text for the corresponding --media
+                               (repeatable)
+  --timeout <ms>               Request timeout in milliseconds
+  --quote-depth <depth>        Max quoted tweet depth (default: 1; 0 disables)
+  --plain                      Plain output (stable, no emoji, no color)
+  --no-emoji                   Disable emoji output
+  --no-color                   Disable ANSI colors (or set NO_COLOR)
+
+Examples
+  bird whoami
+    Show the logged-in account via GraphQL cookies
+
+  bird --firefox-profile default-release whoami
+    Use Firefox profile cookies
+
+  bird tweet "hello from bird"
+    Send a tweet
+
+  bird 1234567890123456789 --json
+    Read a tweet (ID or URL shorthand for `read`) and print JSON
+
+Shortcuts
+  bird <tweet-id-or-url> [--json]
+    Shorthand for `bird read <tweet-id-or-url>`
+
+JSON Output
+  Add --json to: read, replies, thread, search, mentions, bookmarks, likes, following, followers, about, lists, list-timeline, user-tweets, query-ids
+  Add --json-full to include raw API response in _raw field (tweet commands only)
+  (Run bird <command> --help to see per-command flags.)
+
+
+Config
+  Reads ~/.config/bird/config.json5 and ./.birdrc.json5 (JSON5)
+  Supports: chromeProfile, chromeProfileDir, firefoxProfile, cookieSource, cookieTimeoutMs, timeoutMs, quoteDepth
+
+Env
+  NO_COLOR, BIRD_TIMEOUT_MS, BIRD_COOKIE_TIMEOUT_MS, BIRD_QUOTE_DEPTH

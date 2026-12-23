@@ -47,9 +47,9 @@ fn media_type(kind: bloodybird.types.tweet.MediaKind) -> str {
 
 fn media_json(m: bloodybird.types.tweet.TweetMedia) -> str {
     let out: str = "{\"type\":${q(media_type(m.kind))},\"url\":${q(m.url)}"
-    out.push(opt_str_field("previewUrl", m.preview_url))
     out.push(opt_u64_field("width", m.width))
     out.push(opt_u64_field("height", m.height))
+    out.push(opt_str_field("previewUrl", m.preview_url))
     out.push(opt_str_field("videoUrl", m.video_url))
     out.push(opt_u64_field("durationMs", m.duration_ms))
     out.push("}")
@@ -63,15 +63,17 @@ fn article_json(a: bloodybird.types.tweet.Article) -> str {
     out
 }
 
+/// Field order follows the object literal in the reference's `mapTweetResult`.
 pub fn tweet_json(tweet: bloodybird.types.tweet.Tweet) -> str {
-    let out: str = "{\"id\":${q(tweet.id)},\"text\":${q(tweet.text)},\"author\":{\"username\":${q(tweet.author.username)},\"name\":${q(tweet.author.name)}}"
-    out.push(opt_str_field("authorId", tweet.author_id))
+    let out: str = "{\"id\":${q(tweet.id)},\"text\":${q(tweet.text)}"
     out.push(opt_str_field("createdAt", tweet.created_at))
     out.push(opt_u64_field("replyCount", tweet.reply_count))
     out.push(opt_u64_field("retweetCount", tweet.retweet_count))
     out.push(opt_u64_field("likeCount", tweet.like_count))
     out.push(opt_str_field("conversationId", tweet.conversation_id))
     out.push(opt_str_field("inReplyToStatusId", tweet.in_reply_to_status_id))
+    out.push(",\"author\":{\"username\":${q(tweet.author.username)},\"name\":${q(tweet.author.name)}}")
+    out.push(opt_str_field("authorId", tweet.author_id))
     match tweet.quoted_tweet {
         .Some(qt) => {
             let qv = std.Box.get(qt)
@@ -205,7 +207,11 @@ pub fn list_json(list: bloodybird.lib.twitter_client_types.TwitterList) -> str {
     out.push(opt_u64_field("memberCount", list.member_count))
     out.push(opt_u64_field("subscriberCount", list.subscriber_count))
     out.push(opt_bool_field("isPrivate", list.is_private))
-    out.push(opt_str_field("createdAt", list.created_at))
+    if list.created_at_is_number {
+        out.push(",\"createdAt\":${list.created_at ?? ""}")
+    } else {
+        out.push(opt_str_field("createdAt", list.created_at))
+    }
     match list.owner {
         .Some(owner) => {
             out.push(",\"owner\":{\"id\":${q(owner.id)},\"username\":${q(owner.username)},\"name\":${q(owner.name)}}")
@@ -282,16 +288,16 @@ pub fn news_item_json(item: bloodybird.lib.twitter_client_types.NewsItem) -> str
     out.push(opt_u64_field("postCount", item.post_count))
     out.push(opt_str_field("description", item.description))
     out.push(opt_str_field("url", item.url))
-    if item.tweets.len() > 0 {
-        out.push(",\"tweets\":")
-        out.push(tweets_json(item.tweets))
-    }
     match item.raw {
         .Some(raw) => {
             out.push(",\"_raw\":")
             out.push(std.json.Value.encode(raw))
         },
         .None => (),
+    }
+    if item.tweets.len() > 0 {
+        out.push(",\"tweets\":")
+        out.push(tweets_json(item.tweets))
     }
     out.push("}")
     out

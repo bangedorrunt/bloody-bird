@@ -1,0 +1,27 @@
+{
+ "argv": [
+  "read",
+  "123",
+  "--plain",
+  "--auth-token",
+  "only",
+  "--cookie-source",
+  "safari"
+ ],
+ "env": {},
+ "tty": false,
+ "files": {},
+ "replies": [],
+ "expect": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "[warn] Safari Cookies.binarycookies not found.\n[warn] No Twitter cookies found in Safari. Make sure you are logged into x.com in Safari.\n[warn] Missing ct0 - provide via --ct0, CT0 env var, or login to x.com in Safari/Chrome/Firefox\n[err] Missing required credentials\n",
+  "transcript": [
+   {
+    "stream": "err",
+    "text": "[warn] Safari Cookies.binarycookies not found.\n[warn] No Twitter cookies found in Safari. Make sure you are logged into x.com in Safari.\n[warn] Missing ct0 - provide via --ct0, CT0 env var, or login to x.com in Safari/Chrome/Firefox\n[err] Missing required credentials\n"
+   }
+  ],
+  "requests": []
+ }
+}

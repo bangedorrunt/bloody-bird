@@ -292,3 +292,25 @@ pub fn news_entry(entry_id: str, item_content: str) -> str {
 pub fn news_body(entries: Vec<str>) -> str {
     "{\"data\":{\"timeline\":{\"timeline\":{\"instructions\":${instructions_json(entries)}}}}}"
 }
+
+/// Everything a sink wrote to stdout, in order.
+pub fn sink_stdout(sink: bloodybird.cli.shared.CliSink) -> str {
+    let parts: Vec<str> = []
+    for i in 0..sink.chunks.len() {
+        if !sink.chunks[i].is_err {
+            parts.push(sink.chunks[i].text.clone())
+        }
+    }
+    std.text.join(parts, "")
+}
+
+/// Everything a sink wrote to stderr, in order.
+pub fn sink_stderr(sink: bloodybird.cli.shared.CliSink) -> str {
+    let parts: Vec<str> = []
+    for i in 0..sink.chunks.len() {
+        if sink.chunks[i].is_err {
+            parts.push(sink.chunks[i].text.clone())
+        }
+    }
+    std.text.join(parts, "")
+}

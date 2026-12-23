@@ -673,12 +673,8 @@ priv fn firefox_profile_for(mode: u8) -> Option<str> {
 
 priv fn run_safari(db_state: u8) -> (bloodybird.lib.cookies.BrowserCookieResult, bloodybird.lib.cookies.CookieExtractionResult) {
     let bytes: Vec<u8> = safari_fixture(db_state)
-    let cookies: Vec<bloodybird.lib.cookies.BrowserCookie> = bloodybird.lib.cookies.parse_binary_cookies(bytes.view_of())
-    let provider: bloodybird.lib.cookies.BrowserCookieResult = if cookies.len() > 0 {
-        bloodybird.lib.cookies.BrowserCookieResult { cookies, warnings: [] }
-    } else {
-        bloodybird.lib.cookies.BrowserCookieResult { cookies: [], warnings: ["Safari cookies database not found or unreadable."] }
-    }
+    let file: Option<Result<Vec<u8>, str>> = if db_state == 0u8 { .None } else { .Some(.Ok(bytes)) }
+    let provider: bloodybird.lib.cookies.BrowserCookieResult = bloodybird.lib.cookies.extract_safari_with(file, 1_700_000_000)
     let resolved = bloodybird.lib.cookies.read_twitter_cookies_from_browser_pure(
         bloodybird.lib.config.CookieSource.Safari, .None, .None, provider.clone(),
     )
@@ -882,7 +878,7 @@ priv fn warning_bits(warnings: Vec<str>) -> u8 {
     let bits: u8 = 0u8
     for i in 0..warnings.len() {
         let w: str = warnings[i].clone()
-        if w.contains("cookies database not found") || w.contains("Safari cookies database not found") {
+        if w.contains("cookies database not found") || w.contains("Safari Cookies.binarycookies not found") {
             bits = bits | 1u8
         }
         if w.contains("Failed to read macOS Keychain") {

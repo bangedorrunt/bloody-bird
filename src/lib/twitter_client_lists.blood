@@ -66,6 +66,16 @@ pub fn parse_list(list_result: std.json.Value) -> Option<bloodybird.lib.twitter_
         .Some(m) => lower_ascii(m) == "private",
         .None => false,
     }
+    let created_at: Option<str> = .None
+    let created_at_is_number: bool = false
+    match bloodybird.lib.twitter_client_read.json_get(list_result.clone(), "created_at") {
+        .Some(std.json.Value.Str { value }) => created_at = .Some(value.clone()),
+        .Some(std.json.Value.Number { value }) => {
+            created_at = .Some(value.text.clone())
+            created_at_is_number = true
+        },
+        _ => (),
+    }
     .Some(bloodybird.lib.twitter_client_types.TwitterList {
         id: id_str,
         name: name_str,
@@ -73,7 +83,8 @@ pub fn parse_list(list_result: std.json.Value) -> Option<bloodybird.lib.twitter_
         member_count: bloodybird.lib.twitter_client_read.json_get_u64(list_result.clone(), "member_count"),
         subscriber_count: bloodybird.lib.twitter_client_read.json_get_u64(list_result.clone(), "subscriber_count"),
         is_private: .Some(is_private),
-        created_at: bloodybird.lib.twitter_client_read.json_get_str(list_result, "created_at"),
+        created_at,
+        created_at_is_number,
         owner,
     })
 }

@@ -110,12 +110,29 @@ pub fn parse_media_id(body: str) -> Option<str> {
         .None => return .None,
     }
     match bloodybird.lib.twitter_client_read.json_get(data.clone(), "media_id_string") {
-        .Some(std.json.Value.Str { value }) => return .Some(value.clone()),
+        .Some(std.json.Value.Str { value }) => {
+            if value.len() == 0 {
+                return .None
+            }
+            return .Some(value.clone())
+        },
         _ => (),
     }
     match bloodybird.lib.twitter_client_read.json_get(data, "media_id") {
-        .Some(std.json.Value.Str { value }) => .Some(value.clone()),
-        .Some(std.json.Value.Number { value }) => .Some(value.text.clone()),
+        .Some(std.json.Value.Str { value }) => {
+            if value.len() == 0 {
+                .None
+            } else {
+                .Some(value.clone())
+            }
+        },
+        .Some(std.json.Value.Number { value }) => try {
+            .Some(bloodybird.lib.jsnum.number_to_string(std.num.parse_f64(value.text)?))
+        } catch {
+            std.Malformed { .. } => .None,
+        },
+        .Some(std.json.Value.Bool { value }) => .Some(if value { "true" } else { "false" }),
+        .Some(std.json.Value.Null) => .Some("null"),
         _ => .None,
     }
 }

@@ -1,0 +1,25 @@
+{
+ "argv": [
+  "check",
+  "--no-emoji"
+ ],
+ "env": {
+  "TWITTER_AUTH_TOKEN": "short",
+  "TWITTER_CT0": "tok"
+ },
+ "tty": false,
+ "files": {},
+ "replies": [],
+ "expect": {
+  "code": 0,
+  "stdout": "Info: Credential check\n────────────────────────────────────────\nOK: auth_token: short...\nOK: ct0: tok...\nSource: env TWITTER_AUTH_TOKEN\n\nOK: Ready to tweet!\n",
+  "stderr": "",
+  "transcript": [
+   {
+    "stream": "out",
+    "text": "Info: Credential check\n────────────────────────────────────────\nOK: auth_token: short...\nOK: ct0: tok...\nSource: env TWITTER_AUTH_TOKEN\n\nOK: Ready to tweet!\n"
+   }
+  ],
+  "requests": []
+ }
+}

@@ -1,0 +1,31 @@
+{
+ "argv": [
+  "check",
+  "--plain"
+ ],
+ "env": {
+  "AUTH_TOKEN": "test_auth_token",
+  "CT0": "test_ct0_token"
+ },
+ "tty": false,
+ "files": {
+  ".birdrc.json5": "{ nope"
+ },
+ "replies": [],
+ "expect": {
+  "code": 0,
+  "stdout": "[info] Credential check\n────────────────────────────────────────\n[ok] auth_token: test_auth_...\n[ok] ct0: test_ct0_t...\nsource: env AUTH_TOKEN\n\n[ok] Ready to tweet!\n",
+  "stderr": "[warn] Failed to parse config at /work/.birdrc.json5: JSON5: invalid end of input at 1:7\n",
+  "transcript": [
+   {
+    "stream": "err",
+    "text": "[warn] Failed to parse config at /work/.birdrc.json5: JSON5: invalid end of input at 1:7\n"
+   },
+   {
+    "stream": "out",
+    "text": "[info] Credential check\n────────────────────────────────────────\n[ok] auth_token: test_auth_...\n[ok] ct0: test_ct0_t...\nsource: env AUTH_TOKEN\n\n[ok] Ready to tweet!\n"
+   }
+  ],
+  "requests": []
+ }
+}

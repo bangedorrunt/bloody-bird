@@ -12,11 +12,10 @@ pub fn truncate_sha(sha: str, length: u64) -> str {
     if trimmed.len() == 0 {
         return ""
     }
-    if trimmed.len() <= length {
+    if bloodybird.lib.jsstr.utf16_len(trimmed.clone()) <= length {
         return trimmed
     }
-    let part: view str = trimmed[0..length]
-    part.to_owned()
+    bloodybird.lib.jsstr.utf16_prefix(trimmed, length)
 }
 
 pub fn truncate_sha8(sha: str) -> str {

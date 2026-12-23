@@ -162,8 +162,8 @@ pub fn print_tweets(
                     .Some(a) => "${article_label} ${a.title}",
                     .None => qv.text.clone(),
                 }
-                let truncated: str = if qt_text.len() > 280 {
-                    "${qt_text[0..qt_text.floor_char_boundary(280)]}..."
+                let truncated: str = if bloodybird.lib.jsstr.utf16_len(qt_text.clone()) > 280 {
+                    "${bloodybird.lib.jsstr.utf16_prefix(qt_text.clone(), 280)}..."
                 } else {
                     qt_text
                 }
@@ -252,8 +252,8 @@ pub fn print_users(
         match user.description {
             .Some(desc) => {
                 if desc.len() > 0 {
-                    let truncated: str = if desc.len() > 100 {
-                        "${desc[0..desc.floor_char_boundary(100)]}..."
+                    let truncated: str = if bloodybird.lib.jsstr.utf16_len(desc.clone()) > 100 {
+                        "${bloodybird.lib.jsstr.utf16_prefix(desc.clone(), 100)}..."
                     } else {
                         desc
                     }
@@ -287,8 +287,8 @@ pub fn print_lists(
         match list.description {
             .Some(desc) => {
                 if desc.len() > 0 {
-                    let truncated: str = if desc.len() > 100 {
-                        "${desc[0..desc.floor_char_boundary(100)]}..."
+                    let truncated: str = if bloodybird.lib.jsstr.utf16_len(desc.clone()) > 100 {
+                        "${bloodybird.lib.jsstr.utf16_prefix(desc.clone(), 100)}..."
                     } else {
                         desc
                     }
@@ -379,8 +379,8 @@ pub fn print_news_items(
             let count: u64 = if tweet_limit < item.tweets.len() { tweet_limit } else { item.tweets.len() }
             for t in 0..count {
                 let tweet: bloodybird.types.tweet.Tweet = item.tweets[t].clone()
-                let text: str = if tweet.text.len() > 100 {
-                    "${tweet.text[0..tweet.text.floor_char_boundary(100)]}..."
+                let text: str = if bloodybird.lib.jsstr.utf16_len(tweet.text.clone()) > 100 {
+                    "${bloodybird.lib.jsstr.utf16_prefix(tweet.text.clone(), 100)}..."
                 } else {
                     tweet.text
                 }
@@ -399,7 +399,11 @@ pub fn format_about_profile(
 ) -> Vec<str> {
     let lines: Vec<str> = ["${ctx.p(bloodybird.lib.output.StatusKind.Info)}Account information for @${handle}:"]
     match profile.account_based_in {
-        .Some(v) => lines.push("  Account based in: ${v}"),
+        .Some(v) => {
+            if v.len() > 0 {
+                lines.push("  Account based in: ${v}")
+            }
+        },
         .None => (),
     }
     match profile.created_country_accurate {
@@ -411,11 +415,19 @@ pub fn format_about_profile(
         .None => (),
     }
     match profile.source {
-        .Some(v) => lines.push("${ctx.l(bloodybird.lib.output.LabelKind.Source)}${v}"),
+        .Some(v) => {
+            if v.len() > 0 {
+                lines.push("${ctx.l(bloodybird.lib.output.LabelKind.Source)}${v}")
+            }
+        },
         .None => (),
     }
     match profile.learn_more_url {
-        .Some(v) => lines.push("  Learn more: ${v}"),
+        .Some(v) => {
+            if v.len() > 0 {
+                lines.push("  Learn more: ${v}")
+            }
+        },
         .None => (),
     }
     lines

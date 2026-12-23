@@ -1,0 +1,24 @@
+{
+ "argv": [
+  "nope"
+ ],
+ "env": {
+  "AUTH_TOKEN": "test_auth_token",
+  "CT0": "test_ct0_token"
+ },
+ "tty": false,
+ "files": {},
+ "replies": [],
+ "expect": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "error: unknown command 'nope'\n(Did you mean home?)\n",
+  "transcript": [
+   {
+    "stream": "err",
+    "text": "error: unknown command 'nope'\n(Did you mean home?)\n"
+   }
+  ],
+  "requests": []
+ }
+}

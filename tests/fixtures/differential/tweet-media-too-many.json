@@ -1,0 +1,38 @@
+{
+ "argv": [
+  "tweet",
+  "x",
+  "--media",
+  "/work/a.png",
+  "--media",
+  "/work/a.png",
+  "--media",
+  "/work/a.png",
+  "--media",
+  "/work/a.png",
+  "--media",
+  "/work/a.png",
+  "--plain"
+ ],
+ "env": {
+  "AUTH_TOKEN": "test_auth_token",
+  "CT0": "test_ct0_token"
+ },
+ "tty": false,
+ "files": {
+  "a.png": "P"
+ },
+ "replies": [],
+ "expect": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "[err] Maximum 4 media attachments\n",
+  "transcript": [
+   {
+    "stream": "err",
+    "text": "[err] Maximum 4 media attachments\n"
+   }
+  ],
+  "requests": []
+ }
+}

@@ -23,6 +23,7 @@ pub struct BrowserCookie {
     pub value: str
     pub domain: Option<str> = .None
     pub path: Option<str> = .None
+    pub expires: Option<i64> = .None
 }
 
 /// Result of asking a browser cookie provider for one source.
@@ -498,6 +499,14 @@ priv fn extract_cookies_from_firefox(profile: Option<str>) -> CookieExtractionRe
 // ---------------------------------------------------------------------------
 // Chrome/Brave and Firefox cookie extraction (pure protocol + SQLite reads)
 // ---------------------------------------------------------------------------
+
+/// The requested profile, else sweet-cookie's environment variable when it is non-blank.
+pub fn profile_or_env(requested: Option<str>, from_env: Option<str>) -> Option<str> {
+    if requested is .Some(_) {
+        return requested.clone()
+    }
+    normalize_value(from_env)
+}
 
 pub fn looks_like_path(value: str) -> bool {
     value.contains("/") || value.contains("\\")
@@ -1054,7 +1063,20 @@ fn query_rows(mut db: bsqlite.Database, sql: str) -> Result<bsqlite.RowSet, str>
     }
 }
 
-pub fn read_chrome_db(path: str) -> ChromeDbRead needs { std.sys.Fs } {
+pub fn read_chrome_db(path: str) -> ChromeDbRead needs { std.sys.Env, std.sys.Fs } {
+    try {
+        std.test.with_temp_dir_in(std.sys.Fs.resolve(std.sys.temp_dir())?, "bloodybird-cookies", { dir =>
+            match copy_cookie_db(path.clone(), dir, "Cookies") {
+                .Ok(copy) => query_chrome_db(copy),
+                .Err(e) => ChromeDbRead { meta_version: 0, rows: [], error: .Some("Failed to copy Chrome cookie DB: ${e}") },
+            }
+        })?
+    } catch {
+        e => ChromeDbRead { meta_version: 0, rows: [], error: .Some("Failed to copy Chrome cookie DB: ${e}") },
+    }
+}
+
+fn query_chrome_db(path: str) -> ChromeDbRead needs { std.sys.Fs } {
     let db: bsqlite.Database = try {
         bsqlite.Database.open(path)?
     } catch {
@@ -1108,7 +1130,20 @@ pub fn read_chrome_db(path: str) -> ChromeDbRead needs { std.sys.Fs } {
     }
 }
 
-pub fn read_firefox_db(path: str, now_s: i64) -> FirefoxDbRead needs { std.sys.Fs } {
+pub fn read_firefox_db(path: str, now_s: i64) -> FirefoxDbRead needs { std.sys.Env, std.sys.Fs } {
+    try {
+        std.test.with_temp_dir_in(std.sys.Fs.resolve(std.sys.temp_dir())?, "bloodybird-cookies", { dir =>
+            match copy_cookie_db(path.clone(), dir, "cookies.sqlite") {
+                .Ok(copy) => query_firefox_db(copy, now_s),
+                .Err(e) => FirefoxDbRead { rows: [], error: .Some("Failed to copy Firefox cookie DB: ${e}") },
+            }
+        })?
+    } catch {
+        e => FirefoxDbRead { rows: [], error: .Some("Failed to copy Firefox cookie DB: ${e}") },
+    }
+}
+
+fn query_firefox_db(path: str, now_s: i64) -> FirefoxDbRead needs { std.sys.Fs } {
     let db: bsqlite.Database = try {
         bsqlite.Database.open(path)?
     } catch {
@@ -1210,6 +1245,56 @@ fn host_from_cookie_url(raw: str) -> str {
     }
 }
 
+/// Safari stores expiry as a double counting seconds since 2001-01-01.
+fn safari_expiry(bytes: [u8], at: u64) -> Option<i64> {
+    let low: u32 = match read_u32_le(bytes, at) { .Some(v) => v, .None => return .None }
+    let high: u32 = match read_u32_le(bytes, at + 4) { .Some(v) => v, .None => return .None }
+    let seconds: f64 = std.f64.from_bits((high.to_u64() << 32u64) | low.to_u64())
+    if !std.f64.is_finite(seconds) || seconds <= 0.0 || seconds > 1.0e15 {
+        return .None
+    }
+    .Some((seconds + 978_307_200.5).to_i64())
+}
+
+/// Keeps the unexpired `auth_token` / `ct0` cookies that belong to x.com or twitter.com.
+pub fn collect_safari_cookies(rows: Vec<BrowserCookie>, now_s: i64) -> Vec<BrowserCookie> {
+    let cookies: Vec<BrowserCookie> = []
+    let hosts: Vec<str> = twitter_hosts()
+    for row in rows {
+        if !(row.name == "auth_token" || row.name == "ct0") {
+            continue
+        }
+        let raw_domain: str = row.domain.clone() ?? ""
+        let domain: str = if raw_domain.starts_with(".") { raw_domain[1..].clone() } else { raw_domain.clone() }
+        if domain.len() == 0 || !host_matches_any(hosts, domain.clone()) {
+            continue
+        }
+        if row.expires is .Some(e) && e < now_s {
+            continue
+        }
+        cookies.push(BrowserCookie {
+            name: row.name.clone(),
+            value: row.value.clone(),
+            domain: .Some(domain),
+            path: row.path.clone(),
+            expires: row.expires,
+        })
+    }
+    dedupe_cookies(cookies)
+}
+
+/// The Safari result: `file` is the cookie file's bytes, `.None` when neither path exists.
+pub fn extract_safari_with(file: Option<Result<Vec<u8>, str>>, now_s: i64) -> BrowserCookieResult {
+    match file {
+        .None => BrowserCookieResult { cookies: [], warnings: ["Safari Cookies.binarycookies not found."] },
+        .Some(.Err(e)) => BrowserCookieResult { cookies: [], warnings: ["Failed to read Safari cookies: ${e}"] },
+        .Some(.Ok(bytes)) => BrowserCookieResult {
+            cookies: collect_safari_cookies(parse_binary_cookies(bytes.view_of()), now_s),
+            warnings: [],
+        },
+    }
+}
+
 /// Parses Safari's `Cookies.binarycookies` format into cookie rows. Malformed input yields the
 /// rows parsed so far (empty on a bad header).
 pub fn parse_binary_cookies(bytes: [u8]) -> Vec<BrowserCookie> {
@@ -1252,26 +1337,53 @@ pub fn parse_binary_cookies(bytes: [u8]) -> Vec<BrowserCookie> {
             let url_off: u32 = match read_u32_le(bytes, cookie_at + 16) { .Some(v) => v, .None => continue }
             let name_off: u32 = match read_u32_le(bytes, cookie_at + 20) { .Some(v) => v, .None => continue }
             let value_off: u32 = match read_u32_le(bytes, cookie_at + 28) { .Some(v) => v, .None => continue }
+            let path_off: u32 = match read_u32_le(bytes, cookie_at + 24) { .Some(v) => v, .None => continue }
             let name: str = match read_c_string(bytes, cookie_at + name_off.to_u64(), cookie_end) { .Some(v) => v, .None => continue }
             let value: str = match read_c_string(bytes, cookie_at + value_off.to_u64(), cookie_end) { .Some(v) => v, .None => continue }
             let url: str = match read_c_string(bytes, cookie_at + url_off.to_u64(), cookie_end) { .Some(v) => v, .None => "" }
-            out.push(BrowserCookie { name, value, domain: .Some(host_from_cookie_url(url)) })
+            let cookie_path: str = read_c_string(bytes, cookie_at + path_off.to_u64(), cookie_end) ?? "/"
+            out.push(BrowserCookie {
+                name,
+                value,
+                domain: .Some(host_from_cookie_url(url)),
+                path: .Some(cookie_path),
+                expires: safari_expiry(bytes, cookie_at + 40),
+            })
         }
         page_start = page_end
     }
     out
 }
 
-fn read_file_bytes(path: str) -> Option<Vec<u8>> needs { std.sys.Fs } {
+fn read_file(path: str) -> Result<Vec<u8>, str> needs { std.sys.Fs } {
     try {
-        let exists: bool = std.sys.Fs.exists(path)?
-        if !exists {
-            return .None
-        }
-        .Some(std.sys.Fs.read(path)?)
+        .Ok(std.sys.Fs.read(path)?)
     } catch {
-        std.sys.IoError { .. } => .None,
+        e => .Err("${e}"),
     }
+}
+
+/// A running browser holds its cookie DB locked, so, like the reference, read a copy of the DB
+/// and its WAL sidecars from a private temp directory that is removed afterwards.
+fn copy_cookie_db(path: str, dir: str, name: str) -> Result<str, str> needs { std.sys.Fs } {
+    let copy: str = std.path.join(dir, name)
+    try {
+        let _ = std.sys.Fs.copy_file(path, copy.clone())?
+    } catch {
+        e => return .Err("${e}"),
+    }
+    for suffix in ["-wal", "-shm"] {
+        let sidecar: str = "${path}${suffix}"
+        if path_exists(sidecar.clone()) {
+            let _ = try {
+                std.sys.Fs.copy_file(sidecar, "${copy}${suffix}")?
+                true
+            } catch {
+                std.sys.IoError { .. } => false,
+            }
+        }
+    }
+    .Ok(copy)
 }
 
 fn safari_cookie_paths(home: str) -> Vec<str> {
@@ -1331,27 +1443,18 @@ pub layer BrowserCookieProvider.Live: BrowserCookieProvider needs { std.sys.Env,
         let home: Option<str> = std.sys.Env.var("HOME")
         match source {
             bloodybird.lib.config.CookieSource.Safari => {
-                match home {
-                    .Some(h) => {
-                        let paths: Vec<str> = safari_cookie_paths(h)
-                        for i in 0..paths.len() {
-                            match read_file_bytes(paths[i]) {
-                                .Some(bytes) => {
-                                    let cookies: Vec<BrowserCookie> = parse_binary_cookies(bytes.view_of())
-                                    if cookies.len() > 0 {
-                                        return BrowserCookieResult { cookies, warnings: [] }
-                                    }
-                                },
-                                .None => (),
-                            }
-                        }
-                        BrowserCookieResult {
-                            cookies: [],
-                            warnings: ["Safari cookies database not found or unreadable."],
-                        }
-                    },
-                    .None => BrowserCookieResult { cookies: [], warnings: ["HOME is not set; cannot locate Safari cookies."] },
+                let h: str = match home {
+                    .Some(v) => v,
+                    .None => return BrowserCookieResult { cookies: [], warnings: ["HOME is not set; cannot locate Safari cookies."] },
                 }
+                let file: Option<Result<Vec<u8>, str>> = .None
+                for path in safari_cookie_paths(h) {
+                    if path_exists(path.clone()) {
+                        file = .Some(read_file(path.clone()))
+                        break
+                    }
+                }
+                extract_safari_with(file, current_unix_seconds())
             },
             bloodybird.lib.config.CookieSource.Chrome => {
                 let h: str = match home {
@@ -1363,7 +1466,8 @@ pub layer BrowserCookieProvider.Live: BrowserCookieProvider needs { std.sys.Env,
                 } catch {
                     std.sys.IoError { .. } => ".",
                 }
-                let db_path: Option<str> = resolve_chrome_cookies_db(h, cwd, chrome_profile, { p => path_exists(p) }, { p => path_is_file(p) })
+                let profile: Option<str> = profile_or_env(chrome_profile, std.sys.Env.var("SWEET_COOKIE_CHROME_PROFILE"))
+                let db_path: Option<str> = resolve_chrome_cookies_db(h, cwd, profile, { p => path_exists(p) }, { p => path_is_file(p) })
                 let path: str = match db_path {
                     .Some(p) => p,
                     .None => return BrowserCookieResult { cookies: [], warnings: ["Chrome cookies database not found."] },
@@ -1387,7 +1491,8 @@ pub layer BrowserCookieProvider.Live: BrowserCookieProvider needs { std.sys.Env,
                     .Some(v) => v,
                     .None => return BrowserCookieResult { cookies: [], warnings: ["HOME is not set; cannot locate Firefox cookies."] },
                 }
-                let db_path: Option<str> = resolve_firefox_cookies_db(h, firefox_profile, { p => path_exists(p) }, { p => list_subdirs(p) })
+                let profile: Option<str> = profile_or_env(firefox_profile, std.sys.Env.var("SWEET_COOKIE_FIREFOX_PROFILE"))
+                let db_path: Option<str> = resolve_firefox_cookies_db(h, profile, { p => path_exists(p) }, { p => list_subdirs(p) })
                 let path: str = match db_path {
                     .Some(p) => p,
                     .None => return BrowserCookieResult { cookies: [], warnings: ["Firefox cookies database not found."] },

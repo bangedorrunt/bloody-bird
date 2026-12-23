@@ -1,0 +1,25 @@
+{
+ "argv": [
+  "whoami",
+  "x"
+ ],
+ "env": {
+  "AUTH_TOKEN": "test_auth_token",
+  "CT0": "test_ct0_token"
+ },
+ "tty": false,
+ "files": {},
+ "replies": [],
+ "expect": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "error: too many arguments for 'whoami'. Expected 0 arguments but got 1.\n",
+  "transcript": [
+   {
+    "stream": "err",
+    "text": "error: too many arguments for 'whoami'. Expected 0 arguments but got 1.\n"
+   }
+  ],
+  "requests": []
+ }
+}

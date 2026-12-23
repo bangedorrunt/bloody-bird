@@ -1,0 +1,24 @@
+{
+ "argv": [
+  "--version"
+ ],
+ "env": {
+  "AUTH_TOKEN": "test_auth_token",
+  "CT0": "test_ct0_token"
+ },
+ "tty": false,
+ "files": {},
+ "replies": [],
+ "expect": {
+  "code": 0,
+  "stdout": "0.8.0\n",
+  "stderr": "",
+  "transcript": [
+   {
+    "stream": "out",
+    "text": "0.8.0\n"
+   }
+  ],
+  "requests": []
+ }
+}

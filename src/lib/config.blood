@@ -122,7 +122,10 @@ pub fn config_from_value(v: bloodybird.lib.json5.Value) -> BirdConfig {
 pub fn parse_config(raw: str) -> Result<BirdConfig, ConfigError> {
     match bloodybird.lib.json5.parse(raw) {
         .Ok(v) => .Ok(config_from_value(v)),
-        .Err(e) => .Err(ConfigError.Parse { message: e.message, position: e.position }),
+        .Err(e) => .Err(ConfigError.Parse {
+            message: bloodybird.lib.json5.reference_message(raw, e.position),
+            position: e.position,
+        }),
     }
 }
 
@@ -174,7 +177,7 @@ fn parse_file(file: ConfigFile, mut warnings: Vec<str>) -> BirdConfig {
             .Ok(c) => c,
             .Err(e) => {
                 let message: str = match e {
-                    ConfigError.Parse { message, position } => "Failed to parse config at ${file.path}: ${message} (at byte ${position})",
+                    ConfigError.Parse { message, .. } => "Failed to parse config at ${file.path}: ${message}",
                 }
                 warnings.push(message)
                 BirdConfig {}

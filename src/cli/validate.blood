@@ -37,9 +37,14 @@ priv fn validate_user_tweets_count(raw: Option<str>) -> Result<u64, str> {
     .Ok(count)
 }
 
+/// Mirrors the positive check of `parsePositiveIntFlag(cmdOpts.maxPages, '--max-pages')`.
+pub fn validate_user_tweets_max_pages_positive(raw: Option<str>) -> Result<Option<u64>, str> {
+    bloodybird.cli.pagination.parse_positive_int_flag(raw, "--max-pages")
+}
+
 /// Mirrors the `user-tweets` max-pages validation (positive, max 10).
 pub fn validate_user_tweets_max_pages(raw: Option<str>) -> Result<Option<u64>, str> {
-    match bloodybird.cli.pagination.parse_positive_int_flag(raw, "--max-pages") {
+    match validate_user_tweets_max_pages_positive(raw) {
         .Ok(.Some(v)) => {
             if v > 10 {
                 .Err("Invalid --max-pages. Expected a positive integer (max: 10).")

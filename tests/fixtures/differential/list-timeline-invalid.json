@@ -1,0 +1,26 @@
+{
+ "argv": [
+  "list-timeline",
+  "abc",
+  "--plain"
+ ],
+ "env": {
+  "AUTH_TOKEN": "test_auth_token",
+  "CT0": "test_ct0_token"
+ },
+ "tty": false,
+ "files": {},
+ "replies": [],
+ "expect": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "[err] Invalid list ID or URL. Expected numeric ID or https://x.com/i/lists/<id>.\n",
+  "transcript": [
+   {
+    "stream": "err",
+    "text": "[err] Invalid list ID or URL. Expected numeric ID or https://x.com/i/lists/<id>.\n"
+   }
+  ],
+  "requests": []
+ }
+}

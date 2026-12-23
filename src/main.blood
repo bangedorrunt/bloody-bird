@@ -101,55 +101,99 @@ fn dispatch(
     2
 }
 
+/// One CLI invocation: everything `main` reads from the process, so tests can replay it.
+pub struct Invocation {
+    pub args: Vec<str>
+    pub env: Map<str, str>
+    pub cwd: str
+    pub is_tty: bool
+    pub version: str
+}
+
 fn run() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Clock, std.sys.Random, bloodybird.lib.transport.Transport, bloodybird.lib.cookies.BrowserCookieProvider } {
-    let args: Vec<str> = std.os.args()
     let version: str = bloodybird.lib.version.get_cli_version(
         std.sys.Env.var_non_empty("BIRD_VERSION"),
         std.sys.Env.var_non_empty("BIRD_GIT_SHA"),
     )
+    let env: Map<str, str> = Map.new()
+    let vars: Vec<(str, str)> = std.sys.Env.vars()
+    for i in 0..vars.len() {
+        env.insert(vars[i].0.clone(), vars[i].1.clone())
+    }
+    let cwd: str = try {
+        std.sys.Fs.resolve(".")?
+    } catch {
+        std.sys.IoError { .. } => ".",
+    }
+    let invocation: Invocation = Invocation { args: std.os.args(), env, cwd, is_tty: std.sys.Stdio.is_tty(1), version }
+    let sink: bloodybird.cli.shared.CliSink = bloodybird.cli.shared.CliSink {}
+    let code: u8 = run_cli(invocation, mut sink)
+    for i in 0..sink.chunks.len() {
+        if sink.chunks[i].is_err {
+            write_stderr(sink.chunks[i].text)
+        } else {
+            write_stdout(sink.chunks[i].text)
+        }
+    }
+    code
+}
+
+/// Runs one invocation against the provided effects and collects its output in `sink`.
+pub fn run_cli(invocation: Invocation, mut sink: bloodybird.cli.shared.CliSink) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random, bloodybird.lib.transport.Transport, bloodybird.lib.cookies.BrowserCookieProvider } {
+    let args: Vec<str> = invocation.args.clone()
+    let version: str = invocation.version.clone()
+    let env: Map<str, str> = invocation.env.clone()
+    let home: str = env.get_cloned("HOME") ?? ""
+    let cwd: str = invocation.cwd.clone()
+    let is_tty: bool = invocation.is_tty
+    env.insert("PWD", cwd.clone())
+    let config_load: bloodybird.lib.config.ConfigLoad = bloodybird.lib.config.load_config_in(home, cwd)
+    let normalized: Vec<str> = if args.len() > 0 && args[0] == "--" {
+        let out: Vec<str> = []
+        for i in 1..args.len() {
+            out.push(args[i].clone())
+        }
+        out
+    } else {
+        args.clone()
+    }
+    let raw_output: bloodybird.lib.output.OutputConfig = bloodybird.lib.output.resolve_output_config_from_argv(normalized, env.clone(), is_tty)
+    let raw_colors: bloodybird.cli.colors.CliColors = bloodybird.cli.colors.CliColors { enabled: is_tty && raw_output.color }
+    for i in 0..config_load.warnings.len() {
+        let prefix: str = bloodybird.cli.colors.status_prefix_colored(bloodybird.lib.output.StatusKind.Warn, raw_output)
+        let line: str = raw_colors.muted("${prefix}${config_load.warnings[i]}")
+        sink.err_line(line)
+    }
     match bloodybird.cli.program.parse_invocation(args) {
         .Ok(p) => {
-            let env: Map<str, str> = Map.new()
-            let vars: Vec<(str, str)> = std.sys.Env.vars()
-            for i in 0..vars.len() {
-                env.insert(vars[i].0.clone(), vars[i].1.clone())
-            }
-            let home: str = env.get_cloned("HOME") ?? ""
-            let cwd: str = try {
-                std.sys.Fs.resolve(".")?
-            } catch {
-                std.sys.IoError { .. } => ".",
-            }
-            env.insert("PWD", cwd.clone())
-            let config_load: bloodybird.lib.config.ConfigLoad = bloodybird.lib.config.load_config_in(home, cwd)
-            let is_tty: bool = std.sys.Stdio.is_tty(1)
-            let ctx: bloodybird.cli.shared.CliContext = bloodybird.cli.shared.create_cli_context(p.clone(), env, config_load.config.clone(), is_tty)
-            for i in 0..config_load.warnings.len() {
-                let line: str = ctx.colors.muted("${ctx.p(bloodybird.lib.output.StatusKind.Warn)}${config_load.warnings[i]}")
-                write_stderr("${line}\n")
+            if p.help_error {
+                let text: str = bloodybird.cli.program.render_root_help(version, raw_colors)
+                sink.chunks.push(bloodybird.cli.shared.OutputChunk { is_err: true, text })
+                return 1
             }
             if p.help {
                 let target: Option<str> = if p.command.len() > 0 { .Some(p.command.clone()) } else { .None }
-                let text: str = match bloodybird.cli.program.render_help_for(target, version, ctx.colors) {
+                let text: str = match bloodybird.cli.program.render_help_for(target, version, raw_colors) {
                     .Ok(t) => t,
                     .Err(e) => "${e}\n",
                 }
-                write_stdout(text)
+                sink.out_raw(text)
                 return 0
             }
             if p.version {
-                write_stdout("${version}\n")
+                sink.out_line(version)
                 return 0
             }
-            let sink: bloodybird.cli.shared.CliSink = bloodybird.cli.shared.CliSink {}
-            let code: u8 = dispatch(p.clone(), ctx.clone(), mut sink)
-            write_stdout(sink.stdout())
-            write_stderr(sink.stderr())
-            code
+            let ctx: bloodybird.cli.shared.CliContext = bloodybird.cli.shared.create_cli_context(p.clone(), env, config_load.config.clone(), is_tty)
+            dispatch(p.clone(), ctx, mut sink)
         },
         .Err(e) => {
-            write_stderr("error: ${e.message}\n")
-            2
+            if e.message.starts_with("Invalid --cookie-source") {
+                sink.err_line("Error: ${e.message}")
+            } else {
+                sink.err_line("error: ${e.message}")
+            }
+            1
         },
     }
 }

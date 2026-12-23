@@ -58,7 +58,10 @@ pub fn run_user_tweets(
             return 2
         },
     }
-    let creds: bloodybird.lib.cookies.CookieExtractionResult = bloodybird.cli.shared.resolve_credentials_and_warn(parsed.clone(), ctx.clone(), mut sink)
+    let creds: bloodybird.lib.cookies.CookieExtractionResult = match bloodybird.cli.shared.resolve_credentials_and_warn(parsed.clone(), ctx.clone(), mut sink) {
+        .Some(found) => found,
+        .None => return 1,
+    }
     if !bloodybird.cli.shared.cookies_complete(creds.cookies.clone()) {
         sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}Missing required credentials")
         return 1

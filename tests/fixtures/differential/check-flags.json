@@ -1,0 +1,26 @@
+{
+ "argv": [
+  "check",
+  "--plain",
+  "--auth-token",
+  "abcdefghijklmnop",
+  "--ct0",
+  "qrstuvwxyz012345"
+ ],
+ "env": {},
+ "tty": false,
+ "files": {},
+ "replies": [],
+ "expect": {
+  "code": 0,
+  "stdout": "[info] Credential check\n────────────────────────────────────────\n[ok] auth_token: abcdefghij...\n[ok] ct0: qrstuvwxyz...\nsource: CLI argument\n\n[ok] Ready to tweet!\n",
+  "stderr": "",
+  "transcript": [
+   {
+    "stream": "out",
+    "text": "[info] Credential check\n────────────────────────────────────────\n[ok] auth_token: abcdefghij...\n[ok] ct0: qrstuvwxyz...\nsource: CLI argument\n\n[ok] Ready to tweet!\n"
+   }
+  ],
+  "requests": []
+ }
+}

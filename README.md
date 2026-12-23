@@ -2,21 +2,24 @@
 
 A Blood port of [bird-tweet-cli](https://github.com/BunsDev/bird-tweet-cli) (`@steipete/bird` v0.8.0, MIT).
 
-**Status: Phase 4a** — all 24 commands are wired end to end, and browser cookie
-extraction now covers Safari, Chrome, Brave, and Firefox behind injectable seams
-(`KeychainProvider` and `BrowserCookieProvider`). Chrome/Brave/Firefox SQLite
-stores are read with `bsqlite`; Chromium v10/v11 cookies are decrypted with a pure
-Blood AES-128-CBC + PBKDF2-HMAC-SHA1 implementation. The live network tests from
-`tests/live/live.test.ts` and `tests/live/live-all.test.ts` are ported and gated by
-`BIRD_LIVE=1`, and `.github/workflows/ci.yml` runs the offline gates. Eleven
-`pkg/verify` models cover the stateful protocols. The remaining gaps are listed
-below.
+**Status: Phase 4b — complete port.** All 24 commands are wired end to end and
+parity-audited against the vendored TypeScript reference: flags, defaults,
+validation wording, stdout/stderr interleaving, colors, JSON shapes, exit codes,
+help text, and browser cookie extraction (Safari, Chrome, Brave, Firefox). The
+offline gates (`blood check`, `blood test`, `blood lint src`, `blood build`) are
+green. Verification combines 11 `pkg/verify` state-machine models (each with
+planted-bug mutation checks, conformance over the real pure code, a broken-SUT
+check, and an honest `Survives` check), a 217-case differential harness that
+replays the TypeScript CLI's recorded behaviour, 25 help-output fixtures, and a
+1000-case JSON5 reference table. The remaining gaps are listed at the end.
 
 ## Requirements
 
 - Blood 0.0.19 (`export PATH="$HOME/.blood/bin:$PATH"`).
 - No other runtime dependencies. `pkg/verify` is resolved as a test dependency from
   the Blood package registry (cached under `.blood/pkgs/`).
+- Node.js is only needed to re-record the differential fixtures from the
+  TypeScript reference; the port itself and its tests do not use it.
 
 ## Build, test, lint
 
@@ -24,9 +27,8 @@ below.
 export PATH="$HOME/.blood/bin:$PATH"
 
 blood check          # type/ownership/effect check
-blood test           # 620 tests (unit, property, model conformance, mutation)
+blood test           # 637 tests (unit, property, model conformance, mutation, differential)
 blood lint src       # 0 warnings (advice only)
-blood lint           # includes pkg/verify advice (does not fail the exit code)
 blood build          # builds ./bloodybird
 ```
 
@@ -50,31 +52,32 @@ test fixtures are ported from this snapshot; do not invent new behavior.
 
 | Path | Contents |
 | --- | --- |
-| `src/main.blood` | Entry: `--help`, `--version`, config/env setup, dispatch for all 24 commands. |
+| `src/main.blood` | Entry: `Invocation`/`run_cli` seam, `--help`, `--version`, config/env setup, dispatch for all 24 commands. |
 | `src/lib/ascii.blood` | ASCII helpers used by extractors and formatting. |
+| `src/lib/jsstr.blood` | JavaScript string semantics: UTF-16 length, slice, prefix (surrogate-safe). |
 | `src/lib/extract_tweet_id.blood` | Tweet ID extraction from IDs/URLs (mirrors `looksLikeTweetInput` quirks). |
 | `src/lib/extract_list_id.blood` | List ID extraction from IDs/URLs. |
 | `src/lib/extract_bookmark_folder_id.blood` | Bookmark folder (collection) ID extraction. |
 | `src/lib/normalize_handle.blood` | `@handle` normalization. |
 | `src/lib/cli_args.blood` | Shorthand invocation resolution (`bird <tweet-id-or-url>`). |
-| `src/lib/jsnum.blood` | JS `parseInt` / `Number` prefix semantics. |
+| `src/lib/jsnum.blood` | JS `parseInt` / `Number` prefix semantics and `String(number)`. |
 | `src/lib/paginate_cursor.blood` | `Paginator<T>` state machine and sync `paginate_cursor` driver. |
 | `src/lib/thread_filters.blood` | Thread metadata, full-chain and author-only filters. |
 | `src/lib/output.blood` | Output formatting helpers (plain/JSON/emoji modes). |
 | `src/lib/date.blood` | ISO and Twitter date parsing to epoch ms. |
-| `src/lib/json5.blood` | JSON5 subset parser/stringifier and `Value`. |
+| `src/lib/json5.blood` | JSON5 parser/stringifier with the reference package's error messages. |
 | `src/lib/config.blood` | `BirdConfig`, JSON5 config parsing/merge, env precedence, cookie/credential resolution. |
 | `src/lib/version.blood` | Version resolution (`BIRD_VERSION`, `BIRD_GIT_SHA`, package files, git metadata). |
 | `src/cli/program.blood` | 24-command registry, global options, parser, defaults, help rendering. |
 | `src/cli/pagination.blood` | `--all` / `--cursor` / `--max-pages` / `--delay` flag parsing. |
 | `src/cli/validate.blood` | Command/option validation. |
-| `src/cli/shared.blood` | MIME detection, media spec validation, and `load_media` for `--media`/`--alt`. |
-| `src/cli/colors.blood` | ANSI `CliColors` and colored status/label prefixes. |
+| `src/cli/shared.blood` | MIME detection, media spec validation, `load_media`, `CliSink`/`CliContext`, credential resolution. |
+| `src/cli/colors.blood` | ANSI `CliColors` and colored status/label prefixes (kleur v4 close order). |
 | `src/data/query_ids.blood` | 18 GraphQL query IDs. |
 | `src/data/features.blood` | Global and list feature-flag sets, merge/apply overrides. |
 | `src/types/tweet.blood` | `Author`, `MediaKind`, `TweetMedia`, `Article`, `Tweet`, `ThreadPosition`, `TweetWithMeta`. |
 | `src/lib/transport.blood` | `Transport` service, `Transport.Fake` scripted layer, `Transport.Live` over `pkg/http`, multipart encoding. |
-| `src/lib/cookies.blood` | Pure credential resolution (`resolve_credentials_with`), `KeychainProvider` and `BrowserCookieProvider` services/layers, Safari binarycookies parser, Chrome/Brave/Firefox SQLite readers, Chromium cookie decryption, host matching, dedupe. |
+| `src/lib/cookies.blood` | Pure credential resolution (`resolve_credentials_with`), `KeychainProvider` and `BrowserCookieProvider` services/layers, Safari binarycookies parser/filter, Chrome/Brave/Firefox SQLite readers over temp snapshots, Chromium cookie decryption, host matching, dedupe. |
 | `src/lib/aes_cbc.blood` | Pure AES-128-CBC decrypt, PKCS7 unpadding, PBKDF2-HMAC-SHA1 Chromium key derivation, S-box tables. |
 | `src/lib/runtime_query_ids.blood` | Query-ID snapshot parse/serialize, pure store state machine, effectful `QueryIdStore`, bundle/operation scanners. |
 | `src/lib/runtime_features.blood` | Feature override loading/merging, cache path, JSON serialization, refresh. |
@@ -99,8 +102,8 @@ test fixtures are ported from this snapshot; do not invent new behavior.
 | `src/lib/twitter_client_media.blood` | Media upload: MIME category, chunking, INIT/APPEND/FINALIZE forms, processing-status polling, alt-text metadata. |
 | `src/lib/twitter_client_follow.blood` | Follow/unfollow: REST two-host fallback, GraphQL `CreateFriendship`/`DestroyFriendship` fallback, 404 refresh/retry. |
 | `src/lib/twitter_client_news.blood` | Explore tab timelines, news item parsing, pure `merge_news_tabs`, optional related-tweet enrichment. |
-| `src/lib/json_out.blood` | camelCase JSON serializers for tweets, users, lists, news, and about profiles. |
-| `src/lib/test_support_tests.blood` | Shared fixtures for tests (fake transport, GraphQL bodies, env/cache helpers). |
+| `src/lib/json_out.blood` | camelCase JSON serializers for tweets, users, lists, news, and about profiles (field order matches the TS object literals). |
+| `src/lib/test_support_tests.blood` | Shared fixtures for tests (fake transport, GraphQL bodies, env/cache helpers, sink stream readers). |
 | `src/cli/render.blood` | Tweet/user/list/news/about rendering, post-count formatting, thread metadata output. |
 | `src/commands/read.blood` | `read`, `replies`, `thread` handlers. |
 | `src/commands/search.blood` | `search`, `mentions` handlers. |
@@ -117,6 +120,11 @@ test fixtures are ported from this snapshot; do not invent new behavior.
 | `src/commands/unbookmark.blood` | `unbookmark` handler. |
 | `src/commands/follow.blood` | `follow` and `unfollow` handlers. |
 | `src/commands/commands_tests.blood` | End-to-end command tests over the fake transport. |
+| `src/differential_tests.blood` | Replays every recorded differential case through `run_cli` and compares exit code, transcript, and requests. |
+| `scripts/differential/` | `stub.mjs` (scripted `fetch` + transcript recorder), `builders.mjs`, `cases.mjs` (217 cases), `record.mjs` (records the TS CLI), `json5.mjs` (records the `json5` package table). |
+| `tests/fixtures/differential/` | 217 recorded reference runs (argv, env, files, replies, expected code/stdout/stderr/transcript/requests). |
+| `tests/fixtures/help/` | 25 help-output fixtures (root + 24 commands) from the TS reference. |
+| `tests/fixtures/json5_reference.json` | 1000 JSON5 inputs with the reference package's accept/reject decision, value, and error message. |
 | `src/verify/pagination_model.blood` | `pkg/verify` model, SUT adapter, broken SUTs, invariants. |
 | `src/verify/pagination_model_tests.blood` | Exhaustive exploration, conformance, mutation checks. |
 | `src/verify/cookie_model.blood` | Cookie resolution model + SUT over `resolve_credentials_with`; planted bugs: env skip, browser skip, missing warnings. |
@@ -128,7 +136,7 @@ test fixtures are ported from this snapshot; do not invent new behavior.
 | `src/verify/media_upload_model.blood` | Media upload model + SUT over `media_category_for_mime`, forms, processing poll, metadata; planted bugs: unsupported mime, skip append, ignore failed processing, skip metadata, ignore init failure. |
 | `src/verify/posting_model.blood` | Tweet/reply creation model + SUT over `create_tweet_outcome`, variables/input/forms, status fallback; planted bugs: retry non-404, retry without refresh, no retry on 404, ignore 226, skip bare, fallback success. |
 | `src/verify/follow_model.blood` | Follow/unfollow model + SUT over REST two-host fallback, GraphQL fallback, 404 refresh/retry; planted bugs: skip second host, retry without refresh, no retry after 404, rest terminal success, graphql error success, skip graphql fallback. |
-| `src/verify/browser_cookie_model.blood` | Browser cookie extraction model + SUT over `extract_chrome_with` / `extract_firefox_with` / Safari result handling; covers source, profile modes, DB states, keychain states, row modes, Brave flag; 8 planted bugs. |
+| `src/verify/browser_cookie_model.blood` | Browser cookie extraction model + SUT over `extract_chrome_with` / `extract_firefox_with` / `extract_safari_with`; covers source, profile modes, DB states, keychain states, row modes, Brave flag; 8 planted bugs. |
 | `src/live/live_support.blood` | Shared helpers for the opt-in live CLI tests (env/args, CLI invocation, whoami/tweet/list resolution, JSON assertions, home retry). |
 | `src/live/live_tests.blood` | Port of `tests/live/live.test.ts` (18 tests, skipped unless `BIRD_LIVE=1`). |
 | `src/live/live_all_tests.blood` | Port of `tests/live/live-all.test.ts` (23 tests, skipped unless `BIRD_LIVE=1`). |
@@ -137,13 +145,50 @@ test fixtures are ported from this snapshot; do not invent new behavior.
 Every module has a sibling `*_tests.blood` with unit tests, fixtures ported from the
 TS tests, and `verify.property` properties where the input space is large.
 
+## Parity matrix
+
+Every command is covered by the differential harness (217 recorded cases; the
+per-command count is in parentheses) and by unit/command tests. The model column
+names the `pkg/verify` model that covers the command's stateful protocol.
+
+| Command | TS source | Blood source | Tests | Model |
+| --- | --- | --- | --- | --- |
+| `tweet` (17) | `commands/post.ts`, `lib/twitter-client-posting.ts`, `twitter-client-media.ts` | `commands/post.blood`, `lib/twitter_client_posting.blood`, `twitter_client_media.blood` | `commands_tests`, `twitter_client_posting_tests`, `twitter_client_media_tests` | `posting_model`, `media_upload_model` |
+| `reply` (4) | `commands/post.ts`, `lib/twitter-client-posting.ts` | `commands/post.blood`, `lib/twitter_client_posting.blood` | `commands_tests`, `twitter_client_posting_tests` | `posting_model`, `retry_404_model` |
+| `query-ids` (2) | `commands/query-ids.ts`, `lib/runtime-query-ids.ts`, `runtime-features.ts` | `commands/query_ids.blood`, `lib/runtime_query_ids.blood`, `runtime_features.blood` | `runtime_query_ids_tests`, `runtime_features_tests` | `query_id_cache_model` |
+| `read` (30) | `commands/read.ts`, `lib/twitter-client-tweet-detail.ts` | `commands/read.blood`, `lib/twitter_client_tweet_detail.blood` | `commands_tests`, `twitter_client_tweet_detail_tests` | `retry_404_model`, `thread_filter_model` |
+| `replies` (14) | `commands/read.ts`, `lib/twitter-client-tweet-detail.ts` | `commands/read.blood`, `lib/twitter_client_tweet_detail.blood` | `commands_tests`, `twitter_client_tweet_detail_tests` | `read_pagination_model`, `retry_404_model` |
+| `thread` (7) | `commands/read.ts`, `lib/twitter-client-tweet-detail.ts`, `lib/thread-filters.ts` | `commands/read.blood`, `lib/twitter_client_tweet_detail.blood`, `thread_filters.blood` | `commands_tests`, `thread_filters_tests` | `thread_filter_model`, `read_pagination_model` |
+| `search` (13) | `commands/search.ts`, `lib/twitter-client-search.ts` | `commands/search.blood`, `lib/twitter_client_search.blood` | `commands_tests`, `twitter_client_search_tests` | `retry_404_model`, `read_pagination_model` |
+| `mentions` (7) | `commands/search.ts`, `lib/twitter-client-search.ts` | `commands/search.blood`, `lib/twitter_client_search.blood` | `commands_tests`, `twitter_client_search_tests` | `retry_404_model` |
+| `bookmarks` (20) | `commands/bookmarks.ts`, `lib/twitter-client-timelines.ts` | `commands/bookmarks.blood`, `lib/twitter_client_timelines.blood` | `commands_tests`, `twitter_client_timelines_tests` | `read_pagination_model` |
+| `unbookmark` (3) | `commands/unbookmark.ts`, `lib/twitter-client-bookmarks.ts` | `commands/unbookmark.blood`, `lib/twitter_client_bookmarks.blood` | `commands_tests`, `twitter_client_bookmarks_tests` | — (single mutation) |
+| `follow` (6) | `commands/follow.ts`, `lib/twitter-client-follow.ts` | `commands/follow.blood`, `lib/twitter_client_follow.blood` | `commands_tests`, `twitter_client_follow_tests` | `follow_model` |
+| `unfollow` (1) | `commands/follow.ts`, `lib/twitter-client-follow.ts` | `commands/follow.blood`, `lib/twitter_client_follow.blood` | `commands_tests`, `twitter_client_follow_tests` | `follow_model` |
+| `following` (13) | `commands/users.ts`, `lib/twitter-client-users.ts` | `commands/users.blood`, `lib/twitter_client_users.blood` | `commands_tests`, `twitter_client_users_tests` | `read_pagination_model` |
+| `followers` (2) | `commands/users.ts`, `lib/twitter-client-users.ts` | `commands/users.blood`, `lib/twitter_client_users.blood` | `commands_tests`, `twitter_client_users_tests` | `read_pagination_model` |
+| `likes` (6) | `commands/users.ts`, `lib/twitter-client-timelines.ts` | `commands/users.blood`, `lib/twitter_client_timelines.blood` | `commands_tests`, `twitter_client_timelines_tests` | `read_pagination_model` |
+| `lists` (7) | `commands/lists.ts`, `lib/twitter-client-lists.ts` | `commands/lists.blood`, `lib/twitter_client_lists.blood` | `commands_tests`, `twitter_client_lists_tests` | — (single page) |
+| `list-timeline` (8) | `commands/lists.ts`, `lib/twitter-client-lists.ts` | `commands/lists.blood`, `lib/twitter_client_lists.blood` | `commands_tests`, `twitter_client_lists_tests` | `read_pagination_model` |
+| `home` (7) | `commands/home.ts`, `lib/twitter-client-home.ts` | `commands/home.blood`, `lib/twitter_client_home.blood` | `commands_tests`, `twitter_client_home_tests` | `read_pagination_model` |
+| `user-tweets` (12) | `commands/user-tweets.ts`, `lib/twitter-client-user-tweets.ts` | `commands/user_tweets.blood`, `lib/twitter_client_user_tweets.blood` | `commands_tests`, `twitter_client_user_tweets_tests` | `read_pagination_model` |
+| `news` / `trending` (11) | `commands/news.ts`, `lib/twitter-client-news.ts` | `commands/news.blood`, `lib/twitter_client_news.blood` | `commands_tests`, `twitter_client_news_tests` | `news_merge_model` |
+| `help` (2) | `commands/help.ts`, `cli/program.ts` | `commands/help.blood`, `cli/program.blood` | `program_tests` (25 help fixtures) | — |
+| `whoami` (7) | `commands/users.ts`, `lib/twitter-client-user-lookup.ts` | `commands/users.blood`, `lib/twitter_client_user_lookup.blood` | `commands_tests`, `twitter_client_user_lookup_tests` | — |
+| `check` (6) | `commands/check.ts`, `lib/cookies.ts` | `commands/check.blood`, `lib/cookies.blood` | `cookies_tests` | `cookie_model`, `browser_cookie_model` |
+| `about` (6) | `commands/users.ts`, `lib/twitter-client-user-lookup.ts` | `commands/users.blood`, `lib/twitter_client_user_lookup.blood` | `commands_tests`, `twitter_client_user_lookup_tests` | — |
+
+Argument errors, unknown commands, `--version`, and the bare invocation are also
+recorded (`err-no-command`, `err-unknown-command`, `version`, `bare`), as are
+config parsing, invalid `--cookie-source`, and missing-credential paths.
+
 ## Conventions
 
 - **Namespaces** match the path: `bloodybird.lib.*`, `bloodybird.cli.*`,
   `bloodybird.data.*`, `bloodybird.types.*`, `bloodybird.verify.*`. Blood has no
-  imports; use qualified paths. Two protocol models (`query_id_cache_model` and
-  `retry_404_model`) share their module's namespace so they can bind private pure
-  helpers directly.
+  imports; use qualified paths. Three protocol models (`query_id_cache_model`,
+  `retry_404_model`, `browser_cookie_model`) share their module's namespace so they
+  can bind private pure helpers directly.
 - **No production `.unwrap()` / `.expect()`** (the compiler denies them in library
   code; tests are exempt). Failures are typed enums or `Result` with contextual
   messages; user-facing errors are sanitized.
@@ -167,74 +212,94 @@ TS tests, and `verify.property` properties where the input space is large.
   - Config merge is shallow: local keys override global keys.
   - Env precedence is option > config > env.
   - `NO_COLOR` presence (even empty) disables color; `TERM=dumb` disables color.
+  - kleur v4 closes nested styles in reverse order (`\x1b[22m\x1b[39m` for bold+color).
+  - An invalid `--cookie-source` or config `cookieSource` throws uncaught in the
+    reference; the port prints `Error: <message>` and exits 1.
+  - JSON5 parse errors use the `json5` package's `JSON5: invalid ... at line:col`
+    wording (UTF-16 columns, end-of-input at `column + 1`).
+  - `lists --json` emits `createdAt` as a number when the API sends a numeric
+    `created_at` (the TS object keeps the raw value).
+  - Safari cookie warnings are `Safari Cookies.binarycookies not found.` and
+    `Failed to read Safari cookies: <error>`; Chrome/Firefox DBs are read from a
+    temp snapshot (with `-wal`/`-shm` sidecars) so a locked browser DB still reads.
+  - `SWEET_COOKIE_CHROME_PROFILE` / `SWEET_COOKIE_FIREFOX_PROFILE` are consulted
+    when no profile flag/config is given.
 
 ## Verification harness (`pkg/verify`)
 
-`src/verify/pagination_model.blood` models the cursor pagination protocol over a
-fixed 4-page script plus a self-looping cursor:
+Eleven models cover the stateful protocols. Each model file holds the abstract
+machine (`@derive(Eq, Ord, Hash, Copy)` state, action enum, `bug` selector) and a
+SUT adapter that calls the real pure functions; each `*_model_tests.blood` runs:
 
-- `PagState` / `PagAct` / `PaginationModel` — abstract machine with `fail_at`
-  (0 = no failure, 1..4 = page that fails) and `bug` (0 honest, 1 skip dedup,
-  2 maxPages off-by-one).
-- `PaginationSut` wraps the real `bloodybird.lib.paginate_cursor.Paginator` and
-  translates model actions to real calls; `BrokenPaginationSut` variants are the
-  planted-bug SUTs.
-- Invariants: `items` (deduped length matches model), `pages` (never exceeds
-  `max_pages`), `failed` (error propagation), `done` (terminal state).
+1. Exhaustive `try_explore` (asserting a non-empty state/edge graph) and
+   `try_conform` against the real SUT.
+2. `verify.breaks` mutation checks for every planted bug, each asserting
+   `Caught` with the expected operation and invariant/`ConformDrift` kind.
+3. A broken-SUT conformance check (`Broken*Sut`) proving drift is detected.
+4. An honest-proof `Survives` check so the mutation gate is not vacuous.
 
-`src/verify/pagination_model_tests.blood` runs:
+| Model | Protocol | Planted bugs |
+| --- | --- | --- |
+| `pagination_model` | `Paginator<T>` cursor pagination over a 4-page script + self-looping cursor | skip dedup, maxPages off-by-one |
+| `cookie_model` | credential resolution precedence (CLI > env > browser), header, missing warnings | env skip, browser skip, missing warnings |
+| `query_id_cache_model` | query-ID store load/freshness/get/refresh/clear, disk modes | stale-as-fresh, no cache write, clear keeps snapshot, force ignored |
+| `retry_404_model` | GraphQL 404 refresh/retry protocol | retry non-404, no refresh, no retry, refresh-failure abort, retry after success |
+| `read_pagination_model` | shared tweet pagination: cursor, dedup, limit, max-pages, delay, failure | skip dedup, maxPages off-by-one, ignore delay, ignore limit |
+| `news_merge_model` | Explore-tab merge: dedup, truncation, early stop | skip dedup, skip truncation, skip early stop |
+| `thread_filter_model` | thread filters and metadata over an 8-tweet graph | ignore ancestor branches, include other authors, wrong metadata, missing descendants |
+| `media_upload_model` | media upload: MIME, INIT/APPEND/FINALIZE, polling, metadata | unsupported mime, skip append, ignore failed processing, skip metadata, ignore init failure |
+| `posting_model` | tweet/reply creation: 404 retry, bare GraphQL, 226 status fallback | retry non-404, retry without refresh, no retry on 404, ignore 226, skip bare, fallback success |
+| `follow_model` | follow/unfollow: REST two-host, GraphQL fallback, 404 retry | skip second host, retry without refresh, no retry after 404, rest terminal success, graphql error success, skip graphql fallback |
+| `browser_cookie_model` | Chrome/Brave/Firefox/Safari extraction: source, profile, DB, keychain, rows, Brave | 8 planted bugs across warnings, pick preference, decryption, expiry, labels |
 
-1. Exhaustive `try_explore` + `try_conform` for `fail_at` 0..4 against the real
-   `Paginator`.
-2. `verify.breaks` mutation checks for the model's two planted bugs (`items` and
-   `pages` invariants) and for the broken SUTs.
-3. An honest-proof `Survives` check so the mutation gate is not vacuous.
+Run the model checks with:
 
-Ten more models cover the client core, read side, write side, and browser cookie
-extraction:
+```bash
+blood test -k "model"
+```
 
-- `cookie_model.blood` — credential resolution precedence (CLI > env > browser),
-  cookie-header construction, and missing-credential warnings.
-- `query_id_cache_model.blood` — load/freshness/get/refresh/clear state machine over
-  the pure `store_*` functions, including disk modes (none, fresh, stale).
-- `retry_404_model.blood` — first attempt, refresh, second attempt protocol with
-  refresh-failure tolerance.
-- `read_pagination_model.blood` — shared tweet pagination over a fixed 4-page script
-  plus a self-looping cursor: cursor accumulation, dedup, limit, max-pages, delay
-  sleeps, and failure propagation.
-- `news_merge_model.blood` — Explore-tab news merge over a fixed 3-tab script:
-  cross-tab headline dedup, count truncation, and early stop.
-- `thread_filter_model.blood` — thread filtering over a fixed 8-tweet graph:
-  full-chain ancestors/descendants/ancestor branches, author chain, author-only,
-  chronological ordering, and thread metadata positions.
-- `media_upload_model.blood` — media upload protocol: MIME category, INIT/APPEND/
-  FINALIZE, processing-status polling, and alt-text metadata.
-- `posting_model.blood` — tweet/reply creation: `CreateTweet` 404 refresh/retry,
-  bare GraphQL fallback, and code-226 `statuses/update.json` fallback.
-- `follow_model.blood` — follow/unfollow: REST two-host fallback, GraphQL
-  `CreateFriendship`/`DestroyFriendship` fallback, and 404 refresh/retry.
-- `browser_cookie_model.blood` — Chrome/Brave/Firefox cookie extraction: source and
-  profile selection, DB state, keychain state, row modes, and the Brave flag.
+To add a model for another stateful protocol:
 
-Each has a `*_model_tests.blood` with exhaustive exploration, conformance against the
-real pure functions, `verify.breaks` checks for every planted bug, a broken-SUT
-conformance check, and an honest-proof `Survives` check.
-
-To add a model for another stateful protocol (timelines, pagination, retries):
-
-1. Add `src/verify/<protocol>_model.blood` with a small `@derive(Eq, Ord, Hash, Copy)`
-   state, an action enum, a model struct whose `bug` field selects the planted bug,
-   and a SUT adapter that calls the real functions.
+1. Add `src/verify/<protocol>_model.blood` with a small state, an action enum, a
+   model struct whose `bug` field selects the planted bug, and a SUT adapter that
+   calls the real functions.
 2. Add `src/verify/<protocol>_model_tests.blood` with exhaustive exploration,
-   conformance, `verify.breaks` checks for each planted bug, and a `Survives` check.
+   conformance, `verify.breaks` checks for each planted bug, a broken-SUT check,
+   and a `Survives` check.
 3. Break the real guarded code once and confirm the conformance test fails before
    landing the model.
 
-Run the pagination checks with:
+## Differential harness
+
+`scripts/differential/record.mjs` runs the TypeScript reference CLI with a stubbed
+`fetch` (scripted replies, zero-delay timers, optional TTY) and records, for each
+case in `cases.mjs`, the argv, env, files, replies, exit code, stdout/stderr
+transcript (interleaved in write order), and every request (method, URL, headers,
+body/parts; random client headers ignored). `src/differential_tests.blood` replays
+each recorded case through `bloodybird.run_cli` over `Transport.Fake`, `MemFs`,
+`Env.Fixed`, `Clock.Fixed`, `Random.Fixed`, `KeychainProvider.Fake`, and the live
+browser provider, then compares exit code, transcript, and requests.
 
 ```bash
-blood test -k "pagination model"
+# Replay the recorded cases (runs as part of `blood test`)
+blood test -k differential
+
+# Re-record from a runnable copy of the reference (needs node + node_modules)
+node scripts/differential/record.mjs ~/.capy/work/tsref
+
+# Re-record the JSON5 reference table
+node scripts/differential/json5.mjs ~/.capy/work/tsref
 ```
+
+`record.mjs` regenerates `tests/fixtures/differential/` from scratch; change
+`cases.mjs` or `builders.mjs`, not the fixtures by hand. The reference copy must
+have its `patches/@steipete__sweet-cookie.patch` applied (Brave keychain selection
+and Brave cookie roots), as the reference's `package.json` declares.
+
+Help output is checked separately: `src/cli/program_tests.blood` compares the
+port's root help and all 24 command help pages against `tests/fixtures/help/*.txt`,
+which were captured from the reference with `NO_COLOR=1` and `BIRD_VERSION` /
+`BIRD_GIT_SHA` unset.
 
 ## Live tests
 
@@ -263,12 +328,30 @@ Environment variables:
 - `BIRD_LIVE_ENGAGEMENT_TWEET_ID` — opt-in tweet ID for the like/retweet/bookmark
   mutation test (the test is skipped when unset).
 
-## Remaining gaps (Phase 4)
+## Remaining gaps
 
 - **Live tests in CI**: the live tests are ported and gated, but CI runs offline and
-  does not set `BIRD_LIVE=1` (credentials are required).
-- **Parity audit**: Phase 4 should compare every command's flags, output, exit codes,
-  and edge cases against the vendored TypeScript reference.
+  does not set `BIRD_LIVE=1` (credentials are required). No live run against X has
+  been performed in this port: the live suite compiles and returns early when
+  `BIRD_LIVE` is unset, so its network assertions are unverified.
+- **Real keychain / encrypted production cookie DBs**: Chrome/Brave/Firefox/Safari
+  extraction is tested against fixture SQLite/binarycookies files and a fake
+  keychain. Reading a real macOS Keychain entry (`security find-generic-password`)
+  and a live browser's encrypted cookies is not exercised here.
+- **Platform coverage**: the reference's browser cookie providers are macOS-first
+  (Safari binarycookies, macOS Keychain, Chrome/Brave/Firefox macOS paths). The port
+  mirrors the macOS paths and the `is_macos` default cookie timeout; Linux/Windows
+  browser paths from `sweet-cookie` are not ported.
+- **Differential coverage**: the 217 recorded cases cover every command, its main
+  flags, JSON/plain/color/TTY modes, pagination, error paths, and config/env
+  precedence. They do not cover every combination of flags; the unit and property
+  tests cover the remaining input space.
+- **`json5` package edge cases**: the parser matches the reference on 1000 recorded
+  inputs (including accept/reject, values, and error messages), but it is a
+  hand-written subset, not a byte-for-byte port of the `json5` lexer: non-ASCII
+  identifier characters are accepted by a broader rule than JavaScript's
+  `ID_Start`/`ID_Continue` tables, and lone surrogates become U+FFFD (Node's UTF-8
+  encoding of them) rather than being kept as UTF-16 code units.
 
 ## License
 

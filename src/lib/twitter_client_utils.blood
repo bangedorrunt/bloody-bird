@@ -226,15 +226,33 @@ fn entity_map_from(content_state: std.json.Value) -> Map<i64, std.json.Value> {
     map
 }
 
-fn slice_js(text: str, start: i64, length: i64) -> str {
-    let len: i64 = text.len().to_i64()
-    let s: i64 = if start < 0 { 0 } else if start > len { len } else { start }
-    let e: i64 = if start + length < s { s } else if start + length > len { len } else { start + length }
+fn js_slice(text: str, start: i64, end: i64) -> str {
+    let total: i64 = bloodybird.lib.jsstr.utf16_len(text.clone()).to_i64()
+    let s: i64 = if start < 0 {
+        let v: i64 = total + start
+        if v < 0 { 0 } else { v }
+    } else if start > total {
+        total
+    } else {
+        start
+    }
+    let e: i64 = if end < 0 {
+        let v: i64 = total + end
+        if v < 0 { 0 } else { v }
+    } else if end > total {
+        total
+    } else {
+        end
+    }
     if e <= s {
         ""
     } else {
-        text[s.to_u64()..e.to_u64()].clone()
+        bloodybird.lib.jsstr.utf16_slice(text, s.to_u64(), e.to_u64())
     }
+}
+
+fn slice_js(text: str, start: i64, length: i64) -> str {
+    js_slice(text, start, start + length)
 }
 
 fn render_block_text(block: std.json.Value, entity_map: Map<i64, std.json.Value>) -> str {
@@ -287,11 +305,9 @@ fn render_block_text(block: std.json.Value, entity_map: Map<i64, std.json.Value>
         let url: str = link_ranges[i].2.clone()
         let link_text: str = slice_js(out.clone(), offset, length)
         let markdown: str = "[${link_text}](${url})"
-        let len: i64 = out.len().to_i64()
-        let s: i64 = if offset < 0 { 0 } else if offset > len { len } else { offset }
-        let e: i64 = if offset + length < s { s } else if offset + length > len { len } else { offset + length }
-        let prefix: str = if s > 0 { out[0..s.to_u64()].clone() } else { "" }
-        let suffix: str = if e < len { out[e.to_u64()..].clone() } else { "" }
+        let total: i64 = bloodybird.lib.jsstr.utf16_len(out.clone()).to_i64()
+        let prefix: str = js_slice(out.clone(), 0, offset)
+        let suffix: str = js_slice(out.clone(), offset + length, total)
         out = "${prefix}${markdown}${suffix}"
     }
     out.trim().clone()

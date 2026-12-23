@@ -136,21 +136,6 @@ pub fn json_errors_any_code(v: std.json.Value, code: str) -> bool {
     false
 }
 
-pub fn json_errors_any_message_contains(v: std.json.Value, needle: str) -> bool {
-    let items: Vec<std.json.Value> = error_items(v)
-    for i in 0..items.len() {
-        match json_get_str(items[i].clone(), "message") {
-            .Some(m) => {
-                if m.contains(needle) {
-                    return true
-                }
-            },
-            .None => (),
-        }
-    }
-    false
-}
-
 fn lower_ascii(s: str) -> str {
     let out: std.bytes.Bytes = std.bytes.Bytes.new()
     for i in 0..s.len() {
@@ -165,26 +150,49 @@ fn lower_ascii(s: str) -> str {
     }
 }
 
-/// Mirrors `/query:\s*unspecified/i`.
-priv fn contains_query_unspecified(s: str) -> bool {
+/// Mirrors `/query:\s*unspecified/i` (all occurrences, JS whitespace).
+pub fn contains_query_unspecified(s: str) -> bool {
     let lower: str = lower_ascii(s)
     let needle: str = "query:"
-    let pos: u64 = try {
-        lower.find(needle)?
-    } catch {
-        NotFound { .. } => return false,
+    let start: u64 = 0
+    while start < lower.len() {
+        let pos: u64 = try {
+            lower.find_from(needle, start)?
+        } catch {
+            NotFound { .. } => return false,
+        }
+        let mut_i: u64 = pos + needle.len()
+        while mut_i < lower.len() {
+            let b: u8 = lower.byte(mut_i)
+            if b == ' ' || b == '\t' || b == '\n' || b == '\r' || b == 0x0bu8 || b == 0x0cu8 {
+                mut_i += 1
+            } else {
+                break
+            }
+        }
+        let rest: view str = lower[mut_i..]
+        if rest.starts_with("unspecified") {
+            return true
+        }
+        start = pos + 1
     }
-    let mut_i: u64 = pos + needle.len()
-    while mut_i < lower.len() {
-        let b: u8 = lower.byte(mut_i)
-        if b == ' ' || b == '\t' || b == '\n' || b == '\r' {
-            mut_i += 1
-        } else {
-            break
+    false
+}
+
+/// Mirrors `isQueryIdMismatch`: any error message matching `/query:\s*unspecified/i`.
+pub fn json_errors_any_query_unspecified(v: std.json.Value) -> bool {
+    let items: Vec<std.json.Value> = error_items(v)
+    for i in 0..items.len() {
+        match json_get_str(items[i].clone(), "message") {
+            .Some(m) => {
+                if contains_query_unspecified(m) {
+                    return true
+                }
+            },
+            .None => (),
         }
     }
-    let rest: view str = lower[mut_i..]
-    rest.starts_with("unspecified")
+    false
 }
 
 /// Mirrors `/must be defined/i`.
@@ -267,11 +275,10 @@ pub fn is_ok(status: u16) -> bool {
 }
 
 pub fn prefix_200(text: str) -> str {
-    if text.len() <= 200 {
+    if bloodybird.lib.jsstr.utf16_len(text.clone()) <= 200 {
         return text.clone()
     }
-    let cut: u64 = text.floor_char_boundary(200)
-    text[0..cut].clone()
+    bloodybird.lib.jsstr.utf16_prefix(text, 200)
 }
 
 pub fn http_error_message(status: u16, body: str) -> str {
@@ -395,7 +402,12 @@ pub fn fetch_with_retry(
                 let delay_ms: u64 = match retry_after {
                     .Some(raw) => match bloodybird.lib.jsnum.parse_int_prefix(raw) {
                         .Some(v) => {
-                            if v >= 0 { (v * 1000).to_u64() } else { backoff_ms(attempt) }
+                            if v < 0 {
+                                0
+                            } else {
+                                let ms: u64 = v.to_u64() * 1000
+                                if ms > 2147483647 { 1 } else { ms }
+                            }
                         },
                         .None => backoff_ms(attempt),
                     },

@@ -1,0 +1,28 @@
+{
+ "argv": [
+  "following",
+  "--all",
+  "--max-pages",
+  "0",
+  "--plain"
+ ],
+ "env": {
+  "AUTH_TOKEN": "test_auth_token",
+  "CT0": "test_ct0_token"
+ },
+ "tty": false,
+ "files": {},
+ "replies": [],
+ "expect": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "[err] Invalid --max-pages. Expected a positive integer.\n",
+  "transcript": [
+   {
+    "stream": "err",
+    "text": "[err] Invalid --max-pages. Expected a positive integer.\n"
+   }
+  ],
+  "requests": []
+ }
+}

@@ -147,6 +147,7 @@ pub struct TwitterList {
     pub subscriber_count: Option<u64> = .None
     pub is_private: Option<bool> = .None
     pub created_at: Option<str> = .None
+    pub created_at_is_number: bool = false
     pub owner: Option<CurrentUser> = .None
 }
 

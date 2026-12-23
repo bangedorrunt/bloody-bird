@@ -1,0 +1,26 @@
+{
+ "argv": [
+  "follow",
+  "bad name!",
+  "--plain"
+ ],
+ "env": {
+  "AUTH_TOKEN": "test_auth_token",
+  "CT0": "test_ct0_token"
+ },
+ "tty": false,
+ "files": {},
+ "replies": [],
+ "expect": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "[err] Invalid username: bad name!\n",
+  "transcript": [
+   {
+    "stream": "err",
+    "text": "[err] Invalid username: bad name!\n"
+   }
+  ],
+  "requests": []
+ }
+}

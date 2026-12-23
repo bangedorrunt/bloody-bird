@@ -66,7 +66,7 @@ priv fn argv_has(argv: Vec<str>, flag: str) -> bool {
 }
 
 /// Mirrors `resolveOutputConfigFromArgv`.
-priv fn resolve_output_config_from_argv(argv: Vec<str>, env: Map<str, str>, is_tty: bool) -> OutputConfig {
+pub fn resolve_output_config_from_argv(argv: Vec<str>, env: Map<str, str>, is_tty: bool) -> OutputConfig {
     let default_color: bool = is_tty && !has_no_color_env(env)
     let plain: bool = argv_has(argv, "--plain")
     let emoji: bool = !plain && !argv_has(argv, "--no-emoji")

@@ -21,7 +21,10 @@ pub fn run_news(
     let quote_depth: Option<i64> = ctx.resolve_quote_depth_from_options(parsed.value("quote_depth"))
     let count: Option<i64> = parse_positive(parsed.value("count"), "10")
     let tweets_per_item: Option<i64> = parse_positive(parsed.value("tweets_per_item"), "5")
-    let creds: bloodybird.lib.cookies.CookieExtractionResult = bloodybird.cli.shared.resolve_credentials_and_warn(parsed.clone(), ctx.clone(), mut sink)
+    let creds: bloodybird.lib.cookies.CookieExtractionResult = match bloodybird.cli.shared.resolve_credentials_and_warn(parsed.clone(), ctx.clone(), mut sink) {
+        .Some(found) => found,
+        .None => return 1,
+    }
     let count_ok: bool = match count {
         .Some(c) => c >= 1,
         .None => false,

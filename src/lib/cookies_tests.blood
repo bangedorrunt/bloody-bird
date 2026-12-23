@@ -806,3 +806,110 @@ test "cookies: Live provider warns on missing DBs and keychain failures" {
         }
     }
 }
+
+// ---------------------------------------------------------------------------
+// Safari filtering and DB snapshots (sweet-cookie behaviour)
+// ---------------------------------------------------------------------------
+
+/// One Safari cookie record; `expires` is seconds since 2001-01-01, 0 for a session cookie.
+fn safari_row(url: str, name: str, value: str, expires: f64) -> Vec<u8> {
+    let url_off: u32 = 56u32
+    let name_off: u32 = url_off + url.len().to_u32() + 1u32
+    let path_off: u32 = name_off + name.len().to_u32() + 1u32
+    let value_off: u32 = path_off + 2u32
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    push_u32_le(mut b, value_off + value.len().to_u32() + 1u32)
+    for _ in 0..3 {
+        push_u32_le(mut b, 0u32)
+    }
+    push_u32_le(mut b, url_off)
+    push_u32_le(mut b, name_off)
+    push_u32_le(mut b, path_off)
+    push_u32_le(mut b, value_off)
+    for _ in 0..8 {
+        b.push_byte(0u8)
+    }
+    let bits: u64 = std.f64.to_bits(expires)
+    push_u32_le(mut b, (bits & 0xffff_ffffu64).to_u32())
+    push_u32_le(mut b, (bits >> 32u64).to_u32())
+    for _ in 0..8 {
+        b.push_byte(0u8)
+    }
+    push_cstr(mut b, url)
+    push_cstr(mut b, name)
+    push_cstr(mut b, "/")
+    push_cstr(mut b, value)
+    std.bytes.Bytes.into_vec(move b)
+}
+
+fn safari_file(records: Vec<Vec<u8>>) -> Vec<u8> {
+    let page: std.bytes.Bytes = std.bytes.Bytes.new()
+    push_u32_le(mut page, 256u32)
+    push_u32_le(mut page, records.len().to_u32())
+    let offset: u32 = 8u32 + 4u32 * records.len().to_u32()
+    for record in records {
+        push_u32_le(mut page, offset)
+        offset += record.len().to_u32()
+    }
+    for record in records {
+        page.push_bytes(record.view_of())
+    }
+    let file: std.bytes.Bytes = std.bytes.Bytes.new()
+    file.push_str("cook")
+    push_u32_be(mut file, 1u32)
+    push_u32_be(mut file, page.len().to_u32())
+    file.push_bytes(page.view_of())
+    std.bytes.Bytes.into_vec(move file)
+}
+
+test "cookies: Safari keeps only unexpired Twitter cookies" {
+    // now = 1_700_000_000, which is 721_692_800 seconds after Safari's 2001 epoch.
+    let file: Vec<u8> = safari_file([
+        safari_row(".example.com", "auth_token", "other_site", 0.0),
+        safari_row(".x.com", "auth_token", "stale", 721_000_000.0),
+        safari_row(".x.com", "auth_token", "fresh", 722_000_000.0),
+        safari_row("evilx.com", "ct0", "lookalike", 0.0),
+        safari_row(".x.com", "guest_id", "unrelated", 0.0),
+        safari_row("twitter.com", "ct0", "session", 0.0),
+    ])
+    let result = extract_safari_with(.Some(.Ok(file)), 1_700_000_000)
+    assert result.warnings.len() == 0
+    assert result.cookies.len() == 2
+    assert result.cookies[0].value == "fresh"
+    assert result.cookies[0].domain == .Some("x.com")
+    assert result.cookies[1].value == "session"
+}
+
+test "cookies: Safari warns like sweet-cookie when the file is absent or unreadable" {
+    assert extract_safari_with(.None, 0).warnings == ["Safari Cookies.binarycookies not found."]
+    assert extract_safari_with(.Some(.Err("denied")), 0).warnings == ["Failed to read Safari cookies: denied"]
+    assert extract_safari_with(.Some(.Ok([])), 0).warnings.len() == 0
+}
+
+test "cookies: an explicit profile beats sweet-cookie's environment fallback" {
+    assert profile_or_env(.Some("Work"), .Some("Other")) == .Some("Work")
+    assert profile_or_env(.None, .Some("  Other ")) == .Some("Other")
+    assert profile_or_env(.None, .Some("   ")) == .None
+}
+
+test "cookies: reads a DB another connection holds locked, and reports a failed copy" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let t = std.r#test.TempDir.with_prefix("locked-cookies")?
+        defer t.close_quiet()
+        let dir: str = t.path()
+        let path: str = std.path.join(dir, "cookies.sqlite")
+        let db: bsqlite.Database = bsqlite.Database.open_writer(path.clone(), std.path.join(dir, "scratch"))?
+        defer bsqlite.Database.close(move db)
+        let _ = bsqlite.Database.exec(mut db, "CREATE TABLE moz_cookies (name TEXT, value TEXT, host TEXT, path TEXT, expiry INTEGER, isSecure INTEGER, isHttpOnly INTEGER, sameSite INTEGER)")?
+        let _ = bsqlite.Database.exec(mut db, "INSERT INTO moz_cookies VALUES ('auth_token', 'held', '.x.com', '/', 0, 1, 1, 0)")?
+        let _ = bsqlite.Database.exec(mut db, "PRAGMA locking_mode=EXCLUSIVE")?
+        let _ = bsqlite.Database.exec(mut db, "BEGIN EXCLUSIVE")?
+        let read = read_firefox_db(path, 1_700_000_000)
+        assert read.error == .None
+        assert read.rows.len() == 1
+        let missing = read_firefox_db(std.path.join(dir, "absent.sqlite"), 1_700_000_000)
+        assert missing.error is .Some(message) && message.starts_with("Failed to copy Firefox cookie DB: ")
+        let chrome = read_chrome_db(std.path.join(dir, "absent"))
+        assert chrome.error is .Some(why) && why.starts_with("Failed to copy Chrome cookie DB: ")
+    }
+}

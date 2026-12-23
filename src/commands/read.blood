@@ -10,7 +10,10 @@ pub fn run_read(
     let timeout_ms: Option<f64> = ctx.resolve_timeout_from_options(parsed.value("timeout"))
     let quote_depth: Option<i64> = ctx.resolve_quote_depth_from_options(parsed.value("quote_depth"))
     let tweet_id: str = bloodybird.lib.extract_tweet_id.extract_tweet_id(parsed.positional(0) ?? "")
-    let creds: bloodybird.lib.cookies.CookieExtractionResult = bloodybird.cli.shared.resolve_credentials_and_warn(parsed.clone(), ctx.clone(), mut sink)
+    let creds: bloodybird.lib.cookies.CookieExtractionResult = match bloodybird.cli.shared.resolve_credentials_and_warn(parsed.clone(), ctx.clone(), mut sink) {
+        .Some(found) => found,
+        .None => return 1,
+    }
     if !bloodybird.cli.shared.cookies_complete(creds.cookies.clone()) {
         sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}Missing required credentials")
         return 1
@@ -81,7 +84,10 @@ fn run_paged_tweet_command(
             return 1
         },
     }
-    let creds: bloodybird.lib.cookies.CookieExtractionResult = bloodybird.cli.shared.resolve_credentials_and_warn(parsed.clone(), ctx.clone(), mut sink)
+    let creds: bloodybird.lib.cookies.CookieExtractionResult = match bloodybird.cli.shared.resolve_credentials_and_warn(parsed.clone(), ctx.clone(), mut sink) {
+        .Some(found) => found,
+        .None => return 1,
+    }
     if !bloodybird.cli.shared.cookies_complete(creds.cookies.clone()) {
         sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}Missing required credentials")
         return 1

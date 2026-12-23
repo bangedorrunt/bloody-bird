@@ -89,8 +89,10 @@ test "json5: strings and escapes" {
     assert v == Value.Str("line\nnext\t\"q\"\\AB")
     let single = parse_ok("'it\\'s ok'")
     assert single == Value.Str("it's ok")
-    let unicode = parse_ok("\"\\u{1F600}\"")
-    assert unicode == Value.Str("😀")
+    let pair = parse_ok("\"\\uD83D\\uDE00\"")
+    assert pair == Value.Str("😀")
+    assert parse("\"\\u{1F600}\"") is .Err(_)
+    assert parse_ok("\"\\uD83D\"") == Value.Str("\u{FFFD}")
 }
 
 test "json5: numbers" {
@@ -156,4 +158,43 @@ test "json5 property: arbitrary ASCII input parses or errors, never traps" {
             .Err(_) => true,
         }
     }
+}
+
+test "json5: accepts, rejects and reports errors like the reference package" {
+    let failures: Vec<str> = []
+    let total: u64 = 0
+    provide { std.sys.SystemFs } {
+        try {
+            let raw: str = std.sys.Fs.read_text("tests/fixtures/json5_reference.json")?
+            let doc: std.json.Value = std.json.Value.parse(raw)?
+            let cases: Vec<std.json.Value> = bloodybird.lib.twitter_client_read.json_as_list(doc) ?? []
+            total = cases.len()
+            for i in 0..cases.len() {
+                let input: str = bloodybird.lib.twitter_client_read.json_get_str(cases[i].clone(), "input") ?? ""
+                let wanted: str = bloodybird.lib.twitter_client_read.json_get_str(cases[i].clone(), "error") ?? ""
+                let value: str = bloodybird.lib.twitter_client_read.json_get_str(cases[i].clone(), "value") ?? ""
+                let got: str = match parse(input.clone()) {
+                    .Ok(v) => {
+                        if wanted == "" && value != "" && !value_equals(v, parse_ok(value.clone())) {
+                            failures.push("input <${input}>: port ${stringify(v, false)}, reference ${value}")
+                        }
+                        ""
+                    },
+                    .Err(e) => reference_message(input.clone(), e.position),
+                }
+                if got != wanted {
+                    failures.push("input <${input}>: port '${got}', reference '${wanted}'")
+                }
+            }
+        } catch {
+            std.sys.IoError { .. } => total = 0,
+            std.Malformed { .. } => total = 0,
+            std.json.Bad { .. } => total = 0,
+        }
+    }
+    for f in failures {
+        dbg(f.clone())
+    }
+    assert total >= 1000
+    assert failures.len() == 0
 }

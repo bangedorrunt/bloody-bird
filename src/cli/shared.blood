@@ -98,29 +98,28 @@ pub fn load_media(paths: Vec<str>, alts: Vec<str>) -> Result<Vec<MediaSpec>, str
 // ---------------------------------------------------------------------------
 
 /// Output sink used by command handlers; `main` flushes it to stdout/stderr.
+/// One write to stdout or stderr. Kept in program order so the interleaving of the two
+/// streams matches the reference CLI's `console.log` / `console.error` sequence.
+@derive(Eq)
+pub struct OutputChunk {
+    pub is_err: bool
+    pub text: str
+}
+
 pub struct CliSink {
-    pub out: Vec<str> = []
-    pub err: Vec<str> = []
+    pub chunks: Vec<OutputChunk> = []
 }
 
 pub fn CliSink.out_line(mut s: CliSink, text: str) {
-    s.out.push("${text}\n")
+    s.chunks.push(OutputChunk { is_err: false, text: "${text}\n" })
 }
 
 pub fn CliSink.err_line(mut s: CliSink, text: str) {
-    s.err.push("${text}\n")
+    s.chunks.push(OutputChunk { is_err: true, text: "${text}\n" })
 }
 
 pub fn CliSink.out_raw(mut s: CliSink, text: str) {
-    s.out.push(text.clone())
-}
-
-pub fn CliSink.stdout(s: CliSink) -> str {
-    std.text.join(s.out.clone(), "")
-}
-
-pub fn CliSink.stderr(s: CliSink) -> str {
-    std.text.join(s.err.clone(), "")
+    s.chunks.push(OutputChunk { is_err: false, text: text.clone() })
 }
 
 /// Mirrors `CliContext` from src/cli/shared.ts.
@@ -242,23 +241,25 @@ pub fn cookies_complete(cookies: bloodybird.lib.cookies.TwitterCookies) -> bool 
     has_auth && has_ct0
 }
 
-/// Resolves credentials from parsed options, printing warnings to stderr.
+/// Resolves credentials from parsed options, printing warnings to stderr. `.None` means the
+/// configured cookie source is invalid: the reference throws there uncaught, so the command
+/// prints the error and exits 1.
 pub fn resolve_credentials_and_warn(
     parsed: bloodybird.cli.program.ParsedCommand,
     ctx: CliContext,
     mut sink: CliSink,
-) -> bloodybird.lib.cookies.CookieExtractionResult needs { std.sys.Env, bloodybird.lib.cookies.BrowserCookieProvider } {
+) -> Option<bloodybird.lib.cookies.CookieExtractionResult> needs { std.sys.Env, bloodybird.lib.cookies.BrowserCookieProvider } {
     let opts: bloodybird.lib.config.CredentialsOptions = credentials_options_from_parsed(parsed)
     match ctx.resolve_credentials_from_options(opts) {
         .Ok(result) => {
             for i in 0..result.warnings.len() {
                 sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Warn)}${result.warnings[i]}")
             }
-            result
+            .Some(result)
         },
         .Err(e) => {
-            sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}${e}")
-            bloodybird.lib.cookies.CookieExtractionResult { cookies: bloodybird.lib.cookies.build_empty(), warnings: [] }
+            sink.err_line("Error: ${e}")
+            .None
         },
     }
 }

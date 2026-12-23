@@ -37,7 +37,7 @@ test "render: print_tweets renders text, media, quote, article and json" {
     }
     let sink = bloodybird.cli.shared.CliSink {}
     print_tweets(mut sink, [bloodybird.lib.json_out.TweetOut.plain(tweet)], ctx.clone(), PrintTweetsOptions { json: false, empty_message: .None, show_separator: true })
-    let out = sink.stdout()
+    let out = bloodybird.lib.test_support.sink_stdout(sink)
     assert out.contains("@alice (Alice):")
     assert out.contains("hello world")
     assert out.contains("PHOTO: https://img/1.jpg")
@@ -48,14 +48,14 @@ test "render: print_tweets renders text, media, quote, article and json" {
 
     let json_sink = bloodybird.cli.shared.CliSink {}
     print_tweets(mut json_sink, [bloodybird.lib.json_out.TweetOut.plain(bloodybird.lib.test_support.tweet("9", "json text"))], ctx.clone(), PrintTweetsOptions { json: true, empty_message: .None, show_separator: true })
-    let jout = json_sink.stdout()
+    let jout = bloodybird.lib.test_support.sink_stdout(json_sink)
     assert jout.contains("\"id\": \"9\"")
     assert jout.contains("\"text\": \"json text\"")
 
     let empty_sink = bloodybird.cli.shared.CliSink {}
     let none: Vec<bloodybird.lib.json_out.TweetOut> = []
     print_tweets(mut empty_sink, none, ctx, PrintTweetsOptions { json: false, empty_message: .Some("Nothing here."), show_separator: true })
-    assert empty_sink.stdout() == "Nothing here.\n"
+    assert bloodybird.lib.test_support.sink_stdout(empty_sink) == "Nothing here.\n"
 }
 
 test "render: print_tweets renders article title and preview" {
@@ -68,7 +68,7 @@ test "render: print_tweets renders article title and preview" {
     }
     let sink = bloodybird.cli.shared.CliSink {}
     print_tweets(mut sink, [bloodybird.lib.json_out.TweetOut.plain(tweet)], ctx, PrintTweetsOptions { json: false, empty_message: .None, show_separator: false })
-    let out = sink.stdout()
+    let out = bloodybird.lib.test_support.sink_stdout(sink)
     assert out.contains("Article: Article Title")
     assert out.contains("   Preview text")
     assert !out.contains("────")
@@ -84,12 +84,12 @@ test "render: print_tweets_result pagination json includes nextCursor" {
     }
     let sink = bloodybird.cli.shared.CliSink {}
     print_tweets_result(mut sink, result.clone(), ctx.clone(), PrintTweetsResultOptions { json: true, use_pagination: true, empty_message: "empty" })
-    let out = sink.stdout()
+    let out = bloodybird.lib.test_support.sink_stdout(sink)
     assert out.contains("\"nextCursor\": \"c2\"")
     assert out.contains("\"tweets\"")
     let sink2 = bloodybird.cli.shared.CliSink {}
     print_tweets_result(mut sink2, result, ctx, PrintTweetsResultOptions { json: false, use_pagination: true, empty_message: "empty" })
-    assert sink2.stdout().contains("@user (User):")
+    assert bloodybird.lib.test_support.sink_stdout(sink2).contains("@user (User):")
 }
 
 test "render: print_users and print_lists" {
@@ -103,7 +103,7 @@ test "render: print_users and print_lists" {
     }
     let sink = bloodybird.cli.shared.CliSink {}
     print_users(mut sink, [user], ctx.clone())
-    let out = sink.stdout()
+    let out = bloodybird.lib.test_support.sink_stdout(sink)
     assert out.contains("@alice (Alice)")
     assert out.contains("  bio")
     assert out.contains("[info] 1,234 followers")
@@ -118,7 +118,7 @@ test "render: print_users and print_lists" {
     }
     let lsink = bloodybird.cli.shared.CliSink {}
     print_lists(mut lsink, [list], ctx.clone())
-    let lout = lsink.stdout()
+    let lout = bloodybird.lib.test_support.sink_stdout(lsink)
     assert lout.contains("Tech [private]")
     assert lout.contains("  desc")
     assert lout.contains("[info] 3 members")
@@ -128,7 +128,7 @@ test "render: print_users and print_lists" {
     let esink = bloodybird.cli.shared.CliSink {}
     let none: Vec<bloodybird.lib.twitter_client_types.TwitterList> = []
     print_lists(mut esink, none, ctx)
-    assert esink.stdout() == "No lists found.\n"
+    assert bloodybird.lib.test_support.sink_stdout(esink) == "No lists found.\n"
 }
 
 test "render: print_news_items json, empty and tweet limit" {
@@ -148,7 +148,7 @@ test "render: print_news_items json, empty and tweet limit" {
     }
     let sink = bloodybird.cli.shared.CliSink {}
     print_news_items(mut sink, [item.clone()], ctx.clone(), PrintNewsOptions { json: false, empty_message: .None, tweet_limit: .Some(1) })
-    let out = sink.stdout()
+    let out = bloodybird.lib.test_support.sink_stdout(sink)
     assert out.contains("[News] Headline")
     assert out.contains("  desc")
     assert out.contains("1 hour ago | 1.5K posts")
@@ -159,12 +159,12 @@ test "render: print_news_items json, empty and tweet limit" {
 
     let jsink = bloodybird.cli.shared.CliSink {}
     print_news_items(mut jsink, [item], ctx.clone(), PrintNewsOptions { json: true, empty_message: .None, tweet_limit: .None })
-    assert jsink.stdout().contains("\"headline\": \"Headline\"")
+    assert bloodybird.lib.test_support.sink_stdout(jsink).contains("\"headline\": \"Headline\"")
 
     let esink = bloodybird.cli.shared.CliSink {}
     let none: Vec<bloodybird.lib.twitter_client_types.NewsItem> = []
     print_news_items(mut esink, none, ctx, PrintNewsOptions { json: false, empty_message: .Some("No news items found."), tweet_limit: .None })
-    assert esink.stdout() == "No news items found.\n"
+    assert bloodybird.lib.test_support.sink_stdout(esink) == "No news items found.\n"
 }
 
 test "render: format_about_profile lines" {

@@ -1,0 +1,33 @@
+{
+ "argv": [
+  "tweet",
+  "x",
+  "--media",
+  "/work/a.mp4",
+  "--media",
+  "/work/a.png",
+  "--plain"
+ ],
+ "env": {
+  "AUTH_TOKEN": "test_auth_token",
+  "CT0": "test_ct0_token"
+ },
+ "tty": false,
+ "files": {
+  "a.mp4": "P",
+  "a.png": "Q"
+ },
+ "replies": [],
+ "expect": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "[err] Video cannot be combined with other media\n",
+  "transcript": [
+   {
+    "stream": "err",
+    "text": "[err] Video cannot be combined with other media\n"
+   }
+  ],
+  "requests": []
+ }
+}

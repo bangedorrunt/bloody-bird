@@ -82,7 +82,10 @@ fn run_follow_command(
 ) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random, bloodybird.lib.transport.Transport, bloodybird.lib.cookies.BrowserCookieProvider } {
     let username_or_id: str = parsed.positional(0) ?? ""
     let timeout_ms: Option<f64> = ctx.resolve_timeout_from_options(parsed.value("timeout"))
-    let creds: bloodybird.lib.cookies.CookieExtractionResult = bloodybird.cli.shared.resolve_credentials_and_warn(parsed.clone(), ctx.clone(), mut sink)
+    let creds: bloodybird.lib.cookies.CookieExtractionResult = match bloodybird.cli.shared.resolve_credentials_and_warn(parsed.clone(), ctx.clone(), mut sink) {
+        .Some(found) => found,
+        .None => return 1,
+    }
     if !bloodybird.cli.shared.cookies_complete(creds.cookies.clone()) {
         sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}Missing required credentials")
         return 1

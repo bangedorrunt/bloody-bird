@@ -15,7 +15,7 @@ fn paint(text: str, open: str, close: str, enabled: bool) -> str {
 }
 
 pub fn CliColors.banner(c: CliColors, text: str) -> str {
-    paint(text, "\x1b[1m\x1b[34m", "\x1b[39m\x1b[22m", c.enabled)
+    paint(text, "\x1b[1m\x1b[34m", "\x1b[22m\x1b[39m", c.enabled)
 }
 
 pub fn CliColors.subtitle(c: CliColors, text: str) -> str {
@@ -23,7 +23,7 @@ pub fn CliColors.subtitle(c: CliColors, text: str) -> str {
 }
 
 pub fn CliColors.section(c: CliColors, text: str) -> str {
-    paint(text, "\x1b[1m\x1b[37m", "\x1b[39m\x1b[22m", c.enabled)
+    paint(text, "\x1b[1m\x1b[37m", "\x1b[22m\x1b[39m", c.enabled)
 }
 
 pub fn CliColors.bullet(c: CliColors, text: str) -> str {
@@ -31,7 +31,7 @@ pub fn CliColors.bullet(c: CliColors, text: str) -> str {
 }
 
 pub fn CliColors.command(c: CliColors, text: str) -> str {
-    paint(text, "\x1b[1m\x1b[36m", "\x1b[39m\x1b[22m", c.enabled)
+    paint(text, "\x1b[1m\x1b[36m", "\x1b[22m\x1b[39m", c.enabled)
 }
 
 pub fn CliColors.option(c: CliColors, text: str) -> str {

@@ -1,0 +1,73 @@
+namespace bloodybird.lib.jsstr
+
+// JavaScript string semantics: `.length` and `.slice` count UTF-16 code units.
+// A slice that splits a surrogate pair yields U+FFFD, matching Node's UTF-8 encoding
+// of a lone surrogate.
+
+fn push_codepoint(mut out: std.bytes.Bytes, cp: u32) {
+    if cp <= 0x7Fu32 {
+        out.push_byte(cp.to_u8())
+    } else if cp <= 0x7FFu32 {
+        out.push_byte((0xC0u32 | (cp >> 6u32)).to_u8())
+        out.push_byte((0x80u32 | (cp & 0x3Fu32)).to_u8())
+    } else if cp <= 0xFFFFu32 {
+        out.push_byte((0xE0u32 | (cp >> 12u32)).to_u8())
+        out.push_byte((0x80u32 | ((cp >> 6u32) & 0x3Fu32)).to_u8())
+        out.push_byte((0x80u32 | (cp & 0x3Fu32)).to_u8())
+    } else {
+        out.push_byte((0xF0u32 | (cp >> 18u32)).to_u8())
+        out.push_byte((0x80u32 | ((cp >> 12u32) & 0x3Fu32)).to_u8())
+        out.push_byte((0x80u32 | ((cp >> 6u32) & 0x3Fu32)).to_u8())
+        out.push_byte((0x80u32 | (cp & 0x3Fu32)).to_u8())
+    }
+}
+
+/// Mirrors JavaScript `String.length`: number of UTF-16 code units.
+pub fn utf16_len(s: str) -> u64 {
+    let n: u64 = 0
+    for c in s.chars() {
+        if c > 0xFFFFu32 {
+            n += 2
+        } else {
+            n += 1
+        }
+    }
+    n
+}
+
+/// Mirrors JavaScript `String.prototype.slice(start, end)` for non-negative indices.
+pub fn utf16_slice(s: str, start: u64, end: u64) -> str {
+    let total: u64 = utf16_len(s)
+    let s0: u64 = if start > total { total } else { start }
+    let e0: u64 = if end > total { total } else { end }
+    if e0 <= s0 {
+        return ""
+    }
+    let out: std.bytes.Bytes = std.bytes.Bytes.new()
+    let pos: u64 = 0
+    for c in s.chars() {
+        if pos >= e0 {
+            break
+        }
+        let width: u64 = if c > 0xFFFFu32 { 2 } else { 1 }
+        let cp_end: u64 = pos + width
+        if cp_end > s0 && pos < e0 {
+            if pos >= s0 && cp_end <= e0 {
+                push_codepoint(mut out, c)
+            } else {
+                push_codepoint(mut out, 0xFFFDu32)
+            }
+        }
+        pos = cp_end
+    }
+    try {
+        out.to_str()?
+    } catch {
+        std.Malformed { .. } => "\u{FFFD}",
+    }
+}
+
+/// Mirrors JavaScript `String.prototype.slice(0, n)`.
+pub fn utf16_prefix(s: str, n: u64) -> str {
+    utf16_slice(s, 0, n)
+}

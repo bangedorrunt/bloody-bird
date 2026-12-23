@@ -75,3 +75,26 @@ pub fn parse_number(raw: str) -> Option<f64> {
         std.Malformed { .. } => .None,
     }
 }
+
+/// Mimics JavaScript `String(number)` for finite numbers (used for error codes and IDs).
+pub fn number_to_string(v: f64) -> str {
+    if v != v {
+        return "NaN"
+    }
+    if v == std.f64.INFINITY {
+        return "Infinity"
+    }
+    if v == std.f64.NEG_INFINITY {
+        return "-Infinity"
+    }
+    if v == 0.0 {
+        return "0"
+    }
+    if v >= -9007199254740992.0 && v <= 9007199254740992.0 {
+        let i: i64 = v.to_i64()
+        if i.to_f64() == v {
+            return "${i}"
+        }
+    }
+    std.text.show(v)
+}

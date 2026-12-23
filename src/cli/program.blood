@@ -22,6 +22,13 @@ pub struct ArgSpec {
     pub variadic: bool = false
 }
 
+/// One example line pair in a command's `after` help text.
+@derive(Eq)
+pub struct HelpExample {
+    pub command: str
+    pub description: str
+}
+
 /// One command in the registry.
 @derive(Eq)
 pub struct CommandSpec {
@@ -30,7 +37,7 @@ pub struct CommandSpec {
     pub description: str
     pub args: Vec<ArgSpec> = []
     pub options: Vec<OptionSpec> = []
-    pub help_after: Option<str> = .None
+    pub help_after: Vec<HelpExample> = []
 }
 
 /// Defaults injected from config for global options (mirrors commander `.option(..., default)`).
@@ -54,6 +61,7 @@ pub struct ParsedCommand {
     pub repeated: Map<str, Vec<str>>
     pub help: bool
     pub version: bool
+    pub help_error: bool = false
 }
 
 pub fn ParsedCommand.flag(p: ParsedCommand, name: str) -> bool {
@@ -175,26 +183,30 @@ priv fn user_list_options(kind: str) -> Vec<OptionSpec> {
     out
 }
 
-priv fn cmd(name: str, aliases: Vec<str>, description: str, args: Vec<ArgSpec>, options: Vec<OptionSpec>, help_after: Option<str>) -> CommandSpec {
+priv fn cmd(name: str, aliases: Vec<str>, description: str, args: Vec<ArgSpec>, options: Vec<OptionSpec>, help_after: Vec<HelpExample>) -> CommandSpec {
     CommandSpec { name: name.clone(), aliases: aliases.clone(), description: description.clone(), args: args.clone(), options: options.clone(), help_after: help_after.clone() }
+}
+
+priv fn ex(command: str, description: str) -> HelpExample {
+    HelpExample { command: command.clone(), description: description.clone() }
 }
 
 /// The 24 registered commands, in registration order (mirrors src/cli/program.ts).
 pub fn commands() -> Vec<CommandSpec> {
     let out: Vec<CommandSpec> = []
 
-    out.push(cmd("help", [], "Show help for a command", [opt_arg("command", "")], [], .None))
+    out.push(cmd("help", [], "Show help for a command", [opt_arg("command", "")], [], []))
 
     let query_ids_opts: Vec<OptionSpec> = []
     query_ids_opts.push(flag("--json", "json", "Output as JSON"))
     query_ids_opts.push(OptionSpec { long: "--fresh", canonical: "fresh", description: "Force refresh (downloads X client bundles)", default: .Some("false") })
-    out.push(cmd("query-ids", [], "Show or refresh cached Twitter GraphQL query IDs", [], query_ids_opts, .None))
+    out.push(cmd("query-ids", [], "Show or refresh cached Twitter GraphQL query IDs", [], query_ids_opts, []))
 
-    out.push(cmd("tweet", [], "Post a new tweet", [req_arg("text", "Tweet text")], [], .None))
-    out.push(cmd("reply", [], "Reply to an existing tweet", [req_arg("tweet-id-or-url", "Tweet ID or URL to reply to"), req_arg("text", "Reply text")], [], .None))
+    out.push(cmd("tweet", [], "Post a new tweet", [req_arg("text", "Tweet text")], [], []))
+    out.push(cmd("reply", [], "Reply to an existing tweet", [req_arg("tweet-id-or-url", "Tweet ID or URL to reply to"), req_arg("text", "Reply text")], [], []))
 
     let read_opts = json_opts()
-    out.push(cmd("read", [], "Read/fetch a tweet by ID or URL", [req_arg("tweet-id-or-url", "Tweet ID or URL to read")], read_opts, .None))
+    out.push(cmd("read", [], "Read/fetch a tweet by ID or URL", [req_arg("tweet-id-or-url", "Tweet ID or URL to read")], read_opts, []))
 
     let replies_opts: Vec<OptionSpec> = []
     replies_opts.push(flag("--all", "all", "Fetch all replies (paged)"))
@@ -202,7 +214,7 @@ pub fn commands() -> Vec<CommandSpec> {
     replies_opts.push(value_opt(.None, "--delay", "delay", .Some("1000"), "ms", "Delay in ms between page fetches"))
     replies_opts.push(value_opt(.None, "--cursor", "cursor", .None, "string", "Resume pagination from a cursor"))
     for o in move json_opts() { replies_opts.push(o) }
-    out.push(cmd("replies", [], "List replies to a tweet (by ID or URL)", [req_arg("tweet-id-or-url", "Tweet ID or URL")], replies_opts, .None))
+    out.push(cmd("replies", [], "List replies to a tweet (by ID or URL)", [req_arg("tweet-id-or-url", "Tweet ID or URL")], replies_opts, []))
 
     let thread_opts: Vec<OptionSpec> = []
     thread_opts.push(flag("--all", "all", "Fetch all thread tweets (paged)"))
@@ -210,7 +222,7 @@ pub fn commands() -> Vec<CommandSpec> {
     thread_opts.push(value_opt(.None, "--delay", "delay", .Some("1000"), "ms", "Delay in ms between page fetches"))
     thread_opts.push(value_opt(.None, "--cursor", "cursor", .None, "string", "Resume pagination from a cursor"))
     for o in move json_opts() { thread_opts.push(o) }
-    out.push(cmd("thread", [], "Show the full conversation thread containing the tweet", [req_arg("tweet-id-or-url", "Tweet ID or URL")], thread_opts, .None))
+    out.push(cmd("thread", [], "Show the full conversation thread containing the tweet", [req_arg("tweet-id-or-url", "Tweet ID or URL")], thread_opts, []))
 
     let search_opts: Vec<OptionSpec> = []
     search_opts.push(value_opt(.Some("n"), "--count", "count", .Some("10"), "number", "Number of tweets to fetch"))
@@ -218,13 +230,13 @@ pub fn commands() -> Vec<CommandSpec> {
     search_opts.push(value_opt(.None, "--max-pages", "max_pages", .None, "number", "Stop after N pages when using --all"))
     search_opts.push(value_opt(.None, "--cursor", "cursor", .None, "string", "Resume pagination from a cursor"))
     for o in move json_opts() { search_opts.push(o) }
-    out.push(cmd("search", [], "Search for tweets", [req_arg("query", "Search query (e.g., \"@clawdbot\" or \"from:clawdbot\")")], search_opts, .None))
+    out.push(cmd("search", [], "Search for tweets", [req_arg("query", "Search query (e.g., \"@clawdbot\" or \"from:clawdbot\")")], search_opts, []))
 
     let mentions_opts: Vec<OptionSpec> = []
     mentions_opts.push(value_opt(.Some("u"), "--user", "user", .None, "handle", "User handle (e.g. @steipete)"))
     mentions_opts.push(value_opt(.Some("n"), "--count", "count", .Some("10"), "number", "Number of tweets to fetch"))
     for o in move json_opts() { mentions_opts.push(o) }
-    out.push(cmd("mentions", [], "Find tweets mentioning a user (defaults to current user)", [], mentions_opts, .None))
+    out.push(cmd("mentions", [], "Find tweets mentioning a user (defaults to current user)", [], mentions_opts, []))
 
     let bookmarks_opts: Vec<OptionSpec> = []
     bookmarks_opts.push(value_opt(.Some("n"), "--count", "count", .Some("20"), "number", "Number of bookmarks to fetch"))
@@ -241,18 +253,18 @@ pub fn commands() -> Vec<CommandSpec> {
     bookmarks_opts.push(flag("--thread-meta", "thread_meta", "Add metadata fields (isThread, threadPosition, etc.)"))
     bookmarks_opts.push(flag("--sort-chronological", "sort_chronological", "Sort output globally oldest -> newest"))
     for o in move json_opts() { bookmarks_opts.push(o) }
-    out.push(cmd("bookmarks", [], "Get your bookmarked tweets", [], bookmarks_opts, .None))
+    out.push(cmd("bookmarks", [], "Get your bookmarked tweets", [], bookmarks_opts, []))
 
-    out.push(cmd("unbookmark", [], "Remove bookmarked tweets", [variadic_arg("tweet-id-or-url", "Tweet IDs or URLs to remove from bookmarks")], [], .None))
+    out.push(cmd("unbookmark", [], "Remove bookmarked tweets", [variadic_arg("tweet-id-or-url", "Tweet IDs or URLs to remove from bookmarks")], [], []))
 
-    out.push(cmd("follow", [], "Follow a user", [req_arg("username-or-id", "Username (with or without @) or user ID to follow")], [], .None))
-    out.push(cmd("unfollow", [], "Unfollow a user", [req_arg("username-or-id", "Username (with or without @) or user ID to unfollow")], [], .None))
+    out.push(cmd("follow", [], "Follow a user", [req_arg("username-or-id", "Username (with or without @) or user ID to follow")], [], []))
+    out.push(cmd("unfollow", [], "Unfollow a user", [req_arg("username-or-id", "Username (with or without @) or user ID to unfollow")], [], []))
 
     let lists_opts: Vec<OptionSpec> = []
     lists_opts.push(flag("--member-of", "member_of", "Show lists you are a member of (instead of owned lists)"))
     lists_opts.push(value_opt(.Some("n"), "--count", "count", .Some("100"), "number", "Number of lists to fetch"))
     lists_opts.push(flag("--json", "json", "Output as JSON"))
-    out.push(cmd("lists", [], "Get your Twitter lists", [], lists_opts, .None))
+    out.push(cmd("lists", [], "Get your Twitter lists", [], lists_opts, []))
 
     let list_timeline_opts: Vec<OptionSpec> = []
     list_timeline_opts.push(value_opt(.Some("n"), "--count", "count", .Some("20"), "number", "Number of tweets to fetch"))
@@ -260,16 +272,16 @@ pub fn commands() -> Vec<CommandSpec> {
     list_timeline_opts.push(value_opt(.None, "--max-pages", "max_pages", .None, "number", "Fetch N pages (implies --all)"))
     list_timeline_opts.push(value_opt(.None, "--cursor", "cursor", .None, "string", "Resume pagination from a cursor"))
     for o in move json_opts() { list_timeline_opts.push(o) }
-    out.push(cmd("list-timeline", [], "Get tweets from a list timeline", [req_arg("list-id-or-url", "")], list_timeline_opts, .None))
+    out.push(cmd("list-timeline", [], "Get tweets from a list timeline", [req_arg("list-id-or-url", "")], list_timeline_opts, []))
 
     let home_opts: Vec<OptionSpec> = []
     home_opts.push(value_opt(.Some("n"), "--count", "count", .Some("20"), "number", "Number of tweets to fetch"))
     home_opts.push(flag("--following", "following", "Get \"Following\" feed (chronological) instead of \"For You\""))
     for o in move json_opts() { home_opts.push(o) }
-    out.push(cmd("home", [], "Get your home timeline (\"For You\" feed)", [], home_opts, .None))
+    out.push(cmd("home", [], "Get your home timeline (\"For You\" feed)", [], home_opts, []))
 
-    out.push(cmd("following", [], "Get users that you (or another user) follow", [], user_list_options("following"), .None))
-    out.push(cmd("followers", [], "Get users that follow you (or another user)", [], user_list_options("followers"), .None))
+    out.push(cmd("following", [], "Get users that you (or another user) follow", [], user_list_options("following"), []))
+    out.push(cmd("followers", [], "Get users that follow you (or another user)", [], user_list_options("followers"), []))
 
     let likes_opts: Vec<OptionSpec> = []
     likes_opts.push(value_opt(.Some("n"), "--count", "count", .Some("20"), "number", "Number of likes to fetch"))
@@ -277,13 +289,13 @@ pub fn commands() -> Vec<CommandSpec> {
     likes_opts.push(value_opt(.None, "--max-pages", "max_pages", .None, "number", "Stop after N pages when using --all"))
     likes_opts.push(value_opt(.None, "--cursor", "cursor", .None, "string", "Resume pagination from a cursor"))
     for o in move json_opts() { likes_opts.push(o) }
-    out.push(cmd("likes", [], "Get your liked tweets", [], likes_opts, .None))
+    out.push(cmd("likes", [], "Get your liked tweets", [], likes_opts, []))
 
-    out.push(cmd("whoami", [], "Show which Twitter account the current credentials belong to", [], [], .None))
+    out.push(cmd("whoami", [], "Show which Twitter account the current credentials belong to", [], [], []))
 
     let about_opts: Vec<OptionSpec> = []
     about_opts.push(flag("--json", "json", "Output as JSON"))
-    out.push(cmd("about", [], "Get account origin and location information for a user", [req_arg("username", "Twitter username (with or without @)")], about_opts, .None))
+    out.push(cmd("about", [], "Get account origin and location information for a user", [req_arg("username", "Twitter username (with or without @)")], about_opts, []))
 
     let user_tweets_opts: Vec<OptionSpec> = []
     user_tweets_opts.push(value_opt(.Some("n"), "--count", "count", .Some("20"), "number", "Number of tweets to fetch"))
@@ -291,8 +303,15 @@ pub fn commands() -> Vec<CommandSpec> {
     user_tweets_opts.push(value_opt(.None, "--delay", "delay", .Some("1000"), "ms", "Delay in ms between page fetches"))
     user_tweets_opts.push(value_opt(.None, "--cursor", "cursor", .None, "string", "Resume pagination from a cursor"))
     for o in move json_opts() { user_tweets_opts.push(o) }
-    let user_tweets_help = "Command Examples\n  bird user-tweets @steipete\n    Get recent tweets from a user\n\n  bird user-tweets steipete -n 10\n    Get 10 tweets (@ is optional)\n\n  bird user-tweets @steipete -n 50\n    Fetch 50 tweets (paged)\n\n  bird user-tweets @steipete --max-pages 3 -n 200\n    Safety cap (max 3 pages)\n\n  bird user-tweets @steipete --json\n    Output as JSON\n\n  bird user-tweets @steipete --cursor \"DAABCg...\"\n    Resume from cursor"
-    out.push(cmd("user-tweets", [], "Get tweets from a user's profile timeline", [req_arg("handle", "Username to fetch tweets from (e.g., @steipete or steipete)")], user_tweets_opts, .Some(user_tweets_help)))
+    let user_tweets_help: Vec<HelpExample> = [
+        ex("bird user-tweets @steipete", "Get recent tweets from a user"),
+        ex("bird user-tweets steipete -n 10", "Get 10 tweets (@ is optional)"),
+        ex("bird user-tweets @steipete -n 50", "Fetch 50 tweets (paged)"),
+        ex("bird user-tweets @steipete --max-pages 3 -n 200", "Safety cap (max 3 pages)"),
+        ex("bird user-tweets @steipete --json", "Output as JSON"),
+        ex("bird user-tweets @steipete --cursor \"DAABCg...\"", "Resume from cursor"),
+    ]
+    out.push(cmd("user-tweets", [], "Get tweets from a user's profile timeline", [req_arg("handle", "Username to fetch tweets from (e.g., @steipete or steipete)")], user_tweets_opts, user_tweets_help))
 
     let news_opts: Vec<OptionSpec> = []
     news_opts.push(value_opt(.Some("n"), "--count", "count", .Some("10"), "number", "Number of items to fetch"))
@@ -305,9 +324,9 @@ pub fn commands() -> Vec<CommandSpec> {
     news_opts.push(flag("--entertainment", "entertainment", "Fetch only from Entertainment tab"))
     news_opts.push(flag("--trending-only", "trending_only", "Fetch only from Trending tab"))
     for o in move json_opts() { news_opts.push(o) }
-    out.push(cmd("news", ["trending"], "Fetch AI-curated news and trending topics from Explore tabs", [], news_opts, .None))
+    out.push(cmd("news", ["trending"], "Fetch AI-curated news and trending topics from Explore tabs", [], news_opts, []))
 
-    out.push(cmd("check", [], "Check credential availability", [], [], .None))
+    out.push(cmd("check", [], "Check credential availability", [], [], []))
 
     out
 }
@@ -359,7 +378,7 @@ pub fn find_command(name: str) -> Option<CommandSpec> {
     .None
 }
 
-priv fn find_option(specs: Vec<OptionSpec>, long: str) -> Option<OptionSpec> {
+priv fn find_option(specs: [OptionSpec], long: str) -> Option<OptionSpec> {
     for i in 0..specs.len() {
         if specs[i].long == long {
             return .Some(specs[i].clone())
@@ -368,11 +387,28 @@ priv fn find_option(specs: Vec<OptionSpec>, long: str) -> Option<OptionSpec> {
     .None
 }
 
-priv fn find_short(specs: Vec<OptionSpec>, short: str) -> Option<OptionSpec> {
+priv fn find_exact(specs: [OptionSpec], arg: str) -> Option<OptionSpec> {
+    for i in 0..specs.len() {
+        if specs[i].long == arg {
+            return .Some(specs[i].clone())
+        }
+        match specs[i].short {
+            .Some(s) => {
+                if "-${s}" == arg {
+                    return .Some(specs[i].clone())
+                }
+            },
+            .None => (),
+        }
+    }
+    .None
+}
+
+priv fn find_short(specs: [OptionSpec], short: str) -> Option<OptionSpec> {
     for i in 0..specs.len() {
         match specs[i].short {
             .Some(s) => {
-                if s == short {
+                if "-${s}" == short {
                     return .Some(specs[i].clone())
                 }
             },
@@ -391,41 +427,612 @@ priv fn find_char(s: str, ch: u8) -> Option<u64> {
     .None
 }
 
-priv fn option_specs_for(command: Option<CommandSpec>, long: str) -> Option<OptionSpec> {
-    match find_option(global_options(), long) {
-        .Some(s) => .Some(s),
-        .None => match command {
-            .Some(c) => find_option(c.options, long),
-            .None => .None,
+priv fn version_spec() -> OptionSpec {
+    OptionSpec {
+        short: .Some("V"),
+        long: "--version",
+        canonical: "version",
+        description: "output the version number",
+    }
+}
+
+priv fn help_spec() -> OptionSpec {
+    OptionSpec {
+        short: .Some("h"),
+        long: "--help",
+        canonical: "help",
+        description: "display help for command",
+    }
+}
+
+priv fn root_option_specs() -> Vec<OptionSpec> {
+    let out: Vec<OptionSpec> = []
+    out.push(version_spec())
+    for o in move global_options() {
+        out.push(o)
+    }
+    out
+}
+
+/// Commander's `option.flags` string, e.g. `-n, --count <number>` or `--json`.
+pub fn flags_string(spec: OptionSpec) -> str {
+    let out: str = ""
+    match spec.short {
+        .Some(s) => {
+            out.push("-${s}, ")
+        },
+        .None => (),
+    }
+    out.push(spec.long.clone())
+    match spec.value_name {
+        .Some(vn) => out.push(" <${vn}>"),
+        .None => (),
+    }
+    out
+}
+
+/// Commander's `optionDescription`: appends `(default: ...)` for value options and
+/// boolean options with a boolean default (not negated flags).
+pub fn option_description(spec: OptionSpec) -> str {
+    let desc: str = spec.description.clone()
+    let default_text: Option<str> = match spec.default {
+        .Some(d) => {
+            if spec.value_name is .Some(_) {
+                .Some("\"${d}\"")
+            } else if !spec.negated && (d == "true" || d == "false") {
+                .Some(d.clone())
+            } else {
+                .None
+            }
+        },
+        .None => .None,
+    }
+    match default_text {
+        .Some(d) => {
+            if desc.len() > 0 {
+                "${desc} (default: ${d})"
+            } else {
+                "(default: ${d})"
+            }
+        },
+        .None => desc,
+    }
+}
+
+priv fn arg_usage(arg: ArgSpec) -> str {
+    if arg.variadic {
+        "<${arg.name}...>"
+    } else if arg.required {
+        "<${arg.name}>"
+    } else {
+        "[${arg.name}]"
+    }
+}
+
+priv fn subcommand_term(cmd: CommandSpec) -> str {
+    let out: str = cmd.name.clone()
+    if cmd.aliases.len() > 0 {
+        out.push("|")
+        out.push(cmd.aliases[0].clone())
+    }
+    if cmd.options.len() > 0 {
+        out.push(" [options]")
+    }
+    if cmd.args.len() > 0 {
+        out.push(" ")
+        for i in 0..cmd.args.len() {
+            if i > 0 {
+                out.push(" ")
+            }
+            out.push(arg_usage(cmd.args[i].clone()))
+        }
+    }
+    out
+}
+
+priv fn command_usage(cmd: CommandSpec) -> str {
+    let out: str = "bird "
+    out.push(cmd.name.clone())
+    if cmd.aliases.len() > 0 {
+        out.push("|")
+        out.push(cmd.aliases[0].clone())
+    }
+    out.push(" [options]")
+    for i in 0..cmd.args.len() {
+        out.push(" ")
+        out.push(arg_usage(cmd.args[i].clone()))
+    }
+    out
+}
+
+priv fn spaces(n: u64) -> str {
+    let out: str = ""
+    for _ in 0..n {
+        out.push(" ")
+    }
+    out
+}
+
+priv fn is_js_space(b: u8) -> bool {
+    b == ' ' || b == '\t' || b == '\n' || b == '\r' || b == 0x0bu8 || b == 0x0cu8
+}
+
+priv fn strip_ansi(s: str) -> str {
+    let out: std.bytes.Bytes = std.bytes.Bytes.new()
+    let i: u64 = 0
+    while i < s.len() {
+        if s.byte(i) == 0x1bu8 && i + 1 < s.len() && s.byte(i + 1) == '[' {
+            let j: u64 = i + 2
+            let ok: bool = false
+            while j < s.len() {
+                let b: u8 = s.byte(j)
+                if b == 'm' {
+                    ok = true
+                    j += 1
+                    break
+                }
+                if (b >= '0' && b <= '9') || b == ';' {
+                    j += 1
+                } else {
+                    break
+                }
+            }
+            if ok {
+                i = j
+                continue
+            }
+        }
+        out.push_byte(s.byte(i))
+        i += 1
+    }
+    try {
+        out.to_str()?
+    } catch {
+        std.Malformed { .. } => s.clone(),
+    }
+}
+
+priv fn display_width(s: str) -> u64 {
+    bloodybird.lib.jsstr.utf16_len(strip_ansi(s))
+}
+
+priv fn preformatted(s: str) -> bool {
+    let i: u64 = 0
+    while i + 1 < s.len() {
+        if s.byte(i) == '\n' {
+            let b: u8 = s.byte(i + 1)
+            if is_js_space(b) && b != '\r' && b != '\n' {
+                return true
+            }
+        }
+        i += 1
+    }
+    false
+}
+
+priv fn split_lines_js(s: str) -> Vec<str> {
+    let normalized: str = s.replace("\r\n", "\n")
+    normalized.split("\n")
+}
+
+priv fn trim_start_js(s: str) -> str {
+    let i: u64 = 0
+    while i < s.len() && is_js_space(s.byte(i)) {
+        i += 1
+    }
+    if i == 0 {
+        s.clone()
+    } else {
+        s[i..].clone()
+    }
+}
+
+priv fn match_chunks(line: str) -> Vec<str> {
+    let chunks: Vec<str> = []
+    let i: u64 = 0
+    while i < line.len() {
+        let start: u64 = i
+        while i < line.len() && is_js_space(line.byte(i)) {
+            i += 1
+        }
+        if i >= line.len() {
+            break
+        }
+        while i < line.len() && !is_js_space(line.byte(i)) {
+            i += 1
+        }
+        chunks.push(line[start..i].clone())
+    }
+    chunks
+}
+
+/// Commander's `boxWrap`.
+pub fn box_wrap(s: str, width: u64) -> str {
+    if width < 40 {
+        return s.clone()
+    }
+    let raw_lines: Vec<str> = split_lines_js(s)
+    let wrapped: Vec<str> = []
+    for li in 0..raw_lines.len() {
+        let line: str = raw_lines[li].clone()
+        let chunks: Vec<str> = match_chunks(line)
+        if chunks.len() == 0 {
+            wrapped.push("")
+            continue
+        }
+        let sum_chunks: Vec<str> = []
+        sum_chunks.push(chunks[0].clone())
+        let sum_width: u64 = display_width(chunks[0].clone())
+        for ci in 1..chunks.len() {
+            let chunk: str = chunks[ci].clone()
+            let visible_width: u64 = display_width(chunk.clone())
+            if sum_width + visible_width <= width {
+                sum_chunks.push(chunk)
+                sum_width += visible_width
+            } else {
+                wrapped.push(std.text.join(sum_chunks.clone(), ""))
+                sum_chunks.clear()
+                let next_chunk: str = trim_start_js(chunk)
+                sum_chunks.push(next_chunk.clone())
+                sum_width = display_width(next_chunk)
+            }
+        }
+        wrapped.push(std.text.join(sum_chunks, ""))
+    }
+    std.text.join(wrapped, "\n")
+}
+
+priv fn format_item(term_styled: str, term_width: u64, desc_styled: str, pad_width: u64) -> str {
+    let item_indent: str = "  "
+    if desc_styled.len() == 0 {
+        return "${item_indent}${term_styled}"
+    }
+    let pad_spaces: u64 = if pad_width > term_width { pad_width - term_width } else { 0 }
+    let padded_term: str = "${term_styled}${spaces(pad_spaces)}"
+    let remaining_width: u64 = if 80 > pad_width + 4 { 80 - pad_width - 4 } else { 0 }
+    let formatted_desc: str = if remaining_width < 40 || preformatted(desc_styled.clone()) {
+        desc_styled.clone()
+    } else {
+        let wrapped: str = box_wrap(desc_styled.clone(), remaining_width)
+        let continuation: str = spaces(pad_width + 2)
+        wrapped.replace("\n", "\n${continuation}")
+    }
+    let line: str = "${item_indent}${padded_term}  ${formatted_desc}"
+    line.replace("\n", "\n${item_indent}")
+}
+
+priv fn style_usage(text: str, colors: bloodybird.cli.colors.CliColors) -> str {
+    let words: Vec<str> = text.split(" ")
+    let out: Vec<str> = []
+    for i in 0..words.len() {
+        let w: str = words[i].clone()
+        if w == "[options]" {
+            out.push(colors.option(w))
+        } else if w == "[command]" {
+            out.push(colors.command(w))
+        } else if w.starts_with("[") || w.starts_with("<") {
+            out.push(colors.argument(w))
+        } else {
+            out.push(colors.command(w))
+        }
+    }
+    std.text.join(out, " ")
+}
+
+priv fn style_subcommand_term(text: str, colors: bloodybird.cli.colors.CliColors) -> str {
+    let words: Vec<str> = text.split(" ")
+    let out: Vec<str> = []
+    for i in 0..words.len() {
+        let w: str = words[i].clone()
+        if w == "[options]" {
+            out.push(colors.option(w))
+        } else if w.starts_with("[") || w.starts_with("<") {
+            out.push(colors.argument(w))
+        } else {
+            out.push(colors.command(w))
+        }
+    }
+    std.text.join(out, " ")
+}
+
+priv fn option_term_width(spec: OptionSpec) -> u64 {
+    bloodybird.lib.jsstr.utf16_len(flags_string(spec))
+}
+
+priv fn pad_width_root() -> u64 {
+    let max: u64 = 0
+    let opts: Vec<OptionSpec> = root_option_specs()
+    for i in 0..opts.len() {
+        let w: u64 = option_term_width(opts[i].clone())
+        if w > max {
+            max = w
+        }
+    }
+    let hw: u64 = option_term_width(help_spec())
+    if hw > max {
+        max = hw
+    }
+    let all: Vec<CommandSpec> = commands()
+    for i in 0..all.len() {
+        let w: u64 = bloodybird.lib.jsstr.utf16_len(subcommand_term(all[i].clone()))
+        if w > max {
+            max = w
+        }
+    }
+    max
+}
+
+priv fn pad_width_command(cmd: CommandSpec) -> u64 {
+    let max: u64 = 0
+    for i in 0..cmd.options.len() {
+        let w: u64 = option_term_width(cmd.options[i].clone())
+        if w > max {
+            max = w
+        }
+    }
+    let hw: u64 = option_term_width(help_spec())
+    if hw > max {
+        max = hw
+    }
+    let globals: Vec<OptionSpec> = root_option_specs()
+    for i in 0..globals.len() {
+        let w: u64 = option_term_width(globals[i].clone())
+        if w > max {
+            max = w
+        }
+    }
+    if has_visible_arguments(cmd.clone()) {
+        for i in 0..cmd.args.len() {
+            let w: u64 = bloodybird.lib.jsstr.utf16_len(cmd.args[i].name.clone())
+            if w > max {
+                max = w
+            }
+        }
+    }
+    max
+}
+
+priv fn has_visible_arguments(cmd: CommandSpec) -> bool {
+    for i in 0..cmd.args.len() {
+        if cmd.args[i].description.len() > 0 {
+            return true
+        }
+    }
+    false
+}
+
+priv fn format_item_list(heading: str, items: Vec<str>, colors: bloodybird.cli.colors.CliColors) -> Vec<str> {
+    let out: Vec<str> = []
+    if items.len() == 0 {
+        return out
+    }
+    out.push(colors.section(heading))
+    for i in 0..items.len() {
+        out.push(items[i].clone())
+    }
+    out.push("")
+    out
+}
+
+priv fn format_options_list(specs: Vec<OptionSpec>, pad_width: u64, colors: bloodybird.cli.colors.CliColors) -> Vec<str> {
+    let items: Vec<str> = []
+    for i in 0..specs.len() {
+        let spec: OptionSpec = specs[i].clone()
+        let term: str = flags_string(spec.clone())
+        let term_styled: str = colors.option(term.clone())
+        let desc_styled: str = colors.muted(option_description(spec))
+        items.push(format_item(term_styled, bloodybird.lib.jsstr.utf16_len(term), desc_styled, pad_width))
+    }
+    items
+}
+
+priv fn format_arguments_list(cmd: CommandSpec, pad_width: u64, colors: bloodybird.cli.colors.CliColors) -> Vec<str> {
+    let items: Vec<str> = []
+    if !has_visible_arguments(cmd.clone()) {
+        return items
+    }
+    for i in 0..cmd.args.len() {
+        let arg: ArgSpec = cmd.args[i].clone()
+        let term: str = arg.name.clone()
+        let term_styled: str = colors.argument(term.clone())
+        let desc_styled: str = colors.muted(arg.description)
+        items.push(format_item(term_styled, bloodybird.lib.jsstr.utf16_len(term), desc_styled, pad_width))
+    }
+    items
+}
+
+priv fn format_commands_list(pad_width: u64, colors: bloodybird.cli.colors.CliColors) -> Vec<str> {
+    let items: Vec<str> = []
+    let all: Vec<CommandSpec> = commands()
+    for i in 0..all.len() {
+        let c: CommandSpec = all[i].clone()
+        let term: str = subcommand_term(c.clone())
+        let term_styled: str = style_subcommand_term(term.clone(), colors)
+        let desc_styled: str = colors.muted(c.description)
+        items.push(format_item(term_styled, bloodybird.lib.jsstr.utf16_len(term), desc_styled, pad_width))
+    }
+    items
+}
+
+priv fn banner_line(version: str, colors: bloodybird.cli.colors.CliColors) -> str {
+    let banner: str = colors.banner("bird")
+    let muted_version: str = colors.muted(version)
+    let subtitle: str = colors.subtitle("— fast X CLI for tweeting, replying, and reading")
+    "${banner} ${muted_version} ${subtitle}"
+}
+
+priv fn format_example(command: str, description: str, colors: bloodybird.cli.colors.CliColors) -> str {
+    let c: str = colors.command("  ${command}")
+    let d: str = colors.muted("    ${description}")
+    "${c}\n${d}"
+}
+
+priv fn after_all_text(colors: bloodybird.cli.colors.CliColors) -> str {
+    let examples: Vec<str> = []
+    examples.push(format_example("bird whoami", "Show the logged-in account via GraphQL cookies", colors))
+    examples.push(format_example("bird --firefox-profile default-release whoami", "Use Firefox profile cookies", colors))
+    examples.push(format_example("bird tweet \"hello from bird\"", "Send a tweet", colors))
+    examples.push(format_example("bird 1234567890123456789 --json", "Read a tweet (ID or URL shorthand for `read`) and print JSON", colors))
+    let shortcuts: Vec<str> = []
+    shortcuts.push(format_example("bird <tweet-id-or-url> [--json]", "Shorthand for `bird read <tweet-id-or-url>`", colors))
+    let json_opt: str = colors.option("--json")
+    let json_full_opt: str = colors.option("--json-full")
+    let raw_arg: str = colors.argument("_raw")
+    let help_cmd: str = colors.command("bird <command> --help")
+    let json_line: str = colors.muted("  Add ${json_opt} to: read, replies, thread, search, mentions, bookmarks, likes, following, followers, about, lists, list-timeline, user-tweets, query-ids")
+    let json_full_line: str = colors.muted("  Add ${json_full_opt} to include raw API response in ${raw_arg} field (tweet commands only)")
+    let help_hint: str = colors.muted("  (Run ${help_cmd} to see per-command flags.)")
+    let t1: str = "\n${colors.section("Examples")}\n${std.text.join(examples, "\n\n")}\n\n${colors.section("Shortcuts")}\n${std.text.join(shortcuts, "\n\n")}\n\n${colors.section("JSON Output")}\n${json_line}\n${json_full_line}\n${help_hint}"
+    let global_path: str = colors.argument("~/.config/bird/config.json5")
+    let local_path: str = colors.argument("./.birdrc.json5")
+    let config_line: str = colors.muted("  Reads ${global_path} and ${local_path} (JSON5)")
+    let config_fields: str = colors.muted("  Supports: chromeProfile, chromeProfileDir, firefoxProfile, cookieSource, cookieTimeoutMs, timeoutMs, quoteDepth")
+    let env_no_color: str = colors.option("NO_COLOR")
+    let env_timeout: str = colors.option("BIRD_TIMEOUT_MS")
+    let env_cookie: str = colors.option("BIRD_COOKIE_TIMEOUT_MS")
+    let env_quote: str = colors.option("BIRD_QUOTE_DEPTH")
+    let env_line: str = colors.muted("  ${env_no_color}, ${env_timeout}, ${env_cookie}, ${env_quote}")
+    let t2: str = "\n\n${colors.section("Config")}\n${config_line}\n${config_fields}\n\n${colors.section("Env")}\n${env_line}"
+    "${t1}\n${t2}\n"
+}
+
+/// Mirrors commander's root help output (banner, usage, options, commands, afterAll text).
+pub fn render_root_help(version: str, colors: bloodybird.cli.colors.CliColors) -> str {
+    let pad_width: u64 = pad_width_root()
+    let lines: Vec<str> = []
+    let usage_title: str = colors.section("Usage:")
+    let usage: str = style_usage("bird [options] [command]", colors)
+    lines.push("${usage_title} ${usage}")
+    lines.push("")
+    let desc: str = box_wrap(colors.muted("Post tweets and replies via Twitter/X GraphQL API"), 80)
+    lines.push(desc)
+    lines.push("")
+    let root_opts: Vec<OptionSpec> = root_option_specs()
+    root_opts.push(help_spec())
+    let opt_items: Vec<str> = format_options_list(root_opts, pad_width, colors)
+    for l in format_item_list("Options:", opt_items, colors) {
+        lines.push(l.clone())
+    }
+    let cmd_items: Vec<str> = format_commands_list(pad_width, colors)
+    for l in format_item_list("Commands:", cmd_items, colors) {
+        lines.push(l.clone())
+    }
+    let format_text: str = std.text.join(lines, "\n")
+    let banner: str = banner_line(version, colors)
+    "${banner}\n${format_text}${after_all_text(colors)}"
+}
+
+/// Mirrors commander's subcommand help output (banner, usage, arguments, options,
+/// global options, after help, afterAll text).
+pub fn render_command_help(cmd: CommandSpec, version: str, colors: bloodybird.cli.colors.CliColors) -> str {
+    let pad_width: u64 = pad_width_command(cmd.clone())
+    let lines: Vec<str> = []
+    let usage_title: str = colors.section("Usage:")
+    let usage: str = style_usage(command_usage(cmd.clone()), colors)
+    lines.push("${usage_title} ${usage}")
+    lines.push("")
+    let desc: str = box_wrap(colors.muted(cmd.description.clone()), 80)
+    lines.push(desc)
+    lines.push("")
+    let arg_items: Vec<str> = format_arguments_list(cmd.clone(), pad_width, colors)
+    for l in format_item_list("Arguments:", arg_items, colors) {
+        lines.push(l.clone())
+    }
+    let cmd_opts: Vec<OptionSpec> = []
+    for i in 0..cmd.options.len() {
+        cmd_opts.push(cmd.options[i].clone())
+    }
+    cmd_opts.push(help_spec())
+    let opt_items: Vec<str> = format_options_list(cmd_opts, pad_width, colors)
+    for l in format_item_list("Options:", opt_items, colors) {
+        lines.push(l.clone())
+    }
+    let global_items: Vec<str> = format_options_list(root_option_specs(), pad_width, colors)
+    for l in format_item_list("Global Options:", global_items, colors) {
+        lines.push(l.clone())
+    }
+    let format_text: str = std.text.join(lines, "\n")
+    let banner: str = banner_line(version, colors)
+    let after_help: str = if cmd.help_after.len() > 0 {
+        let examples: Vec<str> = []
+        for i in 0..cmd.help_after.len() {
+            let e: HelpExample = cmd.help_after[i].clone()
+            examples.push(format_example(e.command, e.description, colors))
+        }
+        "\n${colors.section("Command Examples")}\n${std.text.join(examples, "\n")}\n"
+    } else {
+        ""
+    }
+    "${banner}\n${format_text}${after_help}${after_all_text(colors)}"
+}
+
+/// Mirrors the `help [command]` handler (canonical command names only).
+pub fn render_help_for(name: Option<str>, version: str, colors: bloodybird.cli.colors.CliColors) -> Result<str, str> {
+    match name {
+        .None => .Ok(render_root_help(version, colors)),
+        .Some(n) => match find_command_canonical(n.clone()) {
+            .Some(c) => .Ok(render_command_help(c, version, colors)),
+            .None => .Err("Unknown command: ${n}"),
         },
     }
 }
 
-priv fn short_specs_for(command: Option<CommandSpec>, short: str) -> Option<OptionSpec> {
-    match find_short(global_options(), short) {
-        .Some(s) => .Some(s),
-        .None => match command {
-            .Some(c) => find_short(c.options, short),
-            .None => .None,
-        },
+/// Finds a command by canonical name only (mirrors `program.commands.find(c => c.name() === name)`).
+pub fn find_command_canonical(name: str) -> Option<CommandSpec> {
+    let all: Vec<CommandSpec> = commands()
+    for i in 0..all.len() {
+        if all[i].name == name {
+            return .Some(all[i].clone())
+        }
+    }
+    .None
+}
+
+// ---------------------------------------------------------------------------
+// Commander-compatible parsing
+// ---------------------------------------------------------------------------
+
+priv struct LayerResult {
+    pub operands: Vec<str> = []
+    pub unknown: Vec<str> = []
+    pub version: bool = false
+}
+
+priv fn cookie_source_name(src: bloodybird.lib.config.CookieSource) -> str {
+    match src {
+        bloodybird.lib.config.CookieSource.Safari => "safari",
+        bloodybird.lib.config.CookieSource.Chrome => "chrome",
+        bloodybird.lib.config.CookieSource.Firefox => "firefox",
     }
 }
 
-priv fn apply_option(mut options: Map<str, str>, mut flags: Map<str, bool>, mut repeated: Map<str, Vec<str>>, spec: OptionSpec, value: Option<str>) -> Result<(), ParseError> {
+priv fn apply_option(
+    mut options: Map<str, str>,
+    mut flags: Map<str, bool>,
+    mut repeated: Map<str, Vec<str>>,
+    spec: OptionSpec,
+    value: Option<str>,
+) -> Result<(), ParseError> {
     match spec.value_name {
         .None => {
-            match value {
-                .Some(_) => .Err(ParseError { message: "option '${spec.long}' does not take a value" }),
-                .None => {
-                    flags.insert(spec.canonical.clone(), !spec.negated)
-                    .Ok(())
-                },
-            }
+            flags.insert(spec.canonical.clone(), !spec.negated)
+            .Ok(())
         },
         .Some(_) => {
             let v: str = match value {
                 .Some(x) => x.clone(),
-                .None => return .Err(ParseError { message: "option '${spec.long}' argument missing" }),
+                .None => return .Err(ParseError { message: "option '${flags_string(spec.clone())}' argument missing" }),
+            }
+            if spec.canonical == "cookie_source" {
+                match bloodybird.lib.config.parse_cookie_source(v.clone()) {
+                    .Ok(src) => {
+                        let list: Vec<str> = repeated.get_cloned("cookie_source") ?? []
+                        list.push(cookie_source_name(src))
+                        repeated.insert("cookie_source", list)
+                        return .Ok(())
+                    },
+                    .Err(e) => return .Err(ParseError { message: e }),
+                }
             }
             if spec.repeatable {
                 let list: Vec<str> = repeated.get_cloned(spec.canonical) ?? []
@@ -439,12 +1046,188 @@ priv fn apply_option(mut options: Map<str, str>, mut flags: Map<str, bool>, mut 
     }
 }
 
+priv fn negative_number_arg(arg: str) -> bool {
+    if arg.len() < 2 || arg.byte(0) != '-' {
+        return false
+    }
+    let i: u64 = 1
+    let int_start: u64 = i
+    while i < arg.len() && arg.byte(i) >= '0' && arg.byte(i) <= '9' {
+        i += 1
+    }
+    if i == int_start {
+        if i >= arg.len() || arg.byte(i) != '.' {
+            return false
+        }
+        i += 1
+        let frac_start: u64 = i
+        while i < arg.len() && arg.byte(i) >= '0' && arg.byte(i) <= '9' {
+            i += 1
+        }
+        if i == frac_start {
+            return false
+        }
+    } else if i < arg.len() && arg.byte(i) == '.' {
+        i += 1
+        let frac_start: u64 = i
+        while i < arg.len() && arg.byte(i) >= '0' && arg.byte(i) <= '9' {
+            i += 1
+        }
+        if i == frac_start {
+            return false
+        }
+    }
+    if i < arg.len() && arg.byte(i) == 'e' {
+        i += 1
+        if i < arg.len() && (arg.byte(i) == '+' || arg.byte(i) == '-') {
+            i += 1
+        }
+        let exp_start: u64 = i
+        while i < arg.len() && arg.byte(i) >= '0' && arg.byte(i) <= '9' {
+            i += 1
+        }
+        if i == exp_start {
+            return false
+        }
+    }
+    i == arg.len()
+}
+
+priv fn parse_layer(
+    args: Vec<str>,
+    specs: Vec<OptionSpec>,
+    is_root: bool,
+    mut options: Map<str, str>,
+    mut flags: Map<str, bool>,
+    mut repeated: Map<str, Vec<str>>,
+) -> Result<LayerResult, ParseError> {
+    let operands: Vec<str> = []
+    let unknown: Vec<str> = []
+    let dest_unknown: bool = false
+    let i: u64 = 0
+    while i < args.len() {
+        let arg: str = args[i].clone()
+        i += 1
+        if arg == "--" {
+            if dest_unknown {
+                unknown.push("--")
+            }
+            while i < args.len() {
+                if dest_unknown {
+                    unknown.push(args[i].clone())
+                } else {
+                    operands.push(args[i].clone())
+                }
+                i += 1
+            }
+            break
+        }
+        let maybe_opt: bool = arg.len() > 1 && arg.byte(0) == '-'
+        if maybe_opt {
+            match find_exact(specs.view_of(), arg.clone()) {
+                .Some(spec) => {
+                    match spec.value_name {
+                        .Some(_) => {
+                            if i >= args.len() {
+                                return .Err(ParseError { message: "option '${flags_string(spec.clone())}' argument missing" })
+                            }
+                            let value: str = args[i].clone()
+                            i += 1
+                            match apply_option(mut options, mut flags, mut repeated, spec, .Some(value)) {
+                                .Ok(()) => (),
+                                .Err(e) => return .Err(e),
+                            }
+                        },
+                        .None => {
+                            if spec.canonical == "version" {
+                                return .Ok(LayerResult { operands, unknown, version: true })
+                            }
+                            match apply_option(mut options, mut flags, mut repeated, spec, .None) {
+                                .Ok(()) => (),
+                                .Err(e) => return .Err(e),
+                            }
+                        },
+                    }
+                    continue
+                },
+                .None => (),
+            }
+            if arg.len() > 2 && arg.byte(0) == '-' && arg.byte(1) != '-' && arg.byte(1) < 0x80u8 {
+                let short: str = "-${arg[1..2].clone()}"
+                match find_short(specs.view_of(), short) {
+                    .Some(spec) => {
+                        match spec.value_name {
+                            .Some(_) => {
+                                let value: str = arg[2..].clone()
+                                match apply_option(mut options, mut flags, mut repeated, spec, .Some(value)) {
+                                    .Ok(()) => (),
+                                    .Err(e) => return .Err(e),
+                                }
+                            },
+                            .None => {
+                                if spec.canonical == "version" {
+                                    return .Ok(LayerResult { operands, unknown, version: true })
+                                }
+                                match apply_option(mut options, mut flags, mut repeated, spec, .None) {
+                                    .Ok(()) => (),
+                                    .Err(e) => return .Err(e),
+                                }
+                            },
+                        }
+                        continue
+                    },
+                    .None => (),
+                }
+            }
+            if arg.len() >= 3 && arg.byte(0) == '-' && arg.byte(1) == '-' {
+                match find_char(arg.clone(), '=') {
+                    .Some(eq) => {
+                        if eq > 2 {
+                            let name: str = arg[0..eq].clone()
+                            match find_option(specs.view_of(), name) {
+                                .Some(spec) => {
+                                    if spec.value_name is .Some(_) {
+                                        let value: str = arg[eq + 1..].clone()
+                                        match apply_option(mut options, mut flags, mut repeated, spec, .Some(value)) {
+                                            .Ok(()) => (),
+                                            .Err(e) => return .Err(e),
+                                        }
+                                        continue
+                                    }
+                                },
+                                .None => (),
+                            }
+                        }
+                    },
+                    .None => (),
+                }
+            }
+            let is_neg: bool = !is_root && negative_number_arg(arg.clone())
+            if !dest_unknown && !is_neg {
+                dest_unknown = true
+            }
+            if dest_unknown {
+                unknown.push(arg)
+            } else {
+                operands.push(arg)
+            }
+            continue
+        }
+        if dest_unknown {
+            unknown.push(arg)
+        } else {
+            operands.push(arg)
+        }
+    }
+    .Ok(LayerResult { operands, unknown, version: false })
+}
+
 priv fn validate_positionals(cmd: CommandSpec, positionals: Vec<str>) -> Result<(), ParseError> {
     let idx: u64 = 0
     for a in 0..cmd.args.len() {
         let arg: ArgSpec = cmd.args[a].clone()
         if arg.variadic {
-            let remaining: u64 = positionals.len() - idx
+            let remaining: u64 = if positionals.len() > idx { positionals.len() - idx } else { 0 }
             if arg.required && remaining == 0 {
                 return .Err(ParseError { message: "missing required argument '${arg.name}'" })
             }
@@ -461,15 +1244,21 @@ priv fn validate_positionals(cmd: CommandSpec, positionals: Vec<str>) -> Result<
         }
     }
     if idx < positionals.len() {
-        return .Err(ParseError { message: "too many arguments for '${cmd.name}'" })
+        let expected: u64 = cmd.args.len()
+        let s: str = if expected == 1 { "" } else { "s" }
+        return .Err(ParseError { message: "too many arguments for '${cmd.name}'. Expected ${expected} argument${s} but got ${positionals.len()}." })
     }
     .Ok(())
 }
 
 priv fn apply_defaults(mut options: Map<str, str>, mut flags: Map<str, bool>, cmd: CommandSpec, defaults: GlobalDefaults) -> () {
     let all: Vec<OptionSpec> = []
-    for o in move global_options() { all.push(o) }
-    for i in 0..cmd.options.len() { all.push(cmd.options[i].clone()) }
+    for o in move global_options() {
+        all.push(o)
+    }
+    for i in 0..cmd.options.len() {
+        all.push(cmd.options[i].clone())
+    }
     for i in 0..all.len() {
         let spec: OptionSpec = all[i].clone()
         match spec.value_name {
@@ -516,171 +1305,303 @@ priv fn apply_defaults(mut options: Map<str, str>, mut flags: Map<str, bool>, cm
     }
 }
 
+priv fn contains_help_flag(args: Vec<str>) -> bool {
+    for i in 0..args.len() {
+        if args[i] == "--help" || args[i] == "-h" {
+            return true
+        }
+    }
+    false
+}
+
+priv fn edit_distance(a: str, b: str) -> u64 {
+    let la: u64 = a.len()
+    let lb: u64 = b.len()
+    let diff: u64 = if la > lb { la - lb } else { lb - la }
+    if diff > 3 {
+        return if la > lb { la } else { lb }
+    }
+    let d: Vec<Vec<u64>> = []
+    for i in 0..=la {
+        let row: Vec<u64> = []
+        for _ in 0..=lb {
+            row.push(0)
+        }
+        row[0] = i
+        d.push(row)
+    }
+    for j in 0..=lb {
+        d[0][j] = j
+    }
+    for j in 1..=lb {
+        for i in 1..=la {
+            let cost: u64 = if a.byte(i - 1) == b.byte(j - 1) { 0 } else { 1 }
+            let v: u64 = d[i - 1][j] + 1
+            let ins: u64 = d[i][j - 1] + 1
+            if ins < v {
+                v = ins
+            }
+            let sub: u64 = d[i - 1][j - 1] + cost
+            if sub < v {
+                v = sub
+            }
+            if i > 1 && j > 1 && a.byte(i - 1) == b.byte(j - 2) && a.byte(i - 2) == b.byte(j - 1) {
+                let tr: u64 = d[i - 2][j - 2] + 1
+                if tr < v {
+                    v = tr
+                }
+            }
+            d[i][j] = v
+        }
+    }
+    d[la][lb]
+}
+
+priv fn suggest_similar(word: str, candidates: Vec<str>) -> str {
+    if candidates.len() == 0 {
+        return ""
+    }
+    let unique: Vec<str> = []
+    for i in 0..candidates.len() {
+        let c: str = candidates[i].clone()
+        if !unique.contains(c.clone()) {
+            unique.push(c)
+        }
+    }
+    let searching_options: bool = word.starts_with("--")
+    let w: str = if searching_options { word[2..].clone() } else { word.clone() }
+    let cands: Vec<str> = []
+    for i in 0..unique.len() {
+        let c: str = unique[i].clone()
+        if searching_options {
+            if c.len() >= 2 {
+                cands.push(c[2..].clone())
+            } else {
+                cands.push("")
+            }
+        } else {
+            cands.push(c)
+        }
+    }
+    let similar: Vec<str> = []
+    let best_distance: u64 = 3
+    for i in 0..cands.len() {
+        let cand: str = cands[i].clone()
+        if cand.len() <= 1 {
+            continue
+        }
+        let distance: u64 = edit_distance(w, cand.clone())
+        let length: u64 = if w.len() > cand.len() { w.len() } else { cand.len() }
+        if length == 0 {
+            continue
+        }
+        let similarity: f64 = (length.to_f64() - distance.to_f64()) / length.to_f64()
+        if similarity > 0.4 {
+            if distance < best_distance {
+                best_distance = distance
+                similar.clear()
+                similar.push(cand)
+            } else if distance == best_distance {
+                similar.push(cand)
+            }
+        }
+    }
+    similar.sort()
+    let out: Vec<str> = []
+    for i in 0..similar.len() {
+        if searching_options {
+            out.push("--${similar[i]}")
+        } else {
+            out.push(similar[i].clone())
+        }
+    }
+    if out.len() > 1 {
+        return "\n(Did you mean one of ${std.text.join(out, ", ")}?)"
+    }
+    if out.len() == 1 {
+        return "\n(Did you mean ${out[0]}?)"
+    }
+    ""
+}
+
+priv fn root_candidate_flags() -> Vec<str> {
+    let out: Vec<str> = []
+    let specs: Vec<OptionSpec> = root_option_specs()
+    for i in 0..specs.len() {
+        out.push(specs[i].long.clone())
+    }
+    out.push("--help")
+    out
+}
+
+priv fn subcommand_candidate_flags(cmd: CommandSpec) -> Vec<str> {
+    let out: Vec<str> = []
+    for i in 0..cmd.options.len() {
+        out.push(cmd.options[i].long.clone())
+    }
+    out.push("--help")
+    let specs: Vec<OptionSpec> = root_option_specs()
+    for i in 0..specs.len() {
+        out.push(specs[i].long.clone())
+    }
+    out.push("--help")
+    out
+}
+
+priv fn command_candidate_names() -> Vec<str> {
+    let out: Vec<str> = []
+    let all: Vec<CommandSpec> = commands()
+    for i in 0..all.len() {
+        out.push(all[i].name.clone())
+        if all[i].aliases.len() > 0 {
+            out.push(all[i].aliases[0].clone())
+        }
+    }
+    out
+}
+
+priv fn unknown_option_message(flag: str, candidates: Vec<str>) -> str {
+    let suggestion: str = if flag.starts_with("--") {
+        suggest_similar(flag.clone(), candidates)
+    } else {
+        ""
+    }
+    "unknown option '${flag}'${suggestion}"
+}
+
+priv fn unknown_command_message(name: str, candidates: Vec<str>) -> str {
+    let suggestion: str = suggest_similar(name.clone(), candidates)
+    "unknown command '${name}'${suggestion}"
+}
+
 /// Parses argv (without the program name) using the command registry.
 pub fn parse_args_with_defaults(args: Vec<str>, defaults: GlobalDefaults) -> Result<ParsedCommand, ParseError> {
-    let command: Option<CommandSpec> = .None
-    let positionals: Vec<str> = []
     let options: Map<str, str> = Map.new()
     let flags: Map<str, bool> = Map.new()
     let repeated: Map<str, Vec<str>> = Map.new()
-    let help: bool = false
-    let version: bool = false
-    let after_dd: bool = false
-    let i: u64 = 0
-    while i < args.len() {
-        let tok: str = args[i].clone()
-        if !after_dd && tok == "--" {
-            after_dd = true
-            i += 1
-            continue
-        }
-        if !after_dd && (tok == "--help" || tok == "-h") {
-            help = true
-            i += 1
-            continue
-        }
-        if !after_dd && (tok == "--version" || tok == "-V") && command is .None {
-            version = true
-            i += 1
-            continue
-        }
-        if !after_dd && tok.starts_with("--") {
-            let eq: Option<u64> = find_char(tok, '=')
-            let name: str = match eq {
-                .Some(pos) => {
-                    let part: view str = tok[0..pos]
-                    part.to_owned()
-                },
-                .None => tok.clone(),
-            }
-            let inline_val: Option<str> = match eq {
-                .Some(pos) => {
-                    let part: view str = tok[pos + 1..]
-                    .Some(part.to_owned())
-                },
-                .None => .None,
-            }
-            let spec: OptionSpec = match option_specs_for(command, name) {
-                .Some(s) => s,
-                .None => return .Err(ParseError { message: "unknown option '${name}'" }),
-            }
-            match spec.value_name {
-                .Some(_) => {
-                    let val: str = match inline_val {
-                        .Some(v) => v,
-                        .None => {
-                            if i + 1 >= args.len() {
-                                return .Err(ParseError { message: "option '${name}' argument missing" })
-                            }
-                            i += 1
-                            args[i].clone()
-                        },
-                    }
-                    match apply_option(mut options, mut flags, mut repeated, spec, .Some(val)) {
-                        .Ok(()) => (),
-                        .Err(e) => return .Err(e),
-                    }
-                },
-                .None => {
-                    match apply_option(mut options, mut flags, mut repeated, spec, inline_val) {
-                        .Ok(()) => (),
-                        .Err(e) => return .Err(e),
-                    }
-                },
-            }
-            i += 1
-            continue
-        }
-        if !after_dd && tok.starts_with("-") && tok.len() > 1 {
-            let short_part: view str = tok[1..2]
-            let short: str = short_part.to_owned()
-            let spec: OptionSpec = match short_specs_for(command, short) {
-                .Some(s) => s,
-                .None => return .Err(ParseError { message: "unknown option '${tok}'" }),
-            }
-            match spec.value_name {
-                .Some(_) => {
-                    let rest: str = if tok.len() > 2 {
-                        let r: view str = tok[2..]
-                        r.to_owned()
-                    } else {
-                        ""
-                    }
-                    let val: str = if rest.len() > 0 {
-                        if rest.starts_with("=") {
-                            let r: view str = rest[1..]
-                            r.to_owned()
-                        } else {
-                            rest
-                        }
-                    } else {
-                        if i + 1 >= args.len() {
-                            return .Err(ParseError { message: "option '${spec.long}' argument missing" })
-                        }
-                        i += 1
-                        args[i].clone()
-                    }
-                    match apply_option(mut options, mut flags, mut repeated, spec, .Some(val)) {
-                        .Ok(()) => (),
-                        .Err(e) => return .Err(e),
-                    }
-                },
-                .None => {
-                    if tok.len() > 2 {
-                        return .Err(ParseError { message: "unknown option '${tok}'" })
-                    }
-                    match apply_option(mut options, mut flags, mut repeated, spec, .None) {
-                        .Ok(()) => (),
-                        .Err(e) => return .Err(e),
-                    }
-                },
-            }
-            i += 1
-            continue
-        }
-        match command {
-            .None => match find_command(tok) {
-                .Some(c) => {
-                    command = .Some(c)
-                    i += 1
-                    continue
-                },
-                .None => return .Err(ParseError { message: "unknown command '${tok}'" }),
-            },
-            .Some(_) => {
-                positionals.push(tok)
-                i += 1
-                continue
-            },
-        }
-    }
-    if help {
-        let name: str = match command {
-            .Some(c) => c.name,
-            .None => "",
-        }
-        return .Ok(ParsedCommand { command: name, positionals, options, flags, repeated, help: true, version: false })
-    }
-    if version {
-        return .Ok(ParsedCommand { command: "", positionals, options, flags, repeated, help: false, version: true })
-    }
-    let cmd: CommandSpec = match command {
-        .Some(c) => c,
-        .None => return .Err(ParseError { message: "missing command" }),
-    }
-    match validate_positionals(cmd, positionals) {
-        .Ok(()) => (),
+    let root: LayerResult = match parse_layer(args, root_option_specs(), true, mut options, mut flags, mut repeated) {
+        .Ok(r) => r,
         .Err(e) => return .Err(e),
     }
-    apply_defaults(mut options, mut flags, cmd, defaults)
+    if root.version {
+        return .Ok(ParsedCommand {
+            command: "",
+            positionals: [],
+            options,
+            flags,
+            repeated,
+            help: false,
+            version: true,
+            help_error: false,
+        })
+    }
+    let operands: Vec<str> = root.operands
+    let unknown: Vec<str> = root.unknown
+    if operands.len() > 0 {
+        match find_command(operands[0].clone()) {
+            .Some(cmd) => {
+                let sub_operands: Vec<str> = []
+                for i in 1..operands.len() {
+                    sub_operands.push(operands[i].clone())
+                }
+                let sub: LayerResult = match parse_layer(unknown, cmd.options.clone(), false, mut options, mut flags, mut repeated) {
+                    .Ok(r) => r,
+                    .Err(e) => return .Err(e),
+                }
+                let combined_operands: Vec<str> = []
+                for i in 0..sub_operands.len() {
+                    combined_operands.push(sub_operands[i].clone())
+                }
+                for i in 0..sub.operands.len() {
+                    combined_operands.push(sub.operands[i].clone())
+                }
+                let combined_unknown: Vec<str> = sub.unknown
+                if contains_help_flag(combined_unknown.clone()) {
+                    return .Ok(ParsedCommand {
+                        command: cmd.name.clone(),
+                        positionals: combined_operands,
+                        options,
+                        flags,
+                        repeated,
+                        help: true,
+                        version: false,
+                        help_error: false,
+                    })
+                }
+                if combined_unknown.len() > 0 {
+                    let flag: str = combined_unknown[0].clone()
+                    let msg: str = unknown_option_message(flag, subcommand_candidate_flags(cmd.clone()))
+                    return .Err(ParseError { message: msg })
+                }
+                match validate_positionals(cmd.clone(), combined_operands.clone()) {
+                    .Ok(()) => (),
+                    .Err(e) => return .Err(e),
+                }
+                apply_defaults(mut options, mut flags, cmd.clone(), defaults)
+                return .Ok(ParsedCommand {
+                    command: cmd.name,
+                    positionals: combined_operands,
+                    options,
+                    flags,
+                    repeated,
+                    help: false,
+                    version: false,
+                    help_error: false,
+                })
+            },
+            .None => (),
+        }
+    }
+    let args_all: Vec<str> = []
+    for i in 0..operands.len() {
+        args_all.push(operands[i].clone())
+    }
+    for i in 0..unknown.len() {
+        args_all.push(unknown[i].clone())
+    }
+    if args_all.len() == 0 {
+        return .Ok(ParsedCommand {
+            command: "",
+            positionals: [],
+            options,
+            flags,
+            repeated,
+            help: true,
+            version: false,
+            help_error: true,
+        })
+    }
+    if contains_help_flag(unknown.clone()) {
+        return .Ok(ParsedCommand {
+            command: "",
+            positionals: [],
+            options,
+            flags,
+            repeated,
+            help: true,
+            version: false,
+            help_error: false,
+        })
+    }
+    if operands.len() > 0 {
+        let name: str = operands[0].clone()
+        let msg: str = unknown_command_message(name, command_candidate_names())
+        return .Err(ParseError { message: msg })
+    }
+    if unknown.len() > 0 {
+        let flag: str = unknown[0].clone()
+        let msg: str = unknown_option_message(flag, root_candidate_flags())
+        return .Err(ParseError { message: msg })
+    }
     .Ok(ParsedCommand {
-        command: cmd.name,
-        positionals,
+        command: "",
+        positionals: [],
         options,
         flags,
         repeated,
-        help: false,
+        help: true,
         version: false,
+        help_error: true,
     })
 }
 
@@ -690,7 +1611,16 @@ pub fn parse_args(args: Vec<str>) -> Result<ParsedCommand, ParseError> {
 
 /// Applies the `bird <tweet-id-or-url>` shorthand, then parses.
 pub fn parse_invocation(raw_args: Vec<str>) -> Result<ParsedCommand, ParseError> {
-    let inv = bloodybird.lib.cli_args.resolve_cli_invocation(raw_args, known_commands())
+    let normalized: Vec<str> = if raw_args.len() > 0 && raw_args[0] == "--" {
+        let out: Vec<str> = []
+        for i in 1..raw_args.len() {
+            out.push(raw_args[i].clone())
+        }
+        out
+    } else {
+        raw_args.clone()
+    }
+    let inv = bloodybird.lib.cli_args.resolve_cli_invocation(normalized.clone(), known_commands())
     if inv.show_help {
         return .Ok(ParsedCommand {
             command: "",
@@ -700,6 +1630,7 @@ pub fn parse_invocation(raw_args: Vec<str>) -> Result<ParsedCommand, ParseError>
             repeated: Map.new(),
             help: true,
             version: false,
+            help_error: false,
         })
     }
     match inv.argv {
@@ -710,198 +1641,6 @@ pub fn parse_invocation(raw_args: Vec<str>) -> Result<ParsedCommand, ParseError>
             }
             parse_args(rest)
         },
-        .None => parse_args(raw_args),
-    }
-}
-
-priv fn option_term(spec: OptionSpec) -> str {
-    let out: str = "  "
-    match spec.short {
-        .Some(s) => {
-            out.push("-${s}, ")
-        },
-        .None => out.push("    "),
-    }
-    out.push(spec.long)
-    match spec.value_name {
-        .Some(vn) => out.push(" <${vn}>"),
-        .None => (),
-    }
-    out
-}
-
-priv fn option_line(spec: OptionSpec, colors: bloodybird.cli.colors.CliColors) -> str {
-    let term: str = option_term(spec)
-    let desc: str = spec.description.clone()
-    let with_default: str = match spec.default {
-        .Some(d) => {
-            if spec.value_name is .Some(_) || spec.long == "--fresh" {
-                "${desc} (default: ${d})"
-            } else {
-                desc
-            }
-        },
-        .None => desc,
-    }
-    "${colors.option(term)}  ${colors.muted(with_default)}"
-}
-
-priv fn arg_usage(arg: ArgSpec) -> str {
-    if arg.variadic {
-        "<${arg.name}...>"
-    } else if arg.required {
-        "<${arg.name}>"
-    } else {
-        "[${arg.name}]"
-    }
-}
-
-priv fn command_usage(cmd: CommandSpec) -> str {
-    let out: str = cmd.name.clone()
-    for i in 0..cmd.args.len() {
-        out.push(" ")
-        out.push(arg_usage(cmd.args[i].clone()))
-    }
-    out
-}
-
-/// Mirrors the root help text from `createProgram` (banner, commands, global options,
-/// examples, shortcuts, JSON output, config, env).
-pub fn render_root_help(version: str, colors: bloodybird.cli.colors.CliColors) -> str {
-    let out: str = ""
-    let banner: str = colors.banner("bird")
-    let muted_version: str = colors.muted(version)
-    let subtitle: str = colors.subtitle("— fast X CLI for tweeting, replying, and reading")
-    out.push("${banner} ${muted_version} ${subtitle}\n\n")
-    let usage_title: str = colors.section("Usage:")
-    out.push("${usage_title} bird [options] [command]\n\n")
-    out.push("Post tweets and replies via Twitter/X GraphQL API\n\n")
-    let options_title: str = colors.section("Options:")
-    out.push("${options_title}\n")
-    let globals: Vec<OptionSpec> = global_options()
-    for i in 0..globals.len() {
-        out.push("${option_line(globals[i].clone(), colors)}\n")
-    }
-    out.push("  -h, --help  display help for command\n")
-    out.push("  -V, --version  output the version number\n\n")
-    let commands_title: str = colors.section("Commands:")
-    out.push("${commands_title}\n")
-    let all: Vec<CommandSpec> = commands()
-    for i in 0..all.len() {
-        let c: CommandSpec = all[i].clone()
-        let mut_name: str = c.name.clone()
-        for a in 0..c.aliases.len() {
-            mut_name.push("|")
-            mut_name.push(c.aliases[a].clone())
-        }
-        let usage: str = command_usage(c)
-        let term: str = "  ${usage}"
-        let styled_term: str = colors.command(term)
-        let styled_desc: str = colors.muted(c.description)
-        out.push("${styled_term}  ${styled_desc}\n")
-    }
-    let examples_title: str = colors.section("Examples")
-    out.push("\n${examples_title}\n")
-    let ex1: str = colors.command("  bird whoami")
-    let ex1d: str = colors.muted("    Show the logged-in account via GraphQL cookies")
-    out.push("${ex1}\n${ex1d}\n\n")
-    let ex2: str = colors.command("  bird --firefox-profile default-release whoami")
-    let ex2d: str = colors.muted("    Use Firefox profile cookies")
-    out.push("${ex2}\n${ex2d}\n\n")
-    let ex3: str = colors.command("  bird tweet \"hello from bird\"")
-    let ex3d: str = colors.muted("    Send a tweet")
-    out.push("${ex3}\n${ex3d}\n\n")
-    let ex4: str = colors.command("  bird 1234567890123456789 --json")
-    let ex4d: str = colors.muted("    Read a tweet (ID or URL shorthand for `read`) and print JSON")
-    out.push("${ex4}\n${ex4d}\n\n")
-    let shortcuts_title: str = colors.section("Shortcuts")
-    out.push("${shortcuts_title}\n")
-    let sc: str = colors.command("  bird <tweet-id-or-url> [--json]")
-    let scd: str = colors.muted("    Shorthand for `bird read <tweet-id-or-url>`")
-    out.push("${sc}\n${scd}\n\n")
-    let json_title: str = colors.section("JSON Output")
-    out.push("${json_title}\n")
-    let json_opt: str = colors.option("--json")
-    let json_line: str = colors.muted("  Add ${json_opt} to: read, replies, thread, search, mentions, bookmarks, likes, following, followers, about, lists, list-timeline, user-tweets, query-ids")
-    out.push("${json_line}\n")
-    let json_full_opt: str = colors.option("--json-full")
-    let raw_arg: str = colors.argument("_raw")
-    let json_full_line: str = colors.muted("  Add ${json_full_opt} to include raw API response in ${raw_arg} field (tweet commands only)")
-    out.push("${json_full_line}\n")
-    let help_cmd: str = colors.command("bird <command> --help")
-    let help_hint: str = colors.muted("  (Run ${help_cmd} to see per-command flags.)")
-    out.push("${help_hint}\n\n")
-    let config_title: str = colors.section("Config")
-    out.push("${config_title}\n")
-    let global_path: str = colors.argument("~/.config/bird/config.json5")
-    let local_path: str = colors.argument("./.birdrc.json5")
-    let config_line: str = colors.muted("  Reads ${global_path} and ${local_path} (JSON5)")
-    out.push("${config_line}\n")
-    let config_fields: str = colors.muted("  Supports: chromeProfile, chromeProfileDir, firefoxProfile, cookieSource, cookieTimeoutMs, timeoutMs, quoteDepth")
-    out.push("${config_fields}\n\n")
-    let env_title: str = colors.section("Env")
-    out.push("${env_title}\n")
-    let env_no_color: str = colors.option("NO_COLOR")
-    let env_timeout: str = colors.option("BIRD_TIMEOUT_MS")
-    let env_cookie: str = colors.option("BIRD_COOKIE_TIMEOUT_MS")
-    let env_quote: str = colors.option("BIRD_QUOTE_DEPTH")
-    let env_line: str = colors.muted("  ${env_no_color}, ${env_timeout}, ${env_cookie}, ${env_quote}")
-    out.push("${env_line}\n")
-    out
-}
-
-/// Mirrors commander's subcommand help with global options shown.
-pub fn render_command_help(cmd: CommandSpec, colors: bloodybird.cli.colors.CliColors) -> str {
-    let out: str = ""
-    let usage: str = command_usage(cmd)
-    let usage_title: str = colors.section("Usage:")
-    out.push("${usage_title} bird ${usage} [options]\n\n")
-    out.push("${cmd.description}\n\n")
-    if cmd.args.len() > 0 {
-        let args_title: str = colors.section("Arguments:")
-        out.push("${args_title}\n")
-        for i in 0..cmd.args.len() {
-            let a: ArgSpec = cmd.args[i].clone()
-            let term: str = "  ${arg_usage(a)}"
-            let styled_term: str = colors.argument(term)
-            if a.description.len() > 0 {
-                let styled_desc: str = colors.muted(a.description)
-                out.push("${styled_term}  ${styled_desc}\n")
-            } else {
-                out.push("${styled_term}\n")
-            }
-        }
-        out.push("\n")
-    }
-    let options_title: str = colors.section("Options:")
-    out.push("${options_title}\n")
-    for i in 0..cmd.options.len() {
-        out.push("${option_line(cmd.options[i].clone(), colors)}\n")
-    }
-    let globals: Vec<OptionSpec> = global_options()
-    for i in 0..globals.len() {
-        out.push("${option_line(globals[i].clone(), colors)}\n")
-    }
-    out.push("  -h, --help  display help for command\n")
-    match cmd.help_after {
-        .Some(text) => {
-            let examples_title: str = colors.section("Command Examples")
-            out.push("\n${examples_title}\n")
-            out.push(text)
-            out.push("\n")
-        },
-        .None => (),
-    }
-    out
-}
-
-/// Mirrors the `help [command]` handler.
-pub fn render_help_for(name: Option<str>, version: str, colors: bloodybird.cli.colors.CliColors) -> Result<str, str> {
-    match name {
-        .None => .Ok(render_root_help(version, colors)),
-        .Some(n) => match find_command(n) {
-            .Some(c) => .Ok(render_command_help(c, colors)),
-            .None => .Err("Unknown command: ${n}"),
-        },
+        .None => parse_args(normalized),
     }
 }
