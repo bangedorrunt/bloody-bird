@@ -1,0 +1,134 @@
+namespace bloodybird.lib.paginate_cursor
+
+/// One page returned by a cursor-fetching backend. Mirrors `CursorPage<T>`.
+pub enum CursorPage<T> {
+    Page { items: Vec<T>, cursor: Option<str> }
+    Failed { error: str }
+}
+
+/// Final accumulation result. Mirrors `CursorPaginationResult<T>`; the error branch always
+/// carries `items` (possibly empty) and `next_cursor` (None when the first page failed).
+pub enum CursorPaginationResult<T> {
+    Ok { items: Vec<T>, next_cursor: Option<str> }
+    Err { error: str, items: Vec<T>, next_cursor: Option<str> }
+}
+
+/// Options for the cursor pagination driver. Mirrors the `opts` object of `paginateCursor`.
+pub struct PaginateOptions {
+    pub cursor: Option<str> = .None
+    pub max_pages: Option<u64> = .None
+    pub page_delay_ms: u64 = 1000
+}
+
+/// Pure accumulation state machine behind `paginateCursor`. Each `apply_page` consumes one
+/// fetched page; `needs_delay` says whether the driver should sleep before the next fetch.
+pub struct Paginator<T> {
+    pub cursor: Option<str>
+    pub max_pages: Option<u64>
+    pub page_delay_ms: u64
+    pub pages_fetched: u64
+    pub seen: Set<str>
+    pub items: Vec<T>
+    pub done: bool
+    pub next_cursor: Option<str>
+    pub error: Option<str>
+    pub failed: bool
+}
+
+pub fn Paginator.new<T>(move cursor: Option<str>, max_pages: Option<u64>, page_delay_ms: u64) -> Paginator<T> {
+    Paginator {
+        cursor,
+        max_pages,
+        page_delay_ms,
+        pages_fetched: 0,
+        seen: Set.new(),
+        items: [],
+        done: false,
+        next_cursor: .None,
+        error: .None,
+        failed: false,
+    }
+}
+
+/// True when the driver should sleep before fetching the next page.
+pub fn Paginator.needs_delay<T>(p: Paginator<T>) -> bool {
+    !p.done && p.pages_fetched > 0 && p.page_delay_ms > 0
+}
+
+/// Applies one fetched page. Returns false when the paginator already finished.
+pub fn Paginator.apply_page<T>(mut p: Paginator<T>, move page: CursorPage<T>, get_key: T -> str) -> bool {
+    if p.done {
+        return false
+    }
+    match move page {
+        CursorPage.Failed { error } => {
+            p.failed = true
+            p.error = .Some(error)
+            if p.items.len() > 0 {
+                p.next_cursor = p.cursor.clone()
+            } else {
+                p.next_cursor = .None
+            }
+            p.done = true
+        },
+        CursorPage.Page { items, cursor } => {
+            p.pages_fetched += 1
+            for item in move items {
+                let key: str = get_key(item)
+                if !p.seen.contains(key) {
+                    p.seen.insert(key)
+                    p.items.push(item)
+                }
+            }
+            let stop: bool = match cursor {
+                .None => true,
+                .Some(c) => c.len() == 0 || match p.cursor {
+                    .Some(current) => current == c,
+                    .None => false,
+                },
+            }
+            if stop {
+                p.done = true
+                p.next_cursor = .None
+            } else if p.max_pages is .Some(limit) && p.pages_fetched >= limit {
+                p.done = true
+                p.next_cursor = cursor
+            } else {
+                p.cursor = cursor
+            }
+        },
+    }
+    true
+}
+
+/// Consumes the paginator into the final result.
+pub fn Paginator.result<T>(move p: Paginator<T>) -> CursorPaginationResult<T> {
+    if p.failed {
+        CursorPaginationResult.Err {
+            error: p.error ?? "",
+            items: p.items,
+            next_cursor: p.next_cursor,
+        }
+    } else {
+        CursorPaginationResult.Ok { items: p.items, next_cursor: p.next_cursor }
+    }
+}
+
+/// Synchronous driver mirroring `paginateCursor`. The async client layer can drive the same
+/// `Paginator` state machine with its own sleep/fetch effects.
+pub fn paginate_cursor<T>(
+    opts: PaginateOptions,
+    get_key: T -> str,
+    fetch_page: Option<str> -> CursorPage<T>,
+    sleep: u64 -> (),
+) -> CursorPaginationResult<T> {
+    let p: Paginator<T> = Paginator.new(opts.cursor.clone(), opts.max_pages, opts.page_delay_ms)
+    while !p.done {
+        if p.needs_delay() {
+            sleep(p.page_delay_ms)
+        }
+        let page: CursorPage<T> = fetch_page(p.cursor.clone())
+        let _ = p.apply_page(move page, get_key)
+    }
+    p.result()
+}

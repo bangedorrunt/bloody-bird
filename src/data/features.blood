@@ -1,0 +1,79 @@
+namespace bloodybird.data.features
+
+/// Mirrors `FeatureOverrides` from src/lib/runtime-features.ts.
+pub struct FeatureOverrides {
+    pub global: Map<str, bool>
+    pub sets: Map<str, Map<str, bool>>
+}
+
+/// Baked global feature flags from src/lib/features.json.
+pub fn default_global_features() -> Map<str, bool> {
+    let m: Map<str, bool> = Map.new()
+    m.insert("responsive_web_grok_annotations_enabled", false)
+    m.insert("post_ctas_fetch_enabled", true)
+    m.insert("responsive_web_graphql_exclude_directive_enabled", true)
+    m
+}
+
+/// Baked feature sets from src/lib/features.json.
+pub fn default_feature_sets() -> Map<str, Map<str, bool>> {
+    let lists: Map<str, bool> = Map.new()
+    lists.insert("blue_business_profile_image_shape_enabled", true)
+    lists.insert("tweetypie_unmention_optimization_enabled", true)
+    lists.insert("responsive_web_text_conversations_enabled", false)
+    lists.insert("interactive_text_enabled", true)
+    lists.insert("vibe_api_enabled", true)
+    lists.insert("responsive_web_twitter_blue_verified_badge_is_enabled", true)
+    let sets: Map<str, Map<str, bool>> = Map.new()
+    sets.insert("lists", lists)
+    sets
+}
+
+/// Baked feature overrides from src/lib/features.json.
+pub fn default_features() -> FeatureOverrides {
+    FeatureOverrides { global: default_global_features(), sets: default_feature_sets() }
+}
+
+/// Mirrors `mergeOverrides`: global keys merge; each set merges per set name.
+pub fn merge_feature_overrides(base: FeatureOverrides, next: FeatureOverrides) -> FeatureOverrides {
+    let global: Map<str, bool> = base.global.clone()
+    let global_entries: Vec<(str, bool)> = next.global.entries()
+    for i in 0..global_entries.len() {
+        global.insert(global_entries[i].0.clone(), global_entries[i].1)
+    }
+    let sets: Map<str, Map<str, bool>> = base.sets.clone()
+    let set_entries: Vec<(str, Map<str, bool>)> = next.sets.entries()
+    for i in 0..set_entries.len() {
+        let set_name: str = set_entries[i].0.clone()
+        let incoming: Map<str, bool> = set_entries[i].1.clone()
+        let merged: Map<str, bool> = match sets.get_cloned(set_name) {
+            .Some(existing) => existing,
+            .None => Map.new(),
+        }
+        let entries: Vec<(str, bool)> = incoming.entries()
+        for k in 0..entries.len() {
+            merged.insert(entries[k].0.clone(), entries[k].1)
+        }
+        sets.insert(set_name, merged)
+    }
+    FeatureOverrides { global, sets }
+}
+
+/// Mirrors `applyFeatureOverrides`: base + global overrides + set overrides for `set_name`.
+pub fn apply_feature_overrides(set_name: str, base: Map<str, bool>, overrides: FeatureOverrides) -> Map<str, bool> {
+    let out: Map<str, bool> = base.clone()
+    let global_entries: Vec<(str, bool)> = overrides.global.entries()
+    for i in 0..global_entries.len() {
+        out.insert(global_entries[i].0.clone(), global_entries[i].1)
+    }
+    match overrides.sets.get_cloned(set_name) {
+        .Some(set_map) => {
+            let entries: Vec<(str, bool)> = set_map.entries()
+            for i in 0..entries.len() {
+                out.insert(entries[i].0.clone(), entries[i].1)
+            }
+        },
+        .None => (),
+    }
+    out
+}

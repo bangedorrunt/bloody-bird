@@ -1,0 +1,166 @@
+namespace bloodybird.cli.validate
+
+/// Mirrors `Number.parseInt(cmdOpts.count || '20', 10)` plus the positive check used by
+/// bookmarks/search/likes/lists/home.
+pub fn validate_positive_count(raw: Option<str>, default_value: u64) -> Result<u64, str> {
+    let text: str = match raw {
+        .Some(s) => {
+            if s.len() == 0 {
+                "${default_value}"
+            } else {
+                s
+            }
+        },
+        .None => "${default_value}",
+    }
+    match bloodybird.lib.jsnum.parse_int_prefix(text) {
+        .Some(v) => {
+            if v > 0 {
+                .Ok(v.to_u64())
+            } else {
+                .Err("Invalid --count. Expected a positive integer.")
+            }
+        },
+        .None => .Err("Invalid --count. Expected a positive integer."),
+    }
+}
+
+/// Mirrors the `user-tweets` count validation (default 20, hard cap 200).
+pub fn validate_user_tweets_count(raw: Option<str>) -> Result<u64, str> {
+    let count: u64 = match validate_positive_count(raw, 20) {
+        .Ok(v) => v,
+        .Err(e) => return .Err(e.clone()),
+    }
+    if count > 200 {
+        return .Err("Invalid --count. Max 200 tweets per run (safety cap: 10 pages). Use --cursor to continue.")
+    }
+    .Ok(count)
+}
+
+/// Mirrors the `user-tweets` max-pages validation (positive, max 10).
+pub fn validate_user_tweets_max_pages(raw: Option<str>) -> Result<Option<u64>, str> {
+    match bloodybird.cli.pagination.parse_positive_int_flag(raw, "--max-pages") {
+        .Ok(.Some(v)) => {
+            if v > 10 {
+                .Err("Invalid --max-pages. Expected a positive integer (max: 10).")
+            } else {
+                .Ok(.Some(v))
+            }
+        },
+        .Ok(.None) => .Ok(.None),
+        .Err(e) => .Err(e.clone()),
+    }
+}
+
+/// Mirrors the `news --count` validation (default 10, positive).
+pub fn validate_news_count(raw: Option<str>) -> Result<u64, str> {
+    let text: str = match raw {
+        .Some(s) => {
+            if s.len() == 0 {
+                "10"
+            } else {
+                s
+            }
+        },
+        .None => "10",
+    }
+    match bloodybird.lib.jsnum.parse_int_prefix(text) {
+        .Some(v) => {
+            if v >= 1 {
+                .Ok(v.to_u64())
+            } else {
+                .Err("--count must be a positive number")
+            }
+        },
+        .None => .Err("--count must be a positive number"),
+    }
+}
+
+/// Mirrors the `news --tweets-per-item` validation (default 5, positive).
+pub fn validate_tweets_per_item(raw: Option<str>) -> Result<u64, str> {
+    let text: str = match raw {
+        .Some(s) => {
+            if s.len() == 0 {
+                "5"
+            } else {
+                s
+            }
+        },
+        .None => "5",
+    }
+    match bloodybird.lib.jsnum.parse_int_prefix(text) {
+        .Some(v) => {
+            if v >= 1 {
+                .Ok(v.to_u64())
+            } else {
+                .Err("--tweets-per-item must be a positive number")
+            }
+        },
+        .None => .Err("--tweets-per-item must be a positive number"),
+    }
+}
+
+/// Mirrors the `bookmarks --folder-id` validation.
+pub fn validate_folder_id(raw: Option<str>) -> Result<Option<str>, str> {
+    match raw {
+        .None => .Ok(.None),
+        .Some(s) => {
+            if s.len() == 0 {
+                return .Ok(.None)
+            }
+            match bloodybird.lib.extract_bookmark_folder_id.extract_bookmark_folder_id(s) {
+                .Some(id) => .Ok(.Some(id)),
+                .None => .Err("Invalid --folder-id. Expected numeric ID or https://x.com/i/bookmarks/<id>."),
+            }
+        },
+    }
+}
+
+/// Mirrors the `list-timeline` list ID validation.
+pub fn validate_list_id(raw: str) -> Result<str, str> {
+    match bloodybird.lib.extract_list_id.extract_list_id(raw) {
+        .Some(id) => .Ok(id),
+        .None => .Err("Invalid list ID or URL. Expected numeric ID or https://x.com/i/lists/<id>."),
+    }
+}
+
+/// Mirrors the `user-tweets` handle validation.
+pub fn validate_handle(raw: str) -> Result<str, str> {
+    match bloodybird.lib.normalize_handle.normalize_handle(.Some(raw.clone())) {
+        .Some(h) => .Ok(h),
+        .None => .Err("Invalid handle: ${raw}"),
+    }
+}
+
+/// Mirrors the `about` username validation.
+pub fn validate_username(raw: str) -> Result<str, str> {
+    match bloodybird.lib.normalize_handle.normalize_handle(.Some(raw.clone())) {
+        .Some(h) => .Ok(h),
+        .None => .Err("Invalid username: ${raw}"),
+    }
+}
+
+/// Mirrors the `mentions --user` validation.
+pub fn validate_mentions_user(raw: Option<str>) -> Result<Option<str>, str> {
+    let r = bloodybird.lib.normalize_handle.mentions_query_from_user_option(raw)
+    match r.error {
+        .Some(e) => .Err(e),
+        .None => .Ok(r.query),
+    }
+}
+
+/// Mirrors `--max-pages requires --all or --cursor.` checks.
+pub fn validate_max_pages_requires_pagination(max_pages: Option<u64>, use_pagination: bool) -> Result<(), str> {
+    if max_pages.is_some() && !use_pagination {
+        return .Err("--max-pages requires --all or --cursor.")
+    }
+    .Ok(())
+}
+
+/// Mirrors `--max-pages requires --all.` checks for following/followers.
+pub fn validate_max_pages_requires_all(max_pages: Option<u64>, all: bool) -> Result<(), str> {
+    if max_pages.is_some() && !all {
+        return .Err("--max-pages requires --all.")
+    }
+    .Ok(())
+}

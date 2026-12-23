@@ -1,0 +1,67 @@
+namespace bloodybird.cli.shared
+
+/// Mirrors `MediaSpec` from src/cli/shared.ts.
+pub struct MediaSpec {
+    pub path: str
+    pub alt: Option<str> = .None
+    pub mime: str
+    pub buffer: Vec<u8> = []
+}
+
+fn lower_str(s: str) -> str {
+    let out: std.bytes.Bytes = std.bytes.Bytes.new()
+    for i in 0..s.len() {
+        let b: u8 = s.byte(i)
+        let lb: u8 = if b >= 'A' && b <= 'Z' { b + 32u8 } else { b }
+        out.push_byte(lb)
+    }
+    try {
+        out.to_str()?
+    } catch {
+        std.Malformed { .. } => s.clone(),
+    }
+}
+
+/// Mirrors `detectMime` from src/cli/shared.ts.
+pub fn detect_mime(path: str) -> Option<str> {
+    let lower: str = lower_str(path)
+    if lower.ends_with(".jpg") || lower.ends_with(".jpeg") {
+        return .Some("image/jpeg")
+    }
+    if lower.ends_with(".png") {
+        return .Some("image/png")
+    }
+    if lower.ends_with(".webp") {
+        return .Some("image/webp")
+    }
+    if lower.ends_with(".gif") {
+        return .Some("image/gif")
+    }
+    if lower.ends_with(".mp4") || lower.ends_with(".m4v") {
+        return .Some("video/mp4")
+    }
+    if lower.ends_with(".mov") {
+        return .Some("video/quicktime")
+    }
+    .None
+}
+
+/// Mirrors the media-count validation in `loadMedia`.
+pub fn validate_media_specs(specs: Vec<MediaSpec>) -> Result<(), str> {
+    let video_count: u64 = 0
+    for i in 0..specs.len() {
+        if specs[i].mime.starts_with("video/") {
+            video_count += 1
+        }
+    }
+    if video_count > 1 {
+        return .Err("Only one video can be attached")
+    }
+    if video_count == 1 && specs.len() > 1 {
+        return .Err("Video cannot be combined with other media")
+    }
+    if specs.len() > 4 {
+        return .Err("Maximum 4 media attachments")
+    }
+    .Ok(())
+}

@@ -1,0 +1,44 @@
+namespace bloodybird.data.query_ids
+
+/// Number of baked GraphQL query IDs (matches src/lib/query-ids.json).
+pub const QUERY_ID_COUNT: u64 = 18
+
+/// Baked query IDs from src/lib/query-ids.json, in source order.
+pub fn default_query_ids() -> Map<str, str> {
+    let m: Map<str, str> = Map.new()
+    m.insert("CreateTweet", "nmdAQXJDxw6-0KKF2on7eA")
+    m.insert("CreateRetweet", "LFho5rIi4xcKO90p9jwG7A")
+    m.insert("CreateFriendship", "8h9JVdV8dlSyqyRDJEPCsA")
+    m.insert("DestroyFriendship", "ppXWuagMNXgvzx6WoXBW0Q")
+    m.insert("FavoriteTweet", "lI07N6Otwv1PhnEgXILM7A")
+    m.insert("DeleteBookmark", "Wlmlj2-xzyS1GN3a6cj-mQ")
+    m.insert("TweetDetail", "_NvJCnIjOW__EP5-RF197A")
+    m.insert("SearchTimeline", "6AAys3t42mosm_yTI_QENg")
+    m.insert("Bookmarks", "RV1g3b8n_SGOHwkqKYSCFw")
+    m.insert("BookmarkFolderTimeline", "KJIQpsvxrTfRIlbaRIySHQ")
+    m.insert("Following", "mWYeougg_ocJS2Vr1Vt28w")
+    m.insert("Followers", "SFYY3WsgwjlXSLlfnEUE4A")
+    m.insert("Likes", "ETJflBunfqNa1uE1mBPCaw")
+    m.insert("ExploreSidebar", "lpSN4M6qpimkF4nRFPE3nQ")
+    m.insert("ExplorePage", "kheAINB_4pzRDqkzG3K-ng")
+    m.insert("GenericTimelineById", "uGSr7alSjR9v6QJAIaqSKQ")
+    m.insert("TrendHistory", "Sj4T-jSB9pr0Mxtsc1UKZQ")
+    m.insert("AboutAccountQuery", "zs_jFPFT78rBpXv9Z3U2YQ")
+    m
+}
+
+/// Looks up one baked query ID.
+pub fn query_id(operation: str) -> Option<str> {
+    let m: Map<str, str> = default_query_ids()
+    m.get_cloned(operation)
+}
+
+/// Operation names in source order.
+pub fn operation_names() -> Vec<str> {
+    let out: Vec<str> = []
+    let m: Map<str, str> = default_query_ids()
+    for k in m.keys_view() {
+        out.push(k.clone())
+    }
+    out
+}

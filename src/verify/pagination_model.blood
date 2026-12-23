@@ -1,0 +1,494 @@
+namespace bloodybird.verify.pagination_model
+
+/// Abstract state of the cursor pagination protocol over a fixed 4-page script plus a
+/// self-looping cursor. Cursor codes: 0=None, 1=p2, 2=p3, 3=p4, 4=loop.
+@derive(Eq, Ord, Hash, Copy)
+pub struct PagState {
+    pub cursor: u8
+    pub max_pages: u8
+    pub delay_ms: u8
+    pub pages_fetched: u8
+    pub seen_mask: u8
+    pub items_len: u8
+    pub done: bool
+    pub next_cursor: u8
+    pub failed: bool
+    pub error: bool
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum PagAct {
+    SetStartCursor { cursor: u8 }
+    SetMaxPages { value: u8 }
+    SetDelay { ms: u8 }
+    Fetch
+}
+
+/// Model parameters: `fail_at` 0 means no page fails; 1..4 fails the page at that 1-based
+/// index. `bug` 0 is the honest model, 1 skips dedup, 2 makes maxPages off by one.
+@derive(Copy)
+pub struct PaginationModel {
+    pub fail_at: u8
+    pub bug: u8
+}
+
+fn cursor_to_str(code: u8) -> Option<str> {
+    match code {
+        1 => .Some("p2"),
+        2 => .Some("p3"),
+        3 => .Some("p4"),
+        4 => .Some("loop"),
+        _ => .None,
+    }
+}
+
+fn cursor_from_str(s: Option<str>) -> u8 {
+    match s {
+        .Some(v) => {
+            if v == "p2" {
+                1
+            } else if v == "p3" {
+                2
+            } else if v == "p4" {
+                3
+            } else if v == "loop" {
+                4
+            } else {
+                0
+            }
+        },
+        .None => 0,
+    }
+}
+
+fn page_items(code: u8) -> Vec<str> {
+    let out: Vec<str> = []
+    match code {
+        0 => {
+            out.push("a")
+            out.push("b")
+        },
+        1 => {
+            out.push("b")
+            out.push("c")
+        },
+        2 => {
+            out.push("c")
+            out.push("d")
+        },
+        3 => {
+            out.push("d")
+            out.push("e")
+        },
+        _ => out.push("x"),
+    }
+    out
+}
+
+fn page_next(code: u8) -> u8 {
+    match code {
+        0 => 1,
+        1 => 2,
+        2 => 3,
+        3 => 0,
+        _ => 4,
+    }
+}
+
+fn page_fails(code: u8, fail_at: u8) -> bool {
+    fail_at != 0 && code + 1u8 == fail_at
+}
+
+fn key_bit(key: str) -> u8 {
+    if key == "a" {
+        1
+    } else if key == "b" {
+        2
+    } else if key == "c" {
+        4
+    } else if key == "d" {
+        8
+    } else if key == "e" {
+        16
+    } else if key == "x" {
+        32
+    } else {
+        0
+    }
+}
+
+fn popcount(mask: u8) -> u8 {
+    let n: u8 = 0
+    for i in 0..8u8 {
+        if ((mask >> i) & 1u8) == 1u8 {
+            n += 1
+        }
+    }
+    n
+}
+
+fn mask_for_items(items: Vec<str>) -> u8 {
+    let mask: u8 = 0
+    for i in 0..items.len() {
+        mask = mask | key_bit(items[i])
+    }
+    mask
+}
+
+pub fn pag_action_name(a: PagAct) -> str {
+    match a {
+        PagAct.SetStartCursor { cursor } => "set-start-cursor ${cursor}",
+        PagAct.SetMaxPages { value } => "set-max-pages ${value}",
+        PagAct.SetDelay { ms } => "set-delay ${ms}",
+        PagAct.Fetch => "fetch",
+    }
+}
+
+impl verify.Named<PagAct> for PaginationModel {
+    fn action_name(_m: Self, a: PagAct) -> str { pag_action_name(a) }
+}
+
+fn model_step(m: PaginationModel, s: PagState, a: PagAct) -> Option<PagState> {
+    match a {
+        PagAct.SetStartCursor { cursor } => {
+            if s.pages_fetched != 0 || s.done {
+                return .None
+            }
+            .Some(PagState { cursor, ..s })
+        },
+        PagAct.SetMaxPages { value } => {
+            if s.pages_fetched != 0 || s.done {
+                return .None
+            }
+            .Some(PagState { max_pages: value, ..s })
+        },
+        PagAct.SetDelay { ms } => {
+            if s.pages_fetched != 0 || s.done {
+                return .None
+            }
+            .Some(PagState { delay_ms: ms, ..s })
+        },
+        PagAct.Fetch => {
+            if s.done {
+                return .None
+            }
+            if page_fails(s.cursor, m.fail_at) {
+                let next_cursor: u8 = if s.items_len > 0 { s.cursor } else { 0 }
+                return .Some(PagState {
+                    done: true,
+                    next_cursor,
+                    failed: true,
+                    error: true,
+                    ..s
+                })
+            }
+            let items: Vec<str> = page_items(s.cursor)
+            let next_code: u8 = page_next(s.cursor)
+            let pages_fetched: u8 = s.pages_fetched + 1u8
+            let mut_seen: u8 = s.seen_mask
+            let mut_len: u8 = s.items_len
+            if m.bug == 1 {
+                for i in 0..items.len() {
+                    mut_seen = mut_seen | key_bit(items[i])
+                    mut_len += 1u8
+                }
+            } else {
+                for i in 0..items.len() {
+                    let bit: u8 = key_bit(items[i])
+                    if (mut_seen & bit) == 0u8 {
+                        mut_seen = mut_seen | bit
+                        mut_len += 1u8
+                    }
+                }
+            }
+            let stop: bool = next_code == 0u8 || next_code == s.cursor
+            let cap_reached: bool = if m.bug == 2 {
+                s.max_pages != 0 && pages_fetched > s.max_pages
+            } else {
+                s.max_pages != 0 && pages_fetched >= s.max_pages
+            }
+            if stop {
+                return .Some(PagState {
+                    pages_fetched,
+                    seen_mask: mut_seen,
+                    items_len: mut_len,
+                    done: true,
+                    next_cursor: 0,
+                    ..s
+                })
+            }
+            if cap_reached {
+                return .Some(PagState {
+                    pages_fetched,
+                    seen_mask: mut_seen,
+                    items_len: mut_len,
+                    done: true,
+                    next_cursor: next_code,
+                    ..s
+                })
+            }
+            .Some(PagState {
+                cursor: next_code,
+                pages_fetched,
+                seen_mask: mut_seen,
+                items_len: mut_len,
+                ..s
+            })
+        },
+    }
+}
+
+fn model_check(s: PagState, mut broken: Vec<verify.FailureId>) {
+    if s.items_len != popcount(s.seen_mask) {
+        broken.push(verify.FailureId.invariant("items", verify.FailureKind.Custom("items-len-mismatch")))
+    }
+    if s.max_pages != 0 && s.pages_fetched > s.max_pages {
+        broken.push(verify.FailureId.invariant("pages", verify.FailureKind.Custom("max-pages-exceeded")))
+    }
+    if s.failed && (!s.error || !s.done) {
+        broken.push(verify.FailureId.invariant("failed", verify.FailureKind.Custom("failed-not-done")))
+    }
+    if s.done && !s.failed && s.next_cursor != 0 && !(s.max_pages != 0 && s.pages_fetched >= s.max_pages) {
+        broken.push(verify.FailureId.invariant("done", verify.FailureKind.Custom("done-without-cap")))
+    }
+    if !s.done && (s.next_cursor != 0 || s.failed) {
+        broken.push(verify.FailureId.invariant("done", verify.FailureKind.Custom("not-done-with-result")))
+    }
+    if s.pages_fetched > 4u8 {
+        broken.push(verify.FailureId.invariant("pages", verify.FailureKind.Custom("too-many-pages")))
+    }
+}
+
+pub fn initial_state() -> PagState {
+    PagState {
+        cursor: 0,
+        max_pages: 0,
+        delay_ms: 0,
+        pages_fetched: 0,
+        seen_mask: 0,
+        items_len: 0,
+        done: false,
+        next_cursor: 0,
+        failed: false,
+        error: false,
+    }
+}
+
+impl verify.Model<PagState, PagAct> for PaginationModel {
+    fn init(_m: Self, mut out: Vec<PagState>) {
+        out.push(initial_state())
+    }
+
+    fn actions(m: Self, s: PagState, mut out: Vec<PagAct>) {
+        if s.pages_fetched == 0 && !s.done {
+            for c in 0..=4u8 {
+                out.push(PagAct.SetStartCursor { cursor: c })
+            }
+            for v in 0..=4u8 {
+                out.push(PagAct.SetMaxPages { value: v })
+            }
+            out.push(PagAct.SetDelay { ms: 0 })
+            out.push(PagAct.SetDelay { ms: 25 })
+        }
+        if !s.done {
+            out.push(PagAct.Fetch)
+        }
+    }
+
+    fn step(m: Self, s: PagState, a: PagAct) -> Option<PagState> {
+        model_step(m, s, a)
+    }
+
+    fn check(_m: Self, s: PagState, mut broken: Vec<verify.FailureId>) {
+        model_check(s, mut broken)
+    }
+}
+
+/// Honest SUT wrapping the real `Paginator` state machine.
+pub struct PaginationSut {
+    pub paginator: bloodybird.lib.paginate_cursor.Paginator<str>
+    pub fail_at: u8
+}
+
+impl verify.Sut<PagState, PagAct> for PaginationSut {
+    fn reset(mut sut: Self) {
+        sut.paginator = bloodybird.lib.paginate_cursor.Paginator.new(.None, .None, 0)
+    }
+
+    fn apply(mut sut: Self, a: PagAct) fails { verify.Refused } {
+        match a {
+            PagAct.SetStartCursor { cursor } => {
+                if sut.paginator.pages_fetched != 0 || sut.paginator.done {
+                    fail verify.Refused {}
+                }
+                sut.paginator.cursor = cursor_to_str(cursor)
+            },
+            PagAct.SetMaxPages { value } => {
+                if sut.paginator.pages_fetched != 0 || sut.paginator.done {
+                    fail verify.Refused {}
+                }
+                sut.paginator.max_pages = if value == 0 { .None } else { .Some(value.to_u64()) }
+            },
+            PagAct.SetDelay { ms } => {
+                if sut.paginator.pages_fetched != 0 || sut.paginator.done {
+                    fail verify.Refused {}
+                }
+                sut.paginator.page_delay_ms = ms.to_u64()
+            },
+            PagAct.Fetch => {
+                if sut.paginator.done {
+                    fail verify.Refused {}
+                }
+                let code: u8 = cursor_from_str(sut.paginator.cursor)
+                let page: bloodybird.lib.paginate_cursor.CursorPage<str> = if page_fails(code, sut.fail_at) {
+                    bloodybird.lib.paginate_cursor.CursorPage.Failed { error: "boom" }
+                } else {
+                    bloodybird.lib.paginate_cursor.CursorPage.Page {
+                        items: page_items(code),
+                        cursor: cursor_to_str(page_next(code)),
+                    }
+                }
+                let _ = sut.paginator.apply_page(move page, { s: str => s.clone() })
+            },
+        }
+    }
+
+    fn observe(sut: Self) -> PagState {
+        let p = sut.paginator.clone()
+        let mask: u8 = 0
+        if p.seen.contains("a") { mask = mask | 1u8 }
+        if p.seen.contains("b") { mask = mask | 2u8 }
+        if p.seen.contains("c") { mask = mask | 4u8 }
+        if p.seen.contains("d") { mask = mask | 8u8 }
+        if p.seen.contains("e") { mask = mask | 16u8 }
+        if p.seen.contains("x") { mask = mask | 32u8 }
+        PagState {
+            cursor: cursor_from_str(p.cursor),
+            max_pages: match p.max_pages {
+                .Some(v) => v.to_u8(),
+                .None => 0,
+            },
+            delay_ms: p.page_delay_ms.to_u8(),
+            pages_fetched: p.pages_fetched.to_u8(),
+            seen_mask: mask,
+            items_len: p.items.len().to_u8(),
+            done: p.done,
+            next_cursor: cursor_from_str(p.next_cursor),
+            failed: p.failed,
+            error: match p.error {
+                .Some(e) => e == "boom",
+                .None => false,
+            },
+        }
+    }
+}
+
+/// Deliberately broken implementation used to prove conformance catches drift.
+/// `bug` 1 skips dedup; `bug` 2 makes maxPages off by one.
+@derive(Copy)
+pub struct BrokenPaginationSut {
+    pub state: PagState
+    pub fail_at: u8
+    pub bug: u8
+}
+
+impl verify.Sut<PagState, PagAct> for BrokenPaginationSut {
+    fn reset(mut sut: Self) {
+        sut.state = initial_state()
+    }
+
+    fn apply(mut sut: Self, a: PagAct) fails { verify.Refused } {
+        match a {
+            PagAct.SetStartCursor { cursor } => {
+                if sut.state.pages_fetched != 0 || sut.state.done {
+                    fail verify.Refused {}
+                }
+                sut.state.cursor = cursor
+            },
+            PagAct.SetMaxPages { value } => {
+                if sut.state.pages_fetched != 0 || sut.state.done {
+                    fail verify.Refused {}
+                }
+                sut.state.max_pages = value
+            },
+            PagAct.SetDelay { ms } => {
+                if sut.state.pages_fetched != 0 || sut.state.done {
+                    fail verify.Refused {}
+                }
+                sut.state.delay_ms = ms
+            },
+            PagAct.Fetch => {
+                if sut.state.done {
+                    fail verify.Refused {}
+                }
+                let s: PagState = sut.state
+                if page_fails(s.cursor, sut.fail_at) {
+                    sut.state = PagState {
+                        done: true,
+                        next_cursor: if s.items_len > 0 { s.cursor } else { 0 },
+                        failed: true,
+                        error: true,
+                        ..s
+                    }
+                } else {
+                    let items: Vec<str> = page_items(s.cursor)
+                    let next_code: u8 = page_next(s.cursor)
+                    let pages_fetched: u8 = s.pages_fetched + 1u8
+                    let mut_seen: u8 = s.seen_mask
+                    let mut_len: u8 = s.items_len
+                    if sut.bug == 1 {
+                        for i in 0..items.len() {
+                            mut_seen = mut_seen | key_bit(items[i])
+                            mut_len += 1u8
+                        }
+                    } else {
+                        for i in 0..items.len() {
+                            let bit: u8 = key_bit(items[i])
+                            if (mut_seen & bit) == 0u8 {
+                                mut_seen = mut_seen | bit
+                                mut_len += 1u8
+                            }
+                        }
+                    }
+                    let stop: bool = next_code == 0u8 || next_code == s.cursor
+                    let cap_reached: bool = if sut.bug == 2 {
+                        s.max_pages != 0 && pages_fetched > s.max_pages
+                    } else {
+                        s.max_pages != 0 && pages_fetched >= s.max_pages
+                    }
+                    if stop {
+                        sut.state = PagState {
+                            pages_fetched,
+                            seen_mask: mut_seen,
+                            items_len: mut_len,
+                            done: true,
+                            next_cursor: 0,
+                            ..s
+                        }
+                    } else if cap_reached {
+                        sut.state = PagState {
+                            pages_fetched,
+                            seen_mask: mut_seen,
+                            items_len: mut_len,
+                            done: true,
+                            next_cursor: next_code,
+                            ..s
+                        }
+                    } else {
+                        sut.state = PagState {
+                            cursor: next_code,
+                            pages_fetched,
+                            seen_mask: mut_seen,
+                            items_len: mut_len,
+                            ..s
+                        }
+                    }
+                }
+            },
+        }
+    }
+
+    fn observe(sut: Self) -> PagState {
+        sut.state
+    }
+}

@@ -1,0 +1,246 @@
+namespace bloodybird.lib.config_tests
+
+fn empty_env() -> Map<str, str> {
+    Map.new()
+}
+
+fn env_with(key: str, value: str) -> Map<str, str> {
+    let m: Map<str, str> = Map.new()
+    m.insert(key.clone(), value.clone())
+    m
+}
+
+fn parse_ok(raw: str) -> bloodybird.lib.config.BirdConfig {
+    match bloodybird.lib.config.parse_config(raw) {
+        .Ok(c) => c,
+        .Err(_) => bloodybird.lib.config.BirdConfig {},
+    }
+}
+
+test "config: parses chromeProfileDir fixture" {
+    let c = parse_ok("{ chromeProfileDir: \"/tmp/Brave/Profile 1\" }")
+    assert c.chrome_profile_dir == .Some("/tmp/Brave/Profile 1")
+    assert c.chrome_profile == .None
+}
+
+test "config: parses all fields and cookieSource forms" {
+    let c = parse_ok("""
+    {
+      chromeProfile: "Default",
+      chromeProfileDir: "/tmp/Chrome",
+      firefoxProfile: "default-release",
+      cookieSource: "chrome",
+      cookieTimeoutMs: 5000,
+      timeoutMs: "12000",
+      quoteDepth: 2,
+    }
+    """)
+    assert c.chrome_profile == .Some("Default")
+    assert c.chrome_profile_dir == .Some("/tmp/Chrome")
+    assert c.firefox_profile == .Some("default-release")
+    assert c.cookie_source == .Some(bloodybird.lib.config.CookieSourceSpec.Single("chrome"))
+    assert c.cookie_timeout_ms == .Some(5000.0)
+    assert c.timeout_ms == .Some(12000.0)
+    assert c.quote_depth == .Some(2.0)
+
+    let list = parse_ok("{ cookieSource: ['safari', 1, 'firefox'], }")
+    assert list.cookie_source == .Some(bloodybird.lib.config.CookieSourceSpec.List(["safari", "firefox"]))
+    let empty = parse_ok("{ cookieSource: [] }")
+    assert empty.cookie_source == .None
+}
+
+test "config: non-object root and wrong-typed fields are ignored" {
+    assert parse_ok("[]") == bloodybird.lib.config.BirdConfig {}
+    assert parse_ok("{ chromeProfile: 5, timeoutMs: true }") == bloodybird.lib.config.BirdConfig {}
+}
+
+test "config: merge lets local override global and keeps unset fields" {
+    let global = parse_ok("{ chromeProfile: 'Default', timeoutMs: 1000, quoteDepth: 1 }")
+    let local = parse_ok("{ chromeProfile: 'Work', cookieTimeoutMs: 2000 }")
+    let merged = bloodybird.lib.config.merge_config(global, local)
+    assert merged.chrome_profile == .Some("Work")
+    assert merged.timeout_ms == .Some(1000.0)
+    assert merged.quote_depth == .Some(1.0)
+    assert merged.cookie_timeout_ms == .Some(2000.0)
+}
+
+test "config: load_config_files warns on parse failure and keeps the other file" {
+    let load = bloodybird.lib.config.load_config_files(
+        bloodybird.lib.config.ConfigFile { path: "/home/u/.config/bird/config.json5", text: .Some("{ chromeProfile: 'Global' }") },
+        bloodybird.lib.config.ConfigFile { path: "/work/.birdrc.json5", text: .Some("{ broken") },
+    )
+    assert load.config.chrome_profile == .Some("Global")
+    assert load.warnings.len() == 1
+    assert load.warnings[0].contains("Failed to parse config at /work/.birdrc.json5")
+}
+
+test "config: missing files are skipped" {
+    let load = bloodybird.lib.config.load_config_files(
+        bloodybird.lib.config.ConfigFile { path: "/a", text: .None },
+        bloodybird.lib.config.ConfigFile { path: "/b", text: .None },
+    )
+    assert load.config == bloodybird.lib.config.BirdConfig {}
+    assert load.warnings.len() == 0
+}
+
+test "config: timeout precedence option > config > env" {
+    let cfg = parse_ok("{ timeoutMs: 2000 }")
+    assert bloodybird.lib.config.resolve_timeout_from_options(.Some("1000"), cfg, env_with("BIRD_TIMEOUT_MS", "3000")) == .Some(1000.0)
+    assert bloodybird.lib.config.resolve_timeout_from_options(.None, cfg, env_with("BIRD_TIMEOUT_MS", "3000")) == .Some(2000.0)
+    let empty_cfg = parse_ok("{}")
+    assert bloodybird.lib.config.resolve_timeout_from_options(.None, empty_cfg, env_with("BIRD_TIMEOUT_MS", "3000")) == .Some(3000.0)
+    assert bloodybird.lib.config.resolve_timeout_from_options(.Some("0"), empty_cfg, env_with("BIRD_TIMEOUT_MS", "3000")) == .Some(3000.0)
+    assert bloodybird.lib.config.resolve_timeout_from_options(.Some("abc"), empty_cfg, env_with("BIRD_TIMEOUT_MS", "3000")) == .Some(3000.0)
+    assert bloodybird.lib.config.resolve_timeout_from_options(.Some(""), empty_cfg, env_with("BIRD_TIMEOUT_MS", "")) == .None
+}
+
+test "config: cookie timeout precedence option > config > env" {
+    let cfg = parse_ok("{ cookieTimeoutMs: 4000 }")
+    assert bloodybird.lib.config.resolve_cookie_timeout_from_options(.Some("1500"), cfg, env_with("BIRD_COOKIE_TIMEOUT_MS", "9000")) == .Some(1500.0)
+    assert bloodybird.lib.config.resolve_cookie_timeout_from_options(.None, cfg, env_with("BIRD_COOKIE_TIMEOUT_MS", "9000")) == .Some(4000.0)
+    let empty_cfg = parse_ok("{}")
+    assert bloodybird.lib.config.resolve_cookie_timeout_from_options(.None, empty_cfg, env_with("BIRD_COOKIE_TIMEOUT_MS", "9000")) == .Some(9000.0)
+}
+
+test "config: quote depth precedence and flooring" {
+    let cfg = parse_ok("{ quoteDepth: 2.9 }")
+    assert bloodybird.lib.config.resolve_quote_depth_from_options(.Some("0"), cfg, env_with("BIRD_QUOTE_DEPTH", "5")) == .Some(0)
+    assert bloodybird.lib.config.resolve_quote_depth_from_options(.None, cfg, env_with("BIRD_QUOTE_DEPTH", "5")) == .Some(2)
+    let empty_cfg = parse_ok("{}")
+    assert bloodybird.lib.config.resolve_quote_depth_from_options(.None, empty_cfg, env_with("BIRD_QUOTE_DEPTH", "5")) == .Some(5)
+    assert bloodybird.lib.config.resolve_quote_depth_from_options(.Some("-1"), empty_cfg, env_with("BIRD_QUOTE_DEPTH", "5")) == .Some(5)
+    assert bloodybird.lib.config.resolve_quote_depth_from_options(.Some("abc"), empty_cfg, env_with("BIRD_QUOTE_DEPTH", "5")) == .Some(5)
+    assert bloodybird.lib.config.resolve_quote_depth_from_options(.Some("3.9"), empty_cfg, empty_env()) == .Some(3)
+}
+
+test "config: parseCookieSource accepts case-insensitive trimmed values" {
+    assert bloodybird.lib.config.parse_cookie_source("safari") == .Ok(bloodybird.lib.config.CookieSource.Safari)
+    assert bloodybird.lib.config.parse_cookie_source("  CHROME ") == .Ok(bloodybird.lib.config.CookieSource.Chrome)
+    assert bloodybird.lib.config.parse_cookie_source("FireFox") == .Ok(bloodybird.lib.config.CookieSource.Firefox)
+    assert bloodybird.lib.config.parse_cookie_source("edge") == .Err("Invalid --cookie-source \"edge\". Allowed: safari, chrome, firefox.")
+}
+
+test "config: resolveCookieSourceOrder handles string, array, empty, invalid" {
+    let one = bloodybird.lib.config.resolve_cookie_source_order(.Some(bloodybird.lib.config.CookieSourceSpec.Single("chrome")))
+    assert one == .Ok(.Some([bloodybird.lib.config.CookieSource.Chrome]))
+    let many = bloodybird.lib.config.resolve_cookie_source_order(.Some(bloodybird.lib.config.CookieSourceSpec.List(["safari", "firefox"])))
+    assert many == .Ok(.Some([bloodybird.lib.config.CookieSource.Safari, bloodybird.lib.config.CookieSource.Firefox]))
+    let empty = bloodybird.lib.config.resolve_cookie_source_order(.Some(bloodybird.lib.config.CookieSourceSpec.List([])))
+    assert empty == .Ok(.None)
+    let none = bloodybird.lib.config.resolve_cookie_source_order(.None)
+    assert none == .Ok(.None)
+    let bad = bloodybird.lib.config.resolve_cookie_source_order(.Some(bloodybird.lib.config.CookieSourceSpec.Single("edge")))
+    assert bad == .Err("Invalid --cookie-source \"edge\". Allowed: safari, chrome, firefox.")
+}
+
+test "config: chrome profile precedence matches cli-shared tests" {
+    let cfg = parse_ok("{}")
+    let a = bloodybird.lib.config.resolve_chrome_profile(.Some("Default"), .Some("/tmp/Arc Profile"), cfg)
+    assert a == .Some("/tmp/Arc Profile")
+
+    let cfg2 = parse_ok("{ chromeProfileDir: \"/tmp/Brave/Profile 1\" }")
+    let b = bloodybird.lib.config.resolve_chrome_profile(.None, .None, cfg2)
+    assert b == .Some("/tmp/Brave/Profile 1")
+
+    let cfg3 = parse_ok("{ chromeProfile: 'ConfigProfile', chromeProfileDir: '/tmp/ConfigDir' }")
+    assert bloodybird.lib.config.resolve_chrome_profile(.Some("OptProfile"), .None, cfg3) == .Some("OptProfile")
+    assert bloodybird.lib.config.resolve_chrome_profile(.None, .None, cfg3) == .Some("/tmp/ConfigDir")
+    assert bloodybird.lib.config.resolve_chrome_profile(.Some(""), .Some(""), cfg3) == .Some("/tmp/ConfigDir")
+}
+
+test "config: resolveCredentialOptions picks cookie source and profiles" {
+    let cfg = parse_ok("{ cookieSource: ['firefox'], chromeProfileDir: '/tmp/Chrome', firefoxProfile: 'ff' }")
+    let opts = bloodybird.lib.config.CredentialsOptions { auth_token: .Some("a"), ct0: .Some("c") }
+    let resolved = bloodybird.lib.config.resolve_credential_options(opts, cfg, empty_env())
+    match resolved {
+        .Ok(r) => {
+            assert r.auth_token == .Some("a")
+            assert r.ct0 == .Some("c")
+            assert r.cookie_source == [bloodybird.lib.config.CookieSource.Firefox]
+            assert r.chrome_profile == .Some("/tmp/Chrome")
+            assert r.firefox_profile == .Some("ff")
+        },
+        .Err(_) => assert false,
+    }
+
+    let opts2 = bloodybird.lib.config.CredentialsOptions { cookie_source: [bloodybird.lib.config.CookieSource.Chrome] }
+    let resolved2 = bloodybird.lib.config.resolve_credential_options(opts2, parse_ok("{}"), empty_env())
+    match resolved2 {
+        .Ok(r) => assert r.cookie_source == [bloodybird.lib.config.CookieSource.Chrome],
+        .Err(_) => assert false,
+    }
+
+    let opts3 = bloodybird.lib.config.CredentialsOptions {}
+    let resolved3 = bloodybird.lib.config.resolve_credential_options(opts3, parse_ok("{}"), empty_env())
+    match resolved3 {
+        .Ok(r) => assert r.cookie_source == [bloodybird.lib.config.CookieSource.Safari, bloodybird.lib.config.CookieSource.Chrome, bloodybird.lib.config.CookieSource.Firefox],
+        .Err(_) => assert false,
+    }
+}
+
+test "config: load_config_in reads global and local files from MemFs" {
+    provide { std.sys.MemFs } {
+        let global_path = bloodybird.lib.config.global_config_path("/home/u")
+        let local_path = bloodybird.lib.config.local_config_path("/work")
+        std.sys.Fs.create_dir("/home")?
+        std.sys.Fs.create_dir("/home/u")?
+        std.sys.Fs.create_dir("/home/u/.config")?
+        std.sys.Fs.create_dir("/home/u/.config/bird")?
+        std.sys.Fs.create_dir("/work")?
+        std.sys.write_text(global_path, "{ chromeProfile: 'Global', timeoutMs: 1000 }")?
+        std.sys.write_text(local_path, "{ chromeProfile: 'Local' }")?
+        let load = bloodybird.lib.config.load_config_in("/home/u", "/work")
+        assert load.config.chrome_profile == .Some("Local")
+        assert load.config.timeout_ms == .Some(1000.0)
+        assert load.warnings.len() == 0
+    }
+}
+
+test "config: load_config_in skips missing files and warns on malformed local" {
+    provide { std.sys.MemFs } {
+        let local_path = bloodybird.lib.config.local_config_path("/work")
+        std.sys.Fs.create_dir("/work")?
+        std.sys.write_text(local_path, "{ broken")?
+        let load = bloodybird.lib.config.load_config_in("/home/u", "/work")
+        assert load.config == bloodybird.lib.config.BirdConfig {}
+        assert load.warnings.len() == 1
+        assert load.warnings[0].contains("/work/.birdrc.json5")
+    }
+}
+
+test "config property: positive timeout values round-trip through option" {
+    verify.property(.{ seed: 201u64, trials: 150u64, name: "config_timeout_option" }) { mut t =>
+        let n: u64 = t.uint_span(1u64, 1_000_000u64)
+        bloodybird.lib.config.resolve_timeout_ms(.Some("${n}"), .Some(5.0), .Some("7")) == .Some(n.to_f64())
+    }
+}
+
+test "config property: non-negative quote depth values round-trip through option" {
+    verify.property(.{ seed: 202u64, trials: 150u64, name: "config_quote_depth_option" }) { mut t =>
+        let n: u64 = t.uint_span(0u64, 1_000_000u64)
+        bloodybird.lib.config.resolve_quote_depth(.Some("${n}"), .Some(5.0), .Some("7")) == .Some(n.to_i64())
+    }
+}
+
+test "config property: merge overlay wins on present fields" {
+    verify.property(.{ seed: 203u64, trials: 150u64, name: "config_merge" }) { mut t =>
+        let base = bloodybird.lib.config.BirdConfig {
+            chrome_profile: if t.bool() { .Some("base") } else { .None },
+            timeout_ms: if t.bool() { .Some(100.0) } else { .None },
+        }
+        let overlay = bloodybird.lib.config.BirdConfig {
+            chrome_profile: if t.bool() { .Some("over") } else { .None },
+            timeout_ms: if t.bool() { .Some(200.0) } else { .None },
+        }
+        let merged = bloodybird.lib.config.merge_config(base.clone(), overlay.clone())
+        let chrome_ok: bool = match overlay.chrome_profile {
+            .Some(v) => merged.chrome_profile == .Some(v),
+            .None => merged.chrome_profile == base.chrome_profile,
+        }
+        let timeout_ok: bool = match overlay.timeout_ms {
+            .Some(v) => merged.timeout_ms == .Some(v),
+            .None => merged.timeout_ms == base.timeout_ms,
+        }
+        chrome_ok && timeout_ok
+    }
+}

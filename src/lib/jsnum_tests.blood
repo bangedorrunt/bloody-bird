@@ -1,0 +1,43 @@
+namespace bloodybird.lib.jsnum_tests
+
+test "jsnum: parse_int_prefix matches JS parseInt radix 10" {
+    assert bloodybird.lib.jsnum.parse_int_prefix("42") == .Some(42)
+    assert bloodybird.lib.jsnum.parse_int_prefix("  42") == .Some(42)
+    assert bloodybird.lib.jsnum.parse_int_prefix("+42") == .Some(42)
+    assert bloodybird.lib.jsnum.parse_int_prefix("-42") == .Some(-42)
+    assert bloodybird.lib.jsnum.parse_int_prefix("12abc") == .Some(12)
+    assert bloodybird.lib.jsnum.parse_int_prefix("1.9") == .Some(1)
+    assert bloodybird.lib.jsnum.parse_int_prefix("007") == .Some(7)
+    assert bloodybird.lib.jsnum.parse_int_prefix("0x10") == .Some(0)
+    assert bloodybird.lib.jsnum.parse_int_prefix("") == .None
+    assert bloodybird.lib.jsnum.parse_int_prefix("abc") == .None
+    assert bloodybird.lib.jsnum.parse_int_prefix("-") == .None
+}
+
+test "jsnum: parse_number matches JS Number for config/env values" {
+    assert bloodybird.lib.jsnum.parse_number("42") == .Some(42.0)
+    assert bloodybird.lib.jsnum.parse_number(" 42 ") == .Some(42.0)
+    assert bloodybird.lib.jsnum.parse_number("1.5") == .Some(1.5)
+    assert bloodybird.lib.jsnum.parse_number("1e3") == .Some(1000.0)
+    assert bloodybird.lib.jsnum.parse_number("0x10") == .Some(16.0)
+    assert bloodybird.lib.jsnum.parse_number("") == .Some(0.0)
+    assert bloodybird.lib.jsnum.parse_number("   ") == .Some(0.0)
+    assert bloodybird.lib.jsnum.parse_number("Infinity") == .Some(std.f64.INFINITY)
+    assert bloodybird.lib.jsnum.parse_number("-Infinity") == .Some(std.f64.NEG_INFINITY)
+    assert bloodybird.lib.jsnum.parse_number("NaN") == .None
+    assert bloodybird.lib.jsnum.parse_number("12abc") == .None
+}
+
+test "jsnum property: integer strings round-trip" {
+    verify.property(.{ seed: 271u64, trials: 150u64, name: "jsnum_int" }) { mut t =>
+        let n: u64 = t.uint_span(0u64, 1_000_000u64)
+        bloodybird.lib.jsnum.parse_int_prefix("${n}") == .Some(n.to_i64())
+    }
+}
+
+test "jsnum property: decimal numbers round-trip" {
+    verify.property(.{ seed: 272u64, trials: 150u64, name: "jsnum_number" }) { mut t =>
+        let n: u64 = t.uint_span(0u64, 1_000_000u64)
+        bloodybird.lib.jsnum.parse_number("${n}") == .Some(n.to_f64())
+    }
+}

@@ -1,0 +1,96 @@
+namespace bloodybird.lib.cli_args
+
+/// Result of resolving the raw argv into a commander-style invocation.
+pub struct CliInvocation {
+    pub argv: Option<Vec<str>>
+    pub show_help: bool
+}
+
+/// Mirrors `looksLikeTweetInput`: a tweet URL or an 8+ digit numeric ID.
+pub fn looks_like_tweet_input(value: str) -> bool {
+    let trimmed: str = value.trim()
+    if trimmed.len() == 0 {
+        return false
+    }
+    if looks_like_tweet_url(trimmed) {
+        return true
+    }
+    bloodybird.lib.ascii.all_digits_min(trimmed, 8)
+}
+
+/// Mirrors `^(?:https?:\/\/)?(?:www\.)?(?:twitter\.com|x\.com)\/[^/]+\/status\/\d+` (case-insensitive).
+pub fn looks_like_tweet_url(s: str) -> bool {
+    let pos: u64 = 0
+    if bloodybird.lib.ascii.starts_with_ci(s, pos, "https://") {
+        pos += 8
+    } else if bloodybird.lib.ascii.starts_with_ci(s, pos, "http://") {
+        pos += 7
+    }
+    if bloodybird.lib.ascii.starts_with_ci(s, pos, "www.") {
+        pos += 4
+    }
+    match bloodybird.lib.ascii.domain_len_at(s, pos) {
+        .Some(domain_len) => pos += domain_len,
+        .None => return false,
+    }
+    if pos >= s.len() || s.byte(pos) != '/' {
+        return false
+    }
+    pos += 1
+    let word_start: u64 = pos
+    while pos < s.len() && s.byte(pos) != '/' {
+        pos += 1
+    }
+    if pos == word_start {
+        return false
+    }
+    if !bloodybird.lib.ascii.starts_with_ci(s, pos, "/status/") {
+        return false
+    }
+    pos += 8
+    let digit_start: u64 = pos
+    while pos < s.len() && bloodybird.lib.ascii.is_digit(s.byte(pos)) {
+        pos += 1
+    }
+    pos > digit_start
+}
+
+/// Mirrors `resolveCliInvocation`: empty args show help; a bare tweet URL/ID without a
+/// known command is rewritten to `read <arg>` with `node bird` prepended.
+pub fn resolve_cli_invocation(raw_args: Vec<str>, known_commands: Set<str>) -> CliInvocation {
+    if raw_args.len() == 0 {
+        return CliInvocation { argv: .None, show_help: true }
+    }
+    let has_known: bool = false
+    for i in 0..raw_args.len() {
+        if known_commands.contains(raw_args[i]) {
+            has_known = true
+        }
+    }
+    if !has_known {
+        let tweet_index: Option<u64> = for i in 0..raw_args.len() {
+            if looks_like_tweet_input(raw_args[i]) {
+                break .Some(i)
+            }
+        } else {
+            .None
+        }
+        if tweet_index is .Some(idx) {
+            let rewritten: Vec<str> = []
+            for i in 0..raw_args.len() {
+                if i == idx {
+                    rewritten.push("read")
+                }
+                rewritten.push(raw_args[i].clone())
+            }
+            let argv: Vec<str> = []
+            argv.push("node")
+            argv.push("bird")
+            for i in 0..rewritten.len() {
+                argv.push(rewritten[i].clone())
+            }
+            return CliInvocation { argv: .Some(argv), show_help: false }
+        }
+    }
+    CliInvocation { argv: .None, show_help: false }
+}

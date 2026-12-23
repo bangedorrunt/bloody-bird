@@ -1,0 +1,90 @@
+namespace bloodybird.lib.cli_args_tests
+
+fn known() -> Set<str> {
+    let s: Set<str> = Set.new()
+    s.insert("tweet")
+    s.insert("reply")
+    s.insert("query-ids")
+    s.insert("read")
+    s.insert("replies")
+    s.insert("thread")
+    s.insert("search")
+    s.insert("mentions")
+    s.insert("bookmarks")
+    s.insert("following")
+    s.insert("followers")
+    s.insert("likes")
+    s.insert("help")
+    s.insert("whoami")
+    s.insert("check")
+    s
+}
+
+test "cli-args: detects tweet URLs" {
+    assert bloodybird.lib.cli_args.looks_like_tweet_input("https://x.com/user/status/1234567890")
+    assert bloodybird.lib.cli_args.looks_like_tweet_input("http://twitter.com/user/status/1234567890")
+    assert bloodybird.lib.cli_args.looks_like_tweet_input("x.com/user/status/1234567890")
+}
+
+test "cli-args: detects numeric tweet ids" {
+    assert bloodybird.lib.cli_args.looks_like_tweet_input("1234567890")
+    assert !bloodybird.lib.cli_args.looks_like_tweet_input("123")
+}
+
+test "cli-args: returns help for empty args" {
+    let result = bloodybird.lib.cli_args.resolve_cli_invocation([], known())
+    assert result.show_help
+    assert result.argv == .None
+}
+
+test "cli-args: rewrites bare tweet url to read command" {
+    let result = bloodybird.lib.cli_args.resolve_cli_invocation(["https://x.com/user/status/1234567890"], known())
+    assert !result.show_help
+    assert result.argv == .Some(["node", "bird", "read", "https://x.com/user/status/1234567890"])
+}
+
+test "cli-args: rewrites bare tweet id to read command" {
+    let result = bloodybird.lib.cli_args.resolve_cli_invocation(["1234567890123456789"], known())
+    assert result.argv == .Some(["node", "bird", "read", "1234567890123456789"])
+}
+
+test "cli-args: preserves leading options before inferred read command" {
+    let result = bloodybird.lib.cli_args.resolve_cli_invocation(["--plain", "https://x.com/user/status/1234567890"], known())
+    assert result.argv == .Some(["node", "bird", "--plain", "read", "https://x.com/user/status/1234567890"])
+}
+
+test "cli-args: does not rewrite when a known command is provided" {
+    let result = bloodybird.lib.cli_args.resolve_cli_invocation(["read", "https://x.com/user/status/1234567890"], known())
+    assert result.argv == .None
+}
+
+test "cli-args: does not rewrite unknown commands" {
+    let result = bloodybird.lib.cli_args.resolve_cli_invocation(["https://example.com"], known())
+    assert result.argv == .None
+    assert !result.show_help
+}
+
+test "cli-args property: 8+ digit IDs are tweet input, shorter are not" {
+    verify.property(.{ seed: 141u64, trials: 200u64, name: "looks_like_tweet_input_digits" }) { mut t =>
+        let n: u64 = t.uint_span(1u64, 12u64)
+        let digits: str = ""
+        for _ in 0..n {
+            let d: u64 = t.uint_span(0u64, 9u64)
+            digits.push("${d}")
+        }
+        bloodybird.lib.cli_args.looks_like_tweet_input(digits) == (n >= 8u64)
+    }
+}
+
+test "cli-args property: x.com/<word>/status/<digits> is tweet input" {
+    verify.property(.{ seed: 142u64, trials: 200u64, name: "looks_like_tweet_input_url" }) { mut t =>
+        let n: u64 = t.uint_span(1u64, 12u64)
+        let digits: str = ""
+        for _ in 0..n {
+            let d: u64 = t.uint_span(0u64, 9u64)
+            digits.push("${d}")
+        }
+        let url: str = "https://x.com/someone/status/${digits}"
+        bloodybird.lib.cli_args.looks_like_tweet_input(url)
+    }
+}

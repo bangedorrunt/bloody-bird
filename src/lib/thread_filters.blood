@@ -1,0 +1,294 @@
+namespace bloodybird.lib.thread_filters
+
+/// Options for `filter_full_chain`.
+@derive(Copy)
+pub struct FullChainOptions {
+    pub include_ancestor_branches: bool = false
+}
+
+fn non_empty(s: Option<str>) -> bool {
+    match s {
+        .Some(v) => v.len() > 0,
+        .None => false,
+    }
+}
+
+fn created_at_order(a: bloodybird.types.tweet.Tweet, b: bloodybird.types.tweet.Tweet) -> Ordering {
+    let a_raw: Option<str> = a.created_at
+    let b_raw: Option<str> = b.created_at
+    let a_missing: bool = match a_raw {
+        .Some(v) => v.len() == 0,
+        .None => true,
+    }
+    let b_missing: bool = match b_raw {
+        .Some(v) => v.len() == 0,
+        .None => true,
+    }
+    if a_missing && b_missing {
+        return .Equal
+    }
+    let a_ms: Option<i64> = if a_missing {
+        .Some(0)
+    } else {
+        match a_raw {
+            .Some(v) => bloodybird.lib.date.parse_date_ms(v),
+            .None => .Some(0),
+        }
+    }
+    let b_ms: Option<i64> = if b_missing {
+        .Some(0)
+    } else {
+        match b_raw {
+            .Some(v) => bloodybird.lib.date.parse_date_ms(v),
+            .None => .Some(0),
+        }
+    }
+    match (a_ms, b_ms) {
+        (.Some(x), .Some(y)) => {
+            if x < y { .Less } else if x > y { .Greater } else { .Equal }
+        },
+        _ => .Equal,
+    }
+}
+
+fn sort_by_created_at(tweets: Vec<bloodybird.types.tweet.Tweet>) -> Vec<bloodybird.types.tweet.Tweet> {
+    let out: Vec<bloodybird.types.tweet.Tweet> = tweets.clone()
+    out.sort_by { a: bloodybird.types.tweet.Tweet, b: bloodybird.types.tweet.Tweet => created_at_order(a, b) }
+    out
+}
+
+fn index_by_id(tweets: Vec<bloodybird.types.tweet.Tweet>) -> Map<str, u64> {
+    let by_id: Map<str, u64> = Map.new()
+    for i in 0..tweets.len() {
+        by_id.insert(tweets[i].id.clone(), i)
+    }
+    by_id
+}
+
+/// Mirrors `filterAuthorChain`: the connected self-reply chain around the bookmarked tweet,
+/// including descendants by the same author, sorted oldest -> newest.
+pub fn filter_author_chain(tweets: Vec<bloodybird.types.tweet.Tweet>, bookmarked: bloodybird.types.tweet.Tweet) -> Vec<bloodybird.types.tweet.Tweet> {
+    let author: str = bookmarked.author.username.clone()
+    let by_id: Map<str, u64> = index_by_id(tweets)
+    let chain_ids: Set<str> = Set.new()
+
+    let current_id: str = bookmarked.id.clone()
+    let current_parent: Option<str> = bookmarked.in_reply_to_status_id.clone()
+    let current_author: str = bookmarked.author.username.clone()
+    let mut_id: str = current_id
+    let mut_parent: Option<str> = current_parent
+    let mut_author: str = current_author
+    while mut_author == author {
+        if chain_ids.contains(mut_id) {
+            break
+        }
+        chain_ids.insert(mut_id.clone())
+        if !non_empty(mut_parent) {
+            break
+        }
+        let parent_id: str = match mut_parent {
+            .Some(v) => v.clone(),
+            .None => "",
+        }
+        match by_id.get_cloned(parent_id) {
+            .Some(idx) => {
+                let parent: bloodybird.types.tweet.Tweet = tweets[idx].clone()
+                if parent.author.username != author {
+                    break
+                }
+                mut_id = parent.id.clone()
+                mut_parent = parent.in_reply_to_status_id.clone()
+                mut_author = parent.author.username.clone()
+            },
+            .None => break,
+        }
+    }
+
+    let changed: bool = true
+    while changed {
+        changed = false
+        for i in 0..tweets.len() {
+            let tweet: bloodybird.types.tweet.Tweet = tweets[i].clone()
+            if tweet.author.username != author {
+                continue
+            }
+            if chain_ids.contains(tweet.id) {
+                continue
+            }
+            if non_empty(tweet.in_reply_to_status_id) {
+                let parent_id: str = match tweet.in_reply_to_status_id {
+                    .Some(v) => v.clone(),
+                    .None => "",
+                }
+                if chain_ids.contains(parent_id) {
+                    chain_ids.insert(tweet.id.clone())
+                    changed = true
+                }
+            }
+        }
+    }
+
+    let kept: Vec<bloodybird.types.tweet.Tweet> = []
+    for i in 0..tweets.len() {
+        if chain_ids.contains(tweets[i].id) {
+            kept.push(tweets[i].clone())
+        }
+    }
+    sort_by_created_at(kept)
+}
+
+/// Mirrors `filterAuthorOnly`: every tweet by the bookmarked tweet's author, original order.
+pub fn filter_author_only(tweets: Vec<bloodybird.types.tweet.Tweet>, bookmarked: bloodybird.types.tweet.Tweet) -> Vec<bloodybird.types.tweet.Tweet> {
+    let author: str = bookmarked.author.username.clone()
+    let out: Vec<bloodybird.types.tweet.Tweet> = []
+    for i in 0..tweets.len() {
+        if tweets[i].author.username == author {
+            out.push(tweets[i].clone())
+        }
+    }
+    out
+}
+
+/// Mirrors `filterFullChain`: ancestors + descendants connected to the bookmarked tweet,
+/// optionally including sibling branches of ancestors, sorted oldest -> newest.
+pub fn filter_full_chain(tweets: Vec<bloodybird.types.tweet.Tweet>, bookmarked: bloodybird.types.tweet.Tweet, options: FullChainOptions) -> Vec<bloodybird.types.tweet.Tweet> {
+    let by_id: Map<str, u64> = index_by_id(tweets)
+    let replies_by_parent: Map<str, Vec<u64>> = Map.new()
+    for i in 0..tweets.len() {
+        if !non_empty(tweets[i].in_reply_to_status_id) {
+            continue
+        }
+        let parent_id: str = match tweets[i].in_reply_to_status_id {
+            .Some(v) => v.clone(),
+            .None => "",
+        }
+        match replies_by_parent.get_cloned(parent_id) {
+            .Some(list) => {
+                let owned: Vec<u64> = list.clone()
+                owned.push(i)
+                replies_by_parent.insert(parent_id, owned)
+            },
+            .None => {
+                let fresh: Vec<u64> = []
+                fresh.push(i)
+                replies_by_parent.insert(parent_id, fresh)
+            },
+        }
+    }
+
+    let chain_ids: Set<str> = Set.new()
+    let ancestor_ids: Vec<str> = []
+    chain_ids.insert(bookmarked.id.clone())
+
+    let mut_parent: Option<str> = bookmarked.in_reply_to_status_id.clone()
+    while non_empty(mut_parent) {
+        let parent_id: str = match mut_parent {
+            .Some(v) => v.clone(),
+            .None => "",
+        }
+        match by_id.get_cloned(parent_id) {
+            .Some(idx) => {
+                let parent: bloodybird.types.tweet.Tweet = tweets[idx].clone()
+                if chain_ids.contains(parent.id) {
+                    break
+                }
+                chain_ids.insert(parent.id.clone())
+                ancestor_ids.push(parent.id.clone())
+                mut_parent = parent.in_reply_to_status_id.clone()
+            },
+            .None => break,
+        }
+    }
+
+    let queue: Vec<str> = []
+    queue.push(bookmarked.id.clone())
+    let head: u64 = 0
+    while head < queue.len() {
+        let current_id: str = queue[head].clone()
+        head += 1
+        if !chain_ids.contains(current_id) {
+            chain_ids.insert(current_id.clone())
+        }
+        match replies_by_parent.get_view(current_id) {
+            .Some(indices) => {
+                for k in 0..indices.len() {
+                    let idx: u64 = indices[k]
+                    let reply_id: str = tweets[idx].id.clone()
+                    if chain_ids.contains(reply_id) {
+                        continue
+                    }
+                    chain_ids.insert(reply_id.clone())
+                    queue.push(reply_id)
+                }
+            },
+            .None => (),
+        }
+    }
+
+    if options.include_ancestor_branches {
+        for a in 0..ancestor_ids.len() {
+            let ancestor_id: str = ancestor_ids[a].clone()
+            let branch_queue: Vec<str> = []
+            branch_queue.push(ancestor_id)
+            let branch_head: u64 = 0
+            while branch_head < branch_queue.len() {
+                let current_id: str = branch_queue[branch_head].clone()
+                branch_head += 1
+                if !chain_ids.contains(current_id) {
+                    chain_ids.insert(current_id.clone())
+                }
+                match replies_by_parent.get_view(current_id) {
+                    .Some(indices) => {
+                        for k in 0..indices.len() {
+                            let idx: u64 = indices[k]
+                            let reply_id: str = tweets[idx].id.clone()
+                            if chain_ids.contains(reply_id) {
+                                continue
+                            }
+                            chain_ids.insert(reply_id.clone())
+                            branch_queue.push(reply_id)
+                        }
+                    },
+                    .None => (),
+                }
+            }
+        }
+    }
+
+    let kept: Vec<bloodybird.types.tweet.Tweet> = []
+    for i in 0..tweets.len() {
+        if chain_ids.contains(tweets[i].id) {
+            kept.push(tweets[i].clone())
+        }
+    }
+    sort_by_created_at(kept)
+}
+
+/// Mirrors `addThreadMetadata`.
+pub fn add_thread_metadata(tweet: bloodybird.types.tweet.Tweet, all_conversation_tweets: Vec<bloodybird.types.tweet.Tweet>) -> bloodybird.types.tweet.TweetWithMeta {
+    let author: str = tweet.author.username.clone()
+    let has_self_replies: bool = false
+    for i in 0..all_conversation_tweets.len() {
+        let candidate: bloodybird.types.tweet.Tweet = all_conversation_tweets[i].clone()
+        if candidate.author.username == author && candidate.in_reply_to_status_id == .Some(tweet.id.clone()) {
+            has_self_replies = true
+        }
+    }
+    let is_root: bool = !non_empty(tweet.in_reply_to_status_id)
+    let thread_position: bloodybird.types.tweet.ThreadPosition = if is_root && !has_self_replies {
+        bloodybird.types.tweet.ThreadPosition.Standalone
+    } else if is_root && has_self_replies {
+        bloodybird.types.tweet.ThreadPosition.Root
+    } else if !is_root && has_self_replies {
+        bloodybird.types.tweet.ThreadPosition.Middle
+    } else {
+        bloodybird.types.tweet.ThreadPosition.End
+    }
+    bloodybird.types.tweet.TweetWithMeta {
+        tweet: tweet.clone(),
+        is_thread: has_self_replies || !is_root,
+        thread_position,
+        has_self_replies,
+        thread_root_id: tweet.conversation_id.clone(),
+    }
+}

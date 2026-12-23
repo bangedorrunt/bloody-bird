@@ -1,0 +1,120 @@
+namespace bloodybird.data.data_tests
+
+test "query ids: all 18 baked entries match query-ids.json" {
+    let m = bloodybird.data.query_ids.default_query_ids()
+    assert m.len() == bloodybird.data.query_ids.QUERY_ID_COUNT
+    assert m.len() == 18
+    assert bloodybird.data.query_ids.query_id("CreateTweet") == .Some("nmdAQXJDxw6-0KKF2on7eA")
+    assert bloodybird.data.query_ids.query_id("CreateRetweet") == .Some("LFho5rIi4xcKO90p9jwG7A")
+    assert bloodybird.data.query_ids.query_id("CreateFriendship") == .Some("8h9JVdV8dlSyqyRDJEPCsA")
+    assert bloodybird.data.query_ids.query_id("DestroyFriendship") == .Some("ppXWuagMNXgvzx6WoXBW0Q")
+    assert bloodybird.data.query_ids.query_id("FavoriteTweet") == .Some("lI07N6Otwv1PhnEgXILM7A")
+    assert bloodybird.data.query_ids.query_id("DeleteBookmark") == .Some("Wlmlj2-xzyS1GN3a6cj-mQ")
+    assert bloodybird.data.query_ids.query_id("TweetDetail") == .Some("_NvJCnIjOW__EP5-RF197A")
+    assert bloodybird.data.query_ids.query_id("SearchTimeline") == .Some("6AAys3t42mosm_yTI_QENg")
+    assert bloodybird.data.query_ids.query_id("Bookmarks") == .Some("RV1g3b8n_SGOHwkqKYSCFw")
+    assert bloodybird.data.query_ids.query_id("BookmarkFolderTimeline") == .Some("KJIQpsvxrTfRIlbaRIySHQ")
+    assert bloodybird.data.query_ids.query_id("Following") == .Some("mWYeougg_ocJS2Vr1Vt28w")
+    assert bloodybird.data.query_ids.query_id("Followers") == .Some("SFYY3WsgwjlXSLlfnEUE4A")
+    assert bloodybird.data.query_ids.query_id("Likes") == .Some("ETJflBunfqNa1uE1mBPCaw")
+    assert bloodybird.data.query_ids.query_id("ExploreSidebar") == .Some("lpSN4M6qpimkF4nRFPE3nQ")
+    assert bloodybird.data.query_ids.query_id("ExplorePage") == .Some("kheAINB_4pzRDqkzG3K-ng")
+    assert bloodybird.data.query_ids.query_id("GenericTimelineById") == .Some("uGSr7alSjR9v6QJAIaqSKQ")
+    assert bloodybird.data.query_ids.query_id("TrendHistory") == .Some("Sj4T-jSB9pr0Mxtsc1UKZQ")
+    assert bloodybird.data.query_ids.query_id("AboutAccountQuery") == .Some("zs_jFPFT78rBpXv9Z3U2YQ")
+    assert bloodybird.data.query_ids.query_id("Missing") == .None
+}
+
+test "query ids: operation names preserve source order" {
+    let names = bloodybird.data.query_ids.operation_names()
+    assert names.len() == 18
+    assert names[0] == "CreateTweet"
+    assert names[17] == "AboutAccountQuery"
+}
+
+test "features: baked global and lists set match features.json" {
+    let f = bloodybird.data.features.default_features()
+    assert f.global.len() == 3
+    assert f.global.get_cloned("responsive_web_grok_annotations_enabled") == .Some(false)
+    assert f.global.get_cloned("post_ctas_fetch_enabled") == .Some(true)
+    assert f.global.get_cloned("responsive_web_graphql_exclude_directive_enabled") == .Some(true)
+    assert f.sets.len() == 1
+    let lists = f.sets.get_cloned("lists") ?? Map.new()
+    assert lists.len() == 6
+    assert lists.get_cloned("blue_business_profile_image_shape_enabled") == .Some(true)
+    assert lists.get_cloned("tweetypie_unmention_optimization_enabled") == .Some(true)
+    assert lists.get_cloned("responsive_web_text_conversations_enabled") == .Some(false)
+    assert lists.get_cloned("interactive_text_enabled") == .Some(true)
+    assert lists.get_cloned("vibe_api_enabled") == .Some(true)
+    assert lists.get_cloned("responsive_web_twitter_blue_verified_badge_is_enabled") == .Some(true)
+}
+
+test "features: applyFeatureOverrides merges global then set" {
+    let base: Map<str, bool> = Map.new()
+    base.insert("base_flag", true)
+    base.insert("global_flag", true)
+    let overrides = bloodybird.data.features.FeatureOverrides {
+        global: {
+            let g: Map<str, bool> = Map.new()
+            g.insert("global_flag", false)
+            g.insert("global_only", true)
+            g
+        },
+        sets: {
+            let s: Map<str, Map<str, bool>> = Map.new()
+            let search: Map<str, bool> = Map.new()
+            search.insert("global_flag", true)
+            search.insert("search_only", true)
+            s.insert("search", search)
+            s
+        },
+    }
+    let out = bloodybird.data.features.apply_feature_overrides("search", base, overrides)
+    assert out.get_cloned("base_flag") == .Some(true)
+    assert out.get_cloned("global_flag") == .Some(true)
+    assert out.get_cloned("global_only") == .Some(true)
+    assert out.get_cloned("search_only") == .Some(true)
+}
+
+test "features: mergeFeatureOverrides merges sets per name" {
+    let base = bloodybird.data.features.default_features()
+    let next = bloodybird.data.features.FeatureOverrides {
+        global: {
+            let g: Map<str, bool> = Map.new()
+            g.insert("post_ctas_fetch_enabled", false)
+            g
+        },
+        sets: {
+            let s: Map<str, Map<str, bool>> = Map.new()
+            let lists: Map<str, bool> = Map.new()
+            lists.insert("vibe_api_enabled", false)
+            lists.insert("new_flag", true)
+            s.insert("lists", lists)
+            s
+        },
+    }
+    let merged = bloodybird.data.features.merge_feature_overrides(base, next)
+    assert merged.global.get_cloned("post_ctas_fetch_enabled") == .Some(false)
+    assert merged.global.get_cloned("responsive_web_grok_annotations_enabled") == .Some(false)
+    let lists = merged.sets.get_cloned("lists") ?? Map.new()
+    assert lists.get_cloned("vibe_api_enabled") == .Some(false)
+    assert lists.get_cloned("new_flag") == .Some(true)
+    assert lists.get_cloned("blue_business_profile_image_shape_enabled") == .Some(true)
+}
+
+test "features property: apply overrides preserves base keys and applies overrides" {
+    verify.property(.{ seed: 221u64, trials: 150u64, name: "features_apply" }) { mut t =>
+        let base: Map<str, bool> = Map.new()
+        base.insert("a", t.bool())
+        base.insert("b", t.bool())
+        let g: Map<str, bool> = Map.new()
+        g.insert("a", t.bool())
+        let set_map: Map<str, bool> = Map.new()
+        set_map.insert("b", t.bool())
+        let sets: Map<str, Map<str, bool>> = Map.new()
+        sets.insert("s", set_map)
+        let overrides = bloodybird.data.features.FeatureOverrides { global: g, sets }
+        let out = bloodybird.data.features.apply_feature_overrides("s", base, overrides)
+        out.contains("a") && out.contains("b") && out.len() == 2
+    }
+}

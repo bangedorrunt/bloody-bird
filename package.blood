@@ -1,0 +1,7 @@
+Package {
+    name: "bloodybird"
+    version: "0.8.0"
+    entry: "bloodybird.main"
+    src: "src"
+    test_deps: [Dep { name: "verify", source: .Blood }]
+}

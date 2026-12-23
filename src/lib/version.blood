@@ -1,0 +1,327 @@
+namespace bloodybird.lib.version
+
+/// Mirrors `FALLBACK_VERSION` from src/lib/version.ts.
+pub const FALLBACK_VERSION: str = "unknown"
+
+/// Version baked into this port (package.json version 0.8.0 of the reference CLI).
+pub const PACKAGE_VERSION: str = "0.8.0"
+
+/// Mirrors `truncateSha(sha, length = 8)`.
+pub fn truncate_sha(sha: str, length: u64) -> str {
+    let trimmed: str = sha.trim()
+    if trimmed.len() == 0 {
+        return ""
+    }
+    if trimmed.len() <= length {
+        return trimmed
+    }
+    let part: view str = trimmed[0..length]
+    part.to_owned()
+}
+
+pub fn truncate_sha8(sha: str) -> str {
+    truncate_sha(sha, 8)
+}
+
+/// Parses `package.json` text and returns a non-empty trimmed `version` string.
+pub fn parse_package_version_json(raw: str) -> Option<str> {
+    match bloodybird.lib.json5.parse(raw) {
+        .Ok(v) => match bloodybird.lib.json5.Value.object_get(v, "version") {
+            .Some(bloodybird.lib.json5.Value.Str(s)) => {
+                let trimmed: str = s.trim()
+                if trimmed.len() > 0 {
+                    .Some(trimmed)
+                } else {
+                    .None
+                }
+            },
+            _ => .None,
+        },
+        .Err(_) => .None,
+    }
+}
+
+/// Mirrors `readVersionFromTextFile`: trimmed non-empty text.
+pub fn parse_version_text(raw: str) -> Option<str> {
+    let trimmed: str = raw.trim()
+    if trimmed.len() == 0 {
+        .None
+    } else {
+        .Some(trimmed)
+    }
+}
+
+/// One directory's version candidates (package.json and VERSION file contents).
+pub struct VersionDir {
+    pub package_json: Option<str> = .None
+    pub version_file: Option<str> = .None
+}
+
+/// Mirrors the upward walk in `resolvePackageVersion`: env override, then each directory's
+/// package.json then VERSION, else `unknown`.
+pub fn resolve_package_version_from_dirs(env_version: Option<str>, dirs: Vec<VersionDir>) -> str {
+    match env_version {
+        .Some(v) => {
+            let trimmed: str = v.trim()
+            if trimmed.len() > 0 {
+                return trimmed
+            }
+        },
+        .None => (),
+    }
+    for i in 0..dirs.len() {
+        match dirs[i].package_json {
+            .Some(raw) => match parse_package_version_json(raw) {
+                .Some(v) => return v,
+                .None => (),
+            },
+            .None => (),
+        }
+        match dirs[i].version_file {
+            .Some(raw) => match parse_version_text(raw) {
+                .Some(v) => return v,
+                .None => (),
+            },
+            .None => (),
+        }
+    }
+    FALLBACK_VERSION
+}
+
+/// Resolves the package version for the compiled binary: `BIRD_VERSION` or the baked version.
+pub fn resolve_package_version(env_version: Option<str>) -> str {
+    match env_version {
+        .Some(v) => {
+            let trimmed: str = v.trim()
+            if trimmed.len() > 0 {
+                return trimmed
+            }
+        },
+        .None => (),
+    }
+    PACKAGE_VERSION
+}
+
+@derive(Eq)
+pub enum GitHead {
+    Empty
+    Sha(str)
+    Ref(str)
+}
+
+/// Mirrors the HEAD parsing in `resolveGitShaFromGitDir`.
+pub fn parse_git_head(head: str) -> GitHead {
+    let trimmed: str = head.trim()
+    if trimmed.len() == 0 {
+        return GitHead.Empty
+    }
+    if trimmed.starts_with("ref:") {
+        let rest: view str = trimmed[4..]
+        let ref_name: str = rest.trim()
+        if ref_name.len() == 0 {
+            return GitHead.Empty
+        }
+        return GitHead.Ref(ref_name)
+    }
+    let sha: str = truncate_sha8(trimmed)
+    if sha.len() == 0 {
+        GitHead.Empty
+    } else {
+        GitHead.Sha(sha)
+    }
+}
+
+/// Mirrors the packed-refs scan in `resolveGitShaFromGitDir`.
+pub fn parse_packed_refs(packed: str, ref_name: str) -> Option<str> {
+    let lines: Vec<str> = packed.split("\n")
+    for i in 0..lines.len() {
+        let line: str = lines[i].trim()
+        if line.len() == 0 || line.starts_with("#") || line.starts_with("^") {
+            continue
+        }
+        let parts: Vec<str> = line.split(" ")
+        if parts.len() >= 2 {
+            if parts[1].trim() == ref_name {
+                let sha: str = truncate_sha8(parts[0])
+                if sha.len() > 0 {
+                    return .Some(sha)
+                }
+            }
+        }
+    }
+    .None
+}
+
+/// Mirrors `resolveGitShaFromGitDir` over already-read file contents.
+pub fn resolve_git_sha_from_git_dir(head: Option<str>, ref_contents: Option<str>, packed_refs: Option<str>) -> Option<str> {
+    let head_text: str = match head {
+        .Some(h) => h,
+        .None => return .None,
+    }
+    match parse_git_head(head_text) {
+        GitHead.Empty => .None,
+        GitHead.Sha(sha) => .Some(sha),
+        GitHead.Ref(ref_name) => {
+            match ref_contents {
+                .Some(raw) => {
+                    let sha: str = truncate_sha8(raw)
+                    if sha.len() > 0 {
+                        return .Some(sha)
+                    }
+                },
+                .None => (),
+            }
+            match packed_refs {
+                .Some(raw) => parse_packed_refs(raw, ref_name),
+                .None => .None,
+            }
+        },
+    }
+}
+
+/// Mirrors the `gitdir:` line scan for worktree `.git` files.
+pub fn parse_gitdir_file(text: str) -> Option<str> {
+    let lines: Vec<str> = text.split("\n")
+    for i in 0..lines.len() {
+        let line: str = lines[i].trim()
+        if line.len() >= 7 && bloodybird.lib.ascii.starts_with_ci(line, 0, "gitdir:") {
+            let rest: view str = line[7..]
+            let value: str = rest.trim()
+            if value.len() > 0 {
+                return .Some(value)
+            }
+        }
+    }
+    .None
+}
+
+/// Mirrors `resolveGitSha`'s env override.
+pub fn resolve_git_sha(env_sha: Option<str>) -> Option<str> {
+    match env_sha {
+        .Some(v) => {
+            let trimmed: str = v.trim()
+            if trimmed.len() > 0 {
+                return .Some(truncate_sha8(trimmed))
+            }
+        },
+        .None => (),
+    }
+    .None
+}
+
+/// Mirrors `formatVersionLine`.
+pub fn format_version_line(version: str, sha: Option<str>) -> str {
+    match sha {
+        .Some(s) => "${version} (${s})",
+        .None => version.clone(),
+    }
+}
+
+/// Mirrors `getCliVersion` using env overrides and the baked package version.
+pub fn get_cli_version(env_version: Option<str>, env_sha: Option<str>) -> str {
+    format_version_line(resolve_package_version(env_version), resolve_git_sha(env_sha))
+}
+
+fn read_text_opt(path: str) -> Option<str> needs { std.sys.Fs } {
+    try {
+        .Some(std.sys.Fs.read_text_os(std.path.OsPath.from_str(path))?)
+    } catch {
+        std.sys.IoError { .. } => .None,
+        std.Malformed { .. } => .None,
+    }
+}
+
+fn read_git_dir(git_dir: str) -> Option<str> needs { std.sys.Fs } {
+    let head_path: str = std.path.join(git_dir, "HEAD")
+    let head: Option<str> = read_text_opt(head_path)
+    let head_text: str = match head {
+        .Some(h) => h,
+        .None => return .None,
+    }
+    match parse_git_head(head_text) {
+        GitHead.Empty => .None,
+        GitHead.Sha(sha) => .Some(sha),
+        GitHead.Ref(ref_name) => {
+            let ref_path: str = std.path.join(git_dir, ref_name)
+            match read_text_opt(ref_path) {
+                .Some(raw) => {
+                    let sha: str = truncate_sha8(raw)
+                    if sha.len() > 0 {
+                        return .Some(sha)
+                    }
+                },
+                .None => (),
+            }
+            let packed_path: str = std.path.join(git_dir, "packed-refs")
+            match read_text_opt(packed_path) {
+                .Some(raw) => parse_packed_refs(raw, ref_name),
+                .None => .None,
+            }
+        },
+    }
+}
+
+/// Walks up from `start_dir` (at most 10 levels) looking for `.git` and resolves the short SHA.
+pub fn resolve_git_sha_from_fs(start_dir: str) -> Option<str> needs { std.sys.Fs } {
+    let dir: str = start_dir.clone()
+    for _ in 0..10 {
+        let dot_git: str = std.path.join(dir, ".git")
+        let is_dir: bool = try {
+            let st = std.sys.Fs.lstat(dot_git)?
+            st.kind is std.sys.FileKind.Dir
+        } catch {
+            std.sys.IoError { .. } => false,
+        }
+        if is_dir {
+            match read_git_dir(dot_git) {
+                .Some(sha) => return .Some(sha),
+                .None => (),
+            }
+        } else {
+            match read_text_opt(dot_git) {
+                .Some(txt) => match parse_gitdir_file(txt) {
+                    .Some(gitdir) => {
+                        let resolved: str = if gitdir.starts_with("/") {
+                            gitdir
+                        } else {
+                            std.path.normalize(std.path.join(dir, gitdir))
+                        }
+                        match read_git_dir(resolved) {
+                            .Some(sha) => return .Some(sha),
+                            .None => (),
+                        }
+                    },
+                    .None => (),
+                },
+                .None => (),
+            }
+        }
+        let parent: Option<str> = try {
+            .Some(std.path.parent(dir)?)
+        } catch {
+            std.NotFound { .. } => .None,
+        }
+        match parent {
+            .Some(p) => {
+                if p == dir {
+                    break
+                }
+                dir = p
+            },
+            .None => break,
+        }
+    }
+    .None
+}
+
+/// CLI version line using env overrides and the git checkout at `start_dir` when present.
+pub fn cli_version_with_fs(start_dir: str) -> str needs { std.sys.Env, std.sys.Fs } {
+    let env_version: Option<str> = std.sys.Env.var_non_empty("BIRD_VERSION")
+    let env_sha: Option<str> = std.sys.Env.var_non_empty("BIRD_GIT_SHA")
+    let version: str = resolve_package_version(env_version)
+    let sha: Option<str> = match resolve_git_sha(env_sha) {
+        .Some(s) => .Some(s),
+        .None => resolve_git_sha_from_fs(start_dir),
+    }
+    format_version_line(version, sha)
+}

@@ -1,0 +1,60 @@
+namespace bloodybird.cli.shared_tests
+
+fn spec(path: str, mime: str) -> bloodybird.cli.shared.MediaSpec {
+    bloodybird.cli.shared.MediaSpec { path: path.clone(), mime: mime.clone() }
+}
+
+test "shared: detectMime matches the reference extensions" {
+    assert bloodybird.cli.shared.detect_mime("a.jpg") == .Some("image/jpeg")
+    assert bloodybird.cli.shared.detect_mime("a.JPEG") == .Some("image/jpeg")
+    assert bloodybird.cli.shared.detect_mime("/tmp/a.png") == .Some("image/png")
+    assert bloodybird.cli.shared.detect_mime("a.webp") == .Some("image/webp")
+    assert bloodybird.cli.shared.detect_mime("a.gif") == .Some("image/gif")
+    assert bloodybird.cli.shared.detect_mime("a.mp4") == .Some("video/mp4")
+    assert bloodybird.cli.shared.detect_mime("a.m4v") == .Some("video/mp4")
+    assert bloodybird.cli.shared.detect_mime("a.mov") == .Some("video/quicktime")
+    assert bloodybird.cli.shared.detect_mime("a.txt") == .None
+    assert bloodybird.cli.shared.detect_mime("") == .None
+}
+
+test "shared: media count validation" {
+    let none: Vec<bloodybird.cli.shared.MediaSpec> = []
+    assert bloodybird.cli.shared.validate_media_specs(none) is .Ok(_)
+
+    let four: Vec<bloodybird.cli.shared.MediaSpec> = []
+    four.push(spec("1.png", "image/png"))
+    four.push(spec("2.png", "image/png"))
+    four.push(spec("3.png", "image/png"))
+    four.push(spec("4.png", "image/png"))
+    assert bloodybird.cli.shared.validate_media_specs(four) is .Ok(_)
+
+    let five: Vec<bloodybird.cli.shared.MediaSpec> = four.clone()
+    five.push(spec("5.png", "image/png"))
+    let r5 = bloodybird.cli.shared.validate_media_specs(five)
+    if r5 is .Err(e) { assert e == "Maximum 4 media attachments" } else { assert false }
+
+    let two_videos: Vec<bloodybird.cli.shared.MediaSpec> = []
+    two_videos.push(spec("1.mp4", "video/mp4"))
+    two_videos.push(spec("2.mov", "video/quicktime"))
+    let rv = bloodybird.cli.shared.validate_media_specs(two_videos)
+    if rv is .Err(e) { assert e == "Only one video can be attached" } else { assert false }
+
+    let mixed: Vec<bloodybird.cli.shared.MediaSpec> = []
+    mixed.push(spec("1.mp4", "video/mp4"))
+    mixed.push(spec("2.png", "image/png"))
+    let rm = bloodybird.cli.shared.validate_media_specs(mixed)
+    if rm is .Err(e) { assert e == "Video cannot be combined with other media" } else { assert false }
+
+    let one_video: Vec<bloodybird.cli.shared.MediaSpec> = []
+    one_video.push(spec("1.mp4", "video/mp4"))
+    assert bloodybird.cli.shared.validate_media_specs(one_video) is .Ok(_)
+}
+
+test "shared property: detect_mime is case-insensitive for known extensions" {
+    verify.property(.{ seed: 251u64, trials: 100u64, name: "shared_mime" }) { mut t =>
+        let exts: Vec<str> = [".jpg", ".jpeg", ".png", ".webp", ".gif", ".mp4", ".m4v", ".mov", ".JPG", ".JPEG", ".PNG", ".WEBP", ".GIF", ".MP4", ".M4V", ".MOV"]
+        let idx: u64 = t.uint_span(0u64, exts.len() - 1u64)
+        let path: str = "file${exts[idx]}"
+        bloodybird.cli.shared.detect_mime(path) is .Some(_)
+    }
+}

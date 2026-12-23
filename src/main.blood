@@ -1,0 +1,54 @@
+namespace bloodybird
+
+/// Phase 1 entry stub: handles help/version and reports that commands are not wired yet.
+/// Later threads replace the dispatch branch with the real command handlers.
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    let args: Vec<str> = std.os.args()
+    let colors = bloodybird.cli.colors.CliColors { enabled: false }
+    let version: str = bloodybird.lib.version.get_cli_version(
+        std.sys.Env.var_non_empty("BIRD_VERSION"),
+        std.sys.Env.var_non_empty("BIRD_GIT_SHA"),
+    )
+    match bloodybird.cli.program.parse_invocation(args) {
+        .Ok(p) => {
+            if p.help {
+                let target: Option<str> = if p.command.len() > 0 { .Some(p.command.clone()) } else { .None }
+                let text: str = match bloodybird.cli.program.render_help_for(target, version, colors) {
+                    .Ok(t) => t,
+                    .Err(e) => "${e}\n",
+                }
+                let _ = try {
+                    std.sys.Stdio.write_out_or_broken_pipe(std.bytes.of_str(text))?
+                } catch {
+                    std.sys.IoError { .. } => false,
+                }
+                0
+            } else if p.version {
+                let line: str = "${version}\n"
+                let _ = try {
+                    std.sys.Stdio.write_out_or_broken_pipe(std.bytes.of_str(line))?
+                } catch {
+                    std.sys.IoError { .. } => false,
+                }
+                0
+            } else {
+                let msg: str = "error: command '${p.command}' is not wired yet in this Phase 1 stub\n"
+                let _ = try {
+                    std.sys.Stdio.write_out_or_broken_pipe(std.bytes.of_str(msg))?
+                } catch {
+                    std.sys.IoError { .. } => false,
+                }
+                2
+            }
+        },
+        .Err(e) => {
+            let msg: str = "error: ${e.message}\n"
+            let _ = try {
+                std.sys.Stdio.write_out_or_broken_pipe(std.bytes.of_str(msg))?
+            } catch {
+                std.sys.IoError { .. } => false,
+            }
+            2
+        },
+    }
+}

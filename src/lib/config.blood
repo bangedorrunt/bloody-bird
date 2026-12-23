@@ -1,0 +1,489 @@
+namespace bloodybird.lib.config
+
+/// Browser cookie source accepted by `--cookie-source` and config.
+@derive(Copy, Eq)
+pub enum CookieSource {
+    Safari
+    Chrome
+    Firefox
+}
+
+/// Raw `cookieSource` config value: a single string or an array of strings.
+@derive(Eq)
+pub enum CookieSourceSpec {
+    Single(str)
+    List(Vec<str>)
+}
+
+/// Mirrors `BirdConfig` from src/cli/shared.ts.
+@derive(Eq)
+pub struct BirdConfig {
+    pub chrome_profile: Option<str> = .None
+    pub chrome_profile_dir: Option<str> = .None
+    pub firefox_profile: Option<str> = .None
+    pub cookie_source: Option<CookieSourceSpec> = .None
+    pub cookie_timeout_ms: Option<f64> = .None
+    pub timeout_ms: Option<f64> = .None
+    pub quote_depth: Option<f64> = .None
+}
+
+@derive(Eq)
+pub enum ConfigError {
+    Parse { message: str, position: u64 }
+}
+
+/// One config file's path and contents (None when the file is absent).
+pub struct ConfigFile {
+    pub path: str
+    pub text: Option<str> = .None
+}
+
+/// Result of loading global + local config files.
+pub struct ConfigLoad {
+    pub config: BirdConfig
+    pub warnings: Vec<str>
+}
+
+/// Mirrors `CredentialsOptions` from src/cli/shared.ts (the config/option subset).
+pub struct CredentialsOptions {
+    pub auth_token: Option<str> = .None
+    pub ct0: Option<str> = .None
+    pub chrome_profile: Option<str> = .None
+    pub chrome_profile_dir: Option<str> = .None
+    pub firefox_profile: Option<str> = .None
+    pub cookie_source: Vec<CookieSource> = []
+    pub cookie_timeout: Option<str> = .None
+}
+
+/// Resolved credential inputs before cookie extraction runs.
+pub struct ResolvedCredentialOptions {
+    pub auth_token: Option<str>
+    pub ct0: Option<str>
+    pub cookie_source: Vec<CookieSource>
+    pub chrome_profile: Option<str>
+    pub firefox_profile: Option<str>
+    pub cookie_timeout_ms: Option<f64>
+}
+
+fn str_field(v: bloodybird.lib.json5.Value, key: str) -> Option<str> {
+    match bloodybird.lib.json5.Value.object_get(v, key) {
+        .Some(bloodybird.lib.json5.Value.Str(s)) => .Some(s),
+        _ => .None,
+    }
+}
+
+fn number_field(v: bloodybird.lib.json5.Value, key: str) -> Option<f64> {
+    match bloodybird.lib.json5.Value.object_get(v, key) {
+        .Some(bloodybird.lib.json5.Value.Number(n)) => .Some(n),
+        .Some(bloodybird.lib.json5.Value.Str(s)) => bloodybird.lib.jsnum.parse_number(s),
+        _ => .None,
+    }
+}
+
+fn cookie_source_field(v: bloodybird.lib.json5.Value) -> Option<CookieSourceSpec> {
+    match bloodybird.lib.json5.Value.object_get(v, "cookieSource") {
+        .Some(bloodybird.lib.json5.Value.Str(s)) => .Some(CookieSourceSpec.Single(s)),
+        .Some(bloodybird.lib.json5.Value.Array(items)) => {
+            let out: Vec<str> = []
+            for i in 0..items.len() {
+                match items[i] {
+                    bloodybird.lib.json5.Value.Str(s) => out.push(s.clone()),
+                    _ => (),
+                }
+            }
+            if out.len() > 0 {
+                .Some(CookieSourceSpec.List(out))
+            } else {
+                .None
+            }
+        },
+        _ => .None,
+    }
+}
+
+/// Converts a parsed JSON5 value into a `BirdConfig`. Non-object roots and wrong-typed
+/// fields are ignored (matching the TS cast-then-use behavior).
+pub fn config_from_value(v: bloodybird.lib.json5.Value) -> BirdConfig {
+    match v {
+        bloodybird.lib.json5.Value.Object(_) => BirdConfig {
+            chrome_profile: str_field(v, "chromeProfile"),
+            chrome_profile_dir: str_field(v, "chromeProfileDir"),
+            firefox_profile: str_field(v, "firefoxProfile"),
+            cookie_source: cookie_source_field(v),
+            cookie_timeout_ms: number_field(v, "cookieTimeoutMs"),
+            timeout_ms: number_field(v, "timeoutMs"),
+            quote_depth: number_field(v, "quoteDepth"),
+        },
+        _ => BirdConfig {},
+    }
+}
+
+/// Parses one JSON5 config file's text.
+pub fn parse_config(raw: str) -> Result<BirdConfig, ConfigError> {
+    match bloodybird.lib.json5.parse(raw) {
+        .Ok(v) => .Ok(config_from_value(v)),
+        .Err(e) => .Err(ConfigError.Parse { message: e.message, position: e.position }),
+    }
+}
+
+/// Shallow merge with `overlay` winning on every present field (mirrors object spread).
+pub fn merge_config(move base: BirdConfig, move overlay: BirdConfig) -> BirdConfig {
+    let chrome_profile: Option<str> = match overlay.chrome_profile {
+        .Some(v) => .Some(v),
+        .None => base.chrome_profile,
+    }
+    let chrome_profile_dir: Option<str> = match overlay.chrome_profile_dir {
+        .Some(v) => .Some(v),
+        .None => base.chrome_profile_dir,
+    }
+    let firefox_profile: Option<str> = match overlay.firefox_profile {
+        .Some(v) => .Some(v),
+        .None => base.firefox_profile,
+    }
+    let cookie_source: Option<CookieSourceSpec> = match overlay.cookie_source {
+        .Some(v) => .Some(v),
+        .None => base.cookie_source,
+    }
+    let cookie_timeout_ms: Option<f64> = match overlay.cookie_timeout_ms {
+        .Some(v) => .Some(v),
+        .None => base.cookie_timeout_ms,
+    }
+    let timeout_ms: Option<f64> = match overlay.timeout_ms {
+        .Some(v) => .Some(v),
+        .None => base.timeout_ms,
+    }
+    let quote_depth: Option<f64> = match overlay.quote_depth {
+        .Some(v) => .Some(v),
+        .None => base.quote_depth,
+    }
+    BirdConfig {
+        chrome_profile,
+        chrome_profile_dir,
+        firefox_profile,
+        cookie_source,
+        cookie_timeout_ms,
+        timeout_ms,
+        quote_depth,
+    }
+}
+
+fn parse_file(file: ConfigFile, mut warnings: Vec<str>) -> BirdConfig {
+    match file.text {
+        .None => BirdConfig {},
+        .Some(raw) => match parse_config(raw) {
+            .Ok(c) => c,
+            .Err(e) => {
+                let message: str = match e {
+                    ConfigError.Parse { message, position } => "Failed to parse config at ${file.path}: ${message} (at byte ${position})",
+                }
+                warnings.push(message)
+                BirdConfig {}
+            },
+        },
+    }
+}
+
+/// Loads global then local config text, local overriding global; parse failures become
+/// warnings and leave that file's config empty.
+pub fn load_config_files(global: ConfigFile, local: ConfigFile) -> ConfigLoad {
+    let warnings: Vec<str> = []
+    let global_cfg: BirdConfig = parse_file(global, mut warnings)
+    let local_cfg: BirdConfig = parse_file(local, mut warnings)
+    ConfigLoad { config: merge_config(global_cfg, local_cfg), warnings }
+}
+
+/// `~/.config/bird/config.json5` under `home`.
+pub fn global_config_path(home: str) -> str {
+    let dir: str = std.path.join(home, ".config")
+    let bird: str = std.path.join(dir, "bird")
+    std.path.join(bird, "config.json5")
+}
+
+/// `./.birdrc.json5` under `cwd`.
+pub fn local_config_path(cwd: str) -> str {
+    std.path.join(cwd, ".birdrc.json5")
+}
+
+fn read_config_text(path: str) -> Result<Option<str>, str> needs { std.sys.Fs } {
+    let exists: bool = try {
+        let _ = std.sys.Fs.lstat(path)?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+    }
+    if !exists {
+        return .Ok(.None)
+    }
+    try {
+        .Ok(.Some(std.sys.Fs.read_text_os(std.path.OsPath.from_str(path))?))
+    } catch {
+        std.sys.IoError { .. } => .Err("Failed to read config at ${path}"),
+        std.Malformed { .. } => .Err("Failed to read config at ${path}: invalid UTF-8"),
+    }
+}
+
+/// Reads the two config files from disk (missing files are skipped; read errors warn).
+pub fn load_config_from_paths(global_path: str, local_path: str) -> ConfigLoad needs { std.sys.Fs } {
+    let warnings: Vec<str> = []
+    let global_text: Option<str> = match read_config_text(global_path) {
+        .Ok(t) => t,
+        .Err(w) => {
+            warnings.push(w)
+            .None
+        },
+    }
+    let local_text: Option<str> = match read_config_text(local_path) {
+        .Ok(t) => t,
+        .Err(w) => {
+            warnings.push(w)
+            .None
+        },
+    }
+    let load: ConfigLoad = load_config_files(
+        ConfigFile { path: global_path.clone(), text: global_text },
+        ConfigFile { path: local_path.clone(), text: local_text },
+    )
+    let all: Vec<str> = []
+    for i in 0..warnings.len() {
+        all.push(warnings[i].clone())
+    }
+    for i in 0..load.warnings.len() {
+        all.push(load.warnings[i].clone())
+    }
+    ConfigLoad { config: load.config, warnings: all }
+}
+
+/// Loads `~/.config/bird/config.json5` and `<cwd>/.birdrc.json5` from the given paths.
+pub fn load_config_in(home: str, cwd: str) -> ConfigLoad needs { std.sys.Fs } {
+    load_config_from_paths(global_config_path(home), local_config_path(cwd))
+}
+
+/// Mirrors `parseCookieSource`: trims, lowercases, accepts safari/chrome/firefox.
+pub fn parse_cookie_source(value: str) -> Result<CookieSource, str> {
+    let trimmed: str = value.trim()
+    let out: std.bytes.Bytes = std.bytes.Bytes.new()
+    for i in 0..trimmed.len() {
+        let b: u8 = trimmed.byte(i)
+        let lb: u8 = if b >= 'A' && b <= 'Z' { b + 32u8 } else { b }
+        out.push_byte(lb)
+    }
+    let normalized: str = try {
+        out.to_str()?
+    } catch {
+        std.Malformed { .. } => value.clone(),
+    }
+    if normalized == "safari" {
+        return .Ok(CookieSource.Safari)
+    }
+    if normalized == "chrome" {
+        return .Ok(CookieSource.Chrome)
+    }
+    if normalized == "firefox" {
+        return .Ok(CookieSource.Firefox)
+    }
+    .Err("Invalid --cookie-source \"${value}\". Allowed: safari, chrome, firefox.")
+}
+
+/// Mirrors `resolveCookieSourceOrder`: string -> one source, array -> parsed strings
+/// (non-strings skipped; empty -> None), anything else -> None.
+pub fn resolve_cookie_source_order(input: Option<CookieSourceSpec>) -> Result<Option<Vec<CookieSource>>, str> {
+    match input {
+        .None => .Ok(.None),
+        .Some(CookieSourceSpec.Single(s)) => match parse_cookie_source(s) {
+            .Ok(src) => {
+                let out: Vec<CookieSource> = []
+                out.push(src)
+                .Ok(.Some(out))
+            },
+            .Err(e) => .Err(e),
+        },
+        .Some(CookieSourceSpec.List(items)) => {
+            let out: Vec<CookieSource> = []
+            for i in 0..items.len() {
+                match parse_cookie_source(items[i]) {
+                    .Ok(src) => out.push(src),
+                    .Err(e) => return .Err(e),
+                }
+            }
+            if out.len() > 0 {
+                .Ok(.Some(out))
+            } else {
+                .Ok(.None)
+            }
+        },
+    }
+}
+
+pub fn default_cookie_sources() -> Vec<CookieSource> {
+    let out: Vec<CookieSource> = []
+    out.push(CookieSource.Safari)
+    out.push(CookieSource.Chrome)
+    out.push(CookieSource.Firefox)
+    out
+}
+
+fn first_non_empty(values: Vec<Option<str>>) -> Option<str> {
+    for i in 0..values.len() {
+        match values[i] {
+            .Some(s) => {
+                if s.len() > 0 {
+                    return .Some(s.clone())
+                }
+            },
+            .None => (),
+        }
+    }
+    .None
+}
+
+/// Mirrors `opts.chromeProfileDir || opts.chromeProfile || config.chromeProfileDir || config.chromeProfile`.
+pub fn resolve_chrome_profile(opts_chrome_profile: Option<str>, opts_chrome_profile_dir: Option<str>, config: BirdConfig) -> Option<str> {
+    let values: Vec<Option<str>> = []
+    values.push(opts_chrome_profile_dir.clone())
+    values.push(opts_chrome_profile.clone())
+    values.push(config.chrome_profile_dir.clone())
+    values.push(config.chrome_profile.clone())
+    first_non_empty(values)
+}
+
+/// Mirrors `opts.firefoxProfile || config.firefoxProfile`.
+pub fn resolve_firefox_profile(opts_firefox_profile: Option<str>, config: BirdConfig) -> Option<str> {
+    let values: Vec<Option<str>> = []
+    values.push(opts_firefox_profile.clone())
+    values.push(config.firefox_profile.clone())
+    first_non_empty(values)
+}
+
+/// Mirrors `resolveTimeoutMs(...values)`: first non-empty value that parses to a finite
+/// number > 0 wins.
+pub fn resolve_timeout_ms(option: Option<str>, config_value: Option<f64>, env_value: Option<str>) -> Option<f64> {
+    match option {
+        .Some(s) => {
+            if s.len() > 0 {
+                match bloodybird.lib.jsnum.parse_number(s) {
+                    .Some(n) => {
+                        if std.f64.is_finite(n) && n > 0.0 {
+                            return .Some(n)
+                        }
+                    },
+                    .None => (),
+                }
+            }
+        },
+        .None => (),
+    }
+    match config_value {
+        .Some(n) => {
+            if std.f64.is_finite(n) && n > 0.0 {
+                return .Some(n)
+            }
+        },
+        .None => (),
+    }
+    match env_value {
+        .Some(s) => {
+            if s.len() > 0 {
+                match bloodybird.lib.jsnum.parse_number(s) {
+                    .Some(n) => {
+                        if std.f64.is_finite(n) && n > 0.0 {
+                            return .Some(n)
+                        }
+                    },
+                    .None => (),
+                }
+            }
+        },
+        .None => (),
+    }
+    .None
+}
+
+/// Mirrors `resolveQuoteDepth(...values)`: first non-empty value that parses to a finite
+/// integer >= 0 wins (floored).
+pub fn resolve_quote_depth(option: Option<str>, config_value: Option<f64>, env_value: Option<str>) -> Option<i64> {
+    match option {
+        .Some(s) => {
+            if s.len() > 0 {
+                match bloodybird.lib.jsnum.parse_int_prefix(s) {
+                    .Some(v) => {
+                        if v >= 0 {
+                            return .Some(v)
+                        }
+                    },
+                    .None => (),
+                }
+            }
+        },
+        .None => (),
+    }
+    match config_value {
+        .Some(n) => {
+            if std.f64.is_finite(n) && n >= 0.0 {
+                return .Some(n.to_i64())
+            }
+        },
+        .None => (),
+    }
+    match env_value {
+        .Some(s) => {
+            if s.len() > 0 {
+                match bloodybird.lib.jsnum.parse_int_prefix(s) {
+                    .Some(v) => {
+                        if v >= 0 {
+                            return .Some(v)
+                        }
+                    },
+                    .None => (),
+                }
+            }
+        },
+        .None => (),
+    }
+    .None
+}
+
+fn env_get(env: Map<str, str>, key: str) -> Option<str> {
+    match env.get_view(key) {
+        .Some(v) => .Some(v.to_owned()),
+        .None => .None,
+    }
+}
+
+/// Mirrors `resolveTimeoutFromOptions`: option > config.timeoutMs > BIRD_TIMEOUT_MS.
+pub fn resolve_timeout_from_options(option: Option<str>, config: BirdConfig, env: Map<str, str>) -> Option<f64> {
+    resolve_timeout_ms(option, config.timeout_ms, env_get(env, "BIRD_TIMEOUT_MS"))
+}
+
+/// Mirrors `resolveCookieTimeoutFromOptions`: option > config.cookieTimeoutMs > BIRD_COOKIE_TIMEOUT_MS.
+pub fn resolve_cookie_timeout_from_options(option: Option<str>, config: BirdConfig, env: Map<str, str>) -> Option<f64> {
+    resolve_timeout_ms(option, config.cookie_timeout_ms, env_get(env, "BIRD_COOKIE_TIMEOUT_MS"))
+}
+
+/// Mirrors `resolveQuoteDepthFromOptions`: option > config.quoteDepth > BIRD_QUOTE_DEPTH.
+pub fn resolve_quote_depth_from_options(option: Option<str>, config: BirdConfig, env: Map<str, str>) -> Option<i64> {
+    resolve_quote_depth(option, config.quote_depth, env_get(env, "BIRD_QUOTE_DEPTH"))
+}
+
+/// Resolves the credential inputs from options, config, and env without touching cookies.
+pub fn resolve_credential_options(opts: CredentialsOptions, config: BirdConfig, env: Map<str, str>) -> Result<ResolvedCredentialOptions, str> {
+    let cookie_source: Vec<CookieSource> = if opts.cookie_source.len() > 0 {
+        opts.cookie_source.clone()
+    } else {
+        match resolve_cookie_source_order(config.cookie_source) {
+            .Ok(.Some(list)) => list,
+            .Ok(.None) => default_cookie_sources(),
+            .Err(e) => return .Err(e),
+        }
+    }
+    let chrome_profile: Option<str> = resolve_chrome_profile(opts.chrome_profile, opts.chrome_profile_dir, config)
+    let firefox_profile: Option<str> = resolve_firefox_profile(opts.firefox_profile, config)
+    let cookie_timeout_ms: Option<f64> = resolve_cookie_timeout_from_options(opts.cookie_timeout, config, env)
+    .Ok(ResolvedCredentialOptions {
+        auth_token: opts.auth_token.clone(),
+        ct0: opts.ct0.clone(),
+        cookie_source,
+        chrome_profile,
+        firefox_profile,
+        cookie_timeout_ms,
+    })
+}

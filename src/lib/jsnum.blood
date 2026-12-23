@@ -1,0 +1,77 @@
+namespace bloodybird.lib.jsnum
+
+/// Mimics JavaScript `Number.parseInt(raw, 10)`: skips leading whitespace, accepts an
+/// optional sign, consumes ASCII digits, and stops at the first non-digit. Returns None
+/// when no digit is present (NaN). Values beyond i64 saturate to preserve sign.
+pub fn parse_int_prefix(raw: str) -> Option<i64> {
+    let i: u64 = 0
+    while i < raw.len() && bloodybird.lib.ascii.is_space(raw.byte(i)) {
+        i += 1
+    }
+    let negative: bool = false
+    if i < raw.len() && (raw.byte(i) == '+' || raw.byte(i) == '-') {
+        negative = raw.byte(i) == '-'
+        i += 1
+    }
+    let start: u64 = i
+    let acc: u64 = 0
+    let overflow: bool = false
+    while i < raw.len() && bloodybird.lib.ascii.is_digit(raw.byte(i)) {
+        let d: u64 = (raw.byte(i) - '0').to_u64()
+        if acc > (std.u64.MAX - d) / 10u64 {
+            overflow = true
+        } else {
+            acc = acc * 10u64 + d
+        }
+        i += 1
+    }
+    if i == start {
+        return .None
+    }
+    if negative {
+        if overflow || acc > 9223372036854775808u64 {
+            return .Some(std.i64.MIN)
+        }
+        if acc == 9223372036854775808u64 {
+            return .Some(std.i64.MIN)
+        }
+        .Some(-(acc.to_i64()))
+    } else {
+        if overflow || acc > 9223372036854775807u64 {
+            return .Some(std.i64.MAX)
+        }
+        .Some(acc.to_i64())
+    }
+}
+
+/// Mimics JavaScript `Number(raw)` for the values used by config/env resolution.
+/// Returns None for NaN or unparseable input; Infinity is returned as an f64 infinity.
+pub fn parse_number(raw: str) -> Option<f64> {
+    let trimmed: str = raw.trim()
+    if trimmed.len() == 0 {
+        return .Some(0.0)
+    }
+    if trimmed == "Infinity" || trimmed == "+Infinity" {
+        return .Some(std.f64.INFINITY)
+    }
+    if trimmed == "-Infinity" {
+        return .Some(std.f64.NEG_INFINITY)
+    }
+    if trimmed == "NaN" {
+        return .None
+    }
+    if trimmed.starts_with("0x") || trimmed.starts_with("0X") {
+        let body: view str = trimmed[2..]
+        return try {
+            .Some(std.num.parse_u64_radix(body, 16u8)?.to_f64())
+        } catch {
+            std.Malformed { .. } => .None,
+            std.Overflow {} => .None,
+        }
+    }
+    try {
+        .Some(std.num.parse_f64(trimmed)?)
+    } catch {
+        std.Malformed { .. } => .None,
+    }
+}

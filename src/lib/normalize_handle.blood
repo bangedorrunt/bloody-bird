@@ -1,0 +1,53 @@
+namespace bloodybird.lib.normalize_handle
+
+/// Normalizes an X/Twitter handle: trims, strips one leading `@`, validates
+/// `[A-Za-z0-9_]{1,15}`. Returns None for empty or invalid input.
+pub fn normalize_handle(input: Option<str>) -> Option<str> {
+    let raw: str = match input {
+        .Some(s) => s.trim(),
+        .None => "",
+    }
+    if raw.len() == 0 {
+        return .None
+    }
+    let without_at: str = if raw.starts_with("@") {
+        let tail: view str = raw[1..]
+        tail.to_owned()
+    } else {
+        raw
+    }
+    let handle: str = without_at.trim()
+    if handle.len() == 0 || handle.len() > 15 {
+        return .None
+    }
+    for i in 0..handle.len() {
+        if !bloodybird.lib.ascii.is_word(handle.byte(i)) {
+            return .None
+        }
+    }
+    .Some(handle)
+}
+
+/// Result of resolving the `mentions --user` option.
+@derive(Eq)
+pub struct MentionsQuery {
+    pub query: Option<str>
+    pub error: Option<str>
+}
+
+pub const INVALID_USER_HANDLE_ERROR: str = "Invalid --user handle. Expected something like @steipete (letters, digits, underscore; max 15)."
+
+/// Mirrors `mentionsQueryFromUserOption`: omitted option yields no query and no error;
+/// an invalid handle yields the error message.
+pub fn mentions_query_from_user_option(user_option: Option<str>) -> MentionsQuery {
+    match user_option.clone() {
+        .None => MentionsQuery { query: .None, error: .None },
+        .Some(raw) => match normalize_handle(.Some(raw)) {
+            .Some(handle) => MentionsQuery { query: .Some("@${handle}"), error: .None },
+            .None => MentionsQuery {
+                query: .None,
+                error: .Some(INVALID_USER_HANDLE_ERROR),
+            },
+        },
+    }
+}

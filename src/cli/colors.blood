@@ -1,0 +1,92 @@
+namespace bloodybird.cli.colors
+
+/// ANSI styling matching kleur v4 (used by src/cli/shared.ts). When `enabled` is false every
+/// method returns the text unchanged.
+@derive(Copy, Eq)
+pub struct CliColors {
+    pub enabled: bool
+}
+
+fn paint(text: str, open: str, close: str, enabled: bool) -> str {
+    if !enabled {
+        return text.clone()
+    }
+    "${open}${text}${close}"
+}
+
+pub fn CliColors.banner(c: CliColors, text: str) -> str {
+    paint(text, "\x1b[1m\x1b[34m", "\x1b[39m\x1b[22m", c.enabled)
+}
+
+pub fn CliColors.subtitle(c: CliColors, text: str) -> str {
+    paint(text, "\x1b[2m", "\x1b[22m", c.enabled)
+}
+
+pub fn CliColors.section(c: CliColors, text: str) -> str {
+    paint(text, "\x1b[1m\x1b[37m", "\x1b[39m\x1b[22m", c.enabled)
+}
+
+pub fn CliColors.bullet(c: CliColors, text: str) -> str {
+    paint(text, "\x1b[34m", "\x1b[39m", c.enabled)
+}
+
+pub fn CliColors.command(c: CliColors, text: str) -> str {
+    paint(text, "\x1b[1m\x1b[36m", "\x1b[39m\x1b[22m", c.enabled)
+}
+
+pub fn CliColors.option(c: CliColors, text: str) -> str {
+    paint(text, "\x1b[36m", "\x1b[39m", c.enabled)
+}
+
+pub fn CliColors.argument(c: CliColors, text: str) -> str {
+    paint(text, "\x1b[35m", "\x1b[39m", c.enabled)
+}
+
+pub fn CliColors.description(c: CliColors, text: str) -> str {
+    paint(text, "\x1b[37m", "\x1b[39m", c.enabled)
+}
+
+pub fn CliColors.muted(c: CliColors, text: str) -> str {
+    paint(text, "\x1b[90m", "\x1b[39m", c.enabled)
+}
+
+pub fn CliColors.accent(c: CliColors, text: str) -> str {
+    paint(text, "\x1b[32m", "\x1b[39m", c.enabled)
+}
+
+fn colorize(text: str, open: str, close: str) -> str {
+    "${open}${text}${close}"
+}
+
+/// Mirrors `ctx.p(kind)`: status prefix colored unless plain or color is disabled.
+pub fn status_prefix_colored(kind: bloodybird.lib.output.StatusKind, cfg: bloodybird.lib.output.OutputConfig) -> str {
+    let prefix: str = bloodybird.lib.output.status_prefix(kind, cfg)
+    if cfg.plain || !cfg.color {
+        return prefix
+    }
+    match kind {
+        bloodybird.lib.output.StatusKind.Ok => colorize(prefix, "\x1b[32m", "\x1b[39m"),
+        bloodybird.lib.output.StatusKind.Warn => colorize(prefix, "\x1b[33m", "\x1b[39m"),
+        bloodybird.lib.output.StatusKind.Err => colorize(prefix, "\x1b[31m", "\x1b[39m"),
+        bloodybird.lib.output.StatusKind.Info => colorize(prefix, "\x1b[36m", "\x1b[39m"),
+        bloodybird.lib.output.StatusKind.Hint => colorize(prefix, "\x1b[90m", "\x1b[39m"),
+    }
+}
+
+/// Mirrors `ctx.l(kind)`: label prefix colored unless plain or color is disabled.
+pub fn label_prefix_colored(kind: bloodybird.lib.output.LabelKind, cfg: bloodybird.lib.output.OutputConfig) -> str {
+    let prefix: str = bloodybird.lib.output.label_prefix(kind, cfg)
+    if cfg.plain || !cfg.color {
+        return prefix
+    }
+    match kind {
+        bloodybird.lib.output.LabelKind.Url => colorize(prefix, "\x1b[36m", "\x1b[39m"),
+        bloodybird.lib.output.LabelKind.Date => colorize(prefix, "\x1b[35m", "\x1b[39m"),
+        bloodybird.lib.output.LabelKind.Source => colorize(prefix, "\x1b[90m", "\x1b[39m"),
+        bloodybird.lib.output.LabelKind.Engine => colorize(prefix, "\x1b[34m", "\x1b[39m"),
+        bloodybird.lib.output.LabelKind.Credentials => colorize(prefix, "\x1b[33m", "\x1b[39m"),
+        bloodybird.lib.output.LabelKind.User => colorize(prefix, "\x1b[36m", "\x1b[39m"),
+        bloodybird.lib.output.LabelKind.UserId => colorize(prefix, "\x1b[35m", "\x1b[39m"),
+        bloodybird.lib.output.LabelKind.Email => colorize(prefix, "\x1b[32m", "\x1b[39m"),
+    }
+}

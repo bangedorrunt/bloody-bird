@@ -1,0 +1,37 @@
+namespace bloodybird.lib.extract_tweet_id
+
+/// Extracts a tweet ID from a Twitter/X URL, or returns the input unchanged.
+/// Mirrors `/(?:twitter\.com|x\.com)\/(?:\w+\/status|i\/web\/status)\/(\d+)/i`.
+pub fn extract_tweet_id(input: str) -> str {
+    let i: u64 = 0
+    while i < input.len() {
+        match bloodybird.lib.ascii.domain_len_at(input, i) {
+            .Some(domain_len) => {
+                let after: u64 = i + domain_len
+                if after < input.len() && input.byte(after) == '/' {
+                    let p: u64 = after + 1
+                    if bloodybird.lib.ascii.starts_with_ci(input, p, "i/web/status/") {
+                        match bloodybird.lib.ascii.digits_at(input, p + 13) {
+                            .Some(id) => return id,
+                            .None => (),
+                        }
+                    } else {
+                        let j: u64 = p
+                        while j < input.len() && bloodybird.lib.ascii.is_word(input.byte(j)) {
+                            j += 1
+                        }
+                        if j > p && bloodybird.lib.ascii.starts_with_ci(input, j, "/status/") {
+                            match bloodybird.lib.ascii.digits_at(input, j + 8) {
+                                .Some(id) => return id,
+                                .None => (),
+                            }
+                        }
+                    }
+                }
+            },
+            .None => (),
+        }
+        i += 1
+    }
+    input.clone()
+}

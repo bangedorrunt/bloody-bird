@@ -1,0 +1,90 @@
+namespace bloodybird.lib.ascii
+
+/// ASCII helpers shared by the hand-written parsers (no regex dependency).
+pub fn is_digit(b: u8) -> bool {
+    b >= '0' && b <= '9'
+}
+
+pub fn is_word(b: u8) -> bool {
+    is_digit(b) || (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') || b == '_'
+}
+
+pub fn is_space(b: u8) -> bool {
+    b == ' ' || b == '\t' || b == '\n' || b == '\r' || b == 0x0bu8 || b == 0x0cu8
+}
+
+pub fn lower(b: u8) -> u8 {
+    if b >= 'A' && b <= 'Z' { b + 32u8 } else { b }
+}
+
+pub fn starts_with_ci(s: str, at: u64, needle: str) -> bool {
+    if at > s.len() || needle.len() > s.len() - at {
+        return false
+    }
+    for i in 0..needle.len() {
+        if lower(s.byte(at + i)) != lower(needle.byte(i)) {
+            return false
+        }
+    }
+    true
+}
+
+pub fn find_ci_from(s: str, needle: str, from: u64) -> Option<u64> {
+    if needle.len() == 0 {
+        return .Some(from)
+    }
+    if needle.len() > s.len() || from > s.len() - needle.len() {
+        return .None
+    }
+    let last: u64 = s.len() - needle.len()
+    for i in from..=last {
+        if starts_with_ci(s, i, needle) {
+            return .Some(i)
+        }
+    }
+    .None
+}
+
+pub fn find_ci(s: str, needle: str) -> Option<u64> {
+    find_ci_from(s, needle, 0)
+}
+
+/// True when `s` is non-empty and every byte is an ASCII digit, with at least `min` digits.
+pub fn all_digits_min(s: str, min: u64) -> bool {
+    if s.len() < min || s.len() == 0 {
+        return false
+    }
+    for i in 0..s.len() {
+        if !is_digit(s.byte(i)) {
+            return false
+        }
+    }
+    true
+}
+
+/// Collects the ASCII digits starting at `start`; returns the owned run, or None when empty.
+pub fn digits_at(s: str, start: u64) -> Option<str> {
+    if start >= s.len() {
+        return .None
+    }
+    let end: u64 = start
+    while end < s.len() && is_digit(s.byte(end)) {
+        end += 1
+    }
+    if end == start {
+        return .None
+    }
+    let part: view str = s[start..end]
+    .Some(part.to_owned())
+}
+
+/// Matches `(?:twitter\.com|x\.com)` at `at`; returns the domain length.
+pub fn domain_len_at(s: str, at: u64) -> Option<u64> {
+    if starts_with_ci(s, at, "twitter.com") {
+        return .Some(11)
+    }
+    if starts_with_ci(s, at, "x.com") {
+        return .Some(5)
+    }
+    .None
+}

@@ -1,0 +1,71 @@
+namespace bloodybird.types.tweet
+
+/// Core tweet author shape used by filters and output.
+@derive(Eq)
+pub struct Author {
+    pub username: str
+    pub name: str
+}
+
+@derive(Copy, Eq)
+pub enum MediaKind {
+    Photo
+    Video
+    AnimatedGif
+}
+
+/// Parsed media item. Mirrors `TweetMedia` from twitter-client-types.ts.
+@derive(Eq)
+pub struct TweetMedia {
+    pub kind: MediaKind
+    pub url: str
+    pub preview_url: Option<str> = .None
+    pub width: Option<u64> = .None
+    pub height: Option<u64> = .None
+    pub video_url: Option<str> = .None
+    pub duration_ms: Option<u64> = .None
+}
+
+/// Article metadata for long-form posts. Mirrors the `article` field of `TweetData`.
+@derive(Eq)
+pub struct Article {
+    pub title: str
+    pub preview_text: Option<str> = .None
+}
+
+/// Core tweet record. Mirrors `TweetData` from twitter-client-types.ts; the client thread
+/// fills it from GraphQL responses and may add `_raw` in its own wrapper.
+@derive(Eq)
+pub struct Tweet {
+    pub id: str
+    pub text: str
+    pub author: Author
+    pub author_id: Option<str> = .None
+    pub created_at: Option<str> = .None
+    pub reply_count: Option<u64> = .None
+    pub retweet_count: Option<u64> = .None
+    pub like_count: Option<u64> = .None
+    pub conversation_id: Option<str> = .None
+    pub in_reply_to_status_id: Option<str> = .None
+    pub quoted_tweet: Option<Box<Tweet>> = .None
+    pub media: Vec<TweetMedia> = []
+    pub article: Option<Article> = .None
+}
+
+@derive(Copy, Eq)
+pub enum ThreadPosition {
+    Root
+    Middle
+    End
+    Standalone
+}
+
+/// Tweet plus thread metadata. Mirrors `TweetWithMeta`; the tweet lives under `.tweet`.
+@derive(Eq)
+pub struct TweetWithMeta {
+    pub tweet: Tweet
+    pub is_thread: bool
+    pub thread_position: ThreadPosition
+    pub has_self_replies: bool
+    pub thread_root_id: Option<str>
+}

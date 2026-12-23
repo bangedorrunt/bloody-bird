@@ -1,0 +1,67 @@
+namespace bloodybird.lib.extract_tweet_id_tests
+
+test "extractTweetId: x.com URL" {
+    let url = "https://x.com/steipete/status/1234567890123456789"
+    assert bloodybird.lib.extract_tweet_id.extract_tweet_id(url) == "1234567890123456789"
+}
+
+test "extractTweetId: twitter.com URL" {
+    let url = "https://twitter.com/steipete/status/1234567890123456789"
+    assert bloodybird.lib.extract_tweet_id.extract_tweet_id(url) == "1234567890123456789"
+}
+
+test "extractTweetId: URL with query params" {
+    let url = "https://x.com/steipete/status/1234567890123456789?s=20"
+    assert bloodybird.lib.extract_tweet_id.extract_tweet_id(url) == "1234567890123456789"
+}
+
+test "extractTweetId: i/web/status URLs" {
+    let url = "https://x.com/i/web/status/1234567890123456789"
+    assert bloodybird.lib.extract_tweet_id.extract_tweet_id(url) == "1234567890123456789"
+}
+
+test "extractTweetId: returns ID as-is" {
+    let id = "1234567890123456789"
+    assert bloodybird.lib.extract_tweet_id.extract_tweet_id(id) == "1234567890123456789"
+}
+
+test "extractTweetId: underscore username" {
+    let url = "https://x.com/user_name/status/1234567890123456789"
+    assert bloodybird.lib.extract_tweet_id.extract_tweet_id(url) == "1234567890123456789"
+}
+
+test "extractTweetId: case-insensitive domain and path" {
+    let url = "HTTPS://X.COM/User/STATUS/9876543210"
+    assert bloodybird.lib.extract_tweet_id.extract_tweet_id(url) == "9876543210"
+}
+
+test "extractTweetId: non-matching input is unchanged" {
+    assert bloodybird.lib.extract_tweet_id.extract_tweet_id("not a url") == "not a url"
+    assert bloodybird.lib.extract_tweet_id.extract_tweet_id("https://example.com/a/status/123") == "https://example.com/a/status/123"
+    assert bloodybird.lib.extract_tweet_id.extract_tweet_id("https://x.com/user/status/") == "https://x.com/user/status/"
+}
+
+test "extractTweetId property: URL round-trips any digit run" {
+    verify.property(.{ seed: 101u64, trials: 200u64, name: "extract_tweet_id_url" }) { mut t =>
+        let n: u64 = t.uint_span(1u64, 25u64)
+        let digits: str = ""
+        for _ in 0..n {
+            let d: u64 = t.uint_span(0u64, 9u64)
+            digits.push("${d}")
+        }
+        let url: str = "https://x.com/someone/status/${digits}?s=20"
+        bloodybird.lib.extract_tweet_id.extract_tweet_id(url) == digits
+    }
+}
+
+test "extractTweetId property: bare digits are returned unchanged" {
+    verify.property(.{ seed: 102u64, trials: 200u64, name: "extract_tweet_id_bare" }) { mut t =>
+        let n: u64 = t.uint_span(1u64, 25u64)
+        let digits: str = ""
+        for _ in 0..n {
+            let d: u64 = t.uint_span(0u64, 9u64)
+            digits.push("${d}")
+        }
+        bloodybird.lib.extract_tweet_id.extract_tweet_id(digits) == digits
+    }
+}

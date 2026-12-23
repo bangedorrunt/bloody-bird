@@ -1,0 +1,78 @@
+namespace bloodybird.cli.pagination
+
+/// Mirrors `PaginationCmdOpts` from src/cli/pagination.ts.
+pub struct PaginationCmdOpts {
+    pub all: bool = false
+    pub max_pages: Option<str> = .None
+    pub cursor: Option<str> = .None
+    pub delay: Option<str> = .None
+}
+
+/// Mirrors the options argument of `parsePaginationFlags`.
+@derive(Copy)
+pub struct PaginationFlagsOptions {
+    pub max_pages_implies_pagination: bool = false
+    pub default_delay_ms: u64 = 1000
+    pub include_delay: bool = false
+}
+
+/// Mirrors the success branch of `parsePaginationFlags`.
+@derive(Eq)
+pub struct PaginationFlags {
+    pub use_pagination: bool
+    pub max_pages: Option<u64>
+    pub cursor: Option<str>
+    pub page_delay_ms: Option<u64>
+}
+
+/// Mirrors `parsePositiveIntFlag`: undefined passes through; otherwise a positive integer
+/// parsed with JavaScript `parseInt(raw, 10)` semantics.
+pub fn parse_positive_int_flag(raw: Option<str>, flag_name: str) -> Result<Option<u64>, str> {
+    match raw {
+        .None => .Ok(.None),
+        .Some(text) => match bloodybird.lib.jsnum.parse_int_prefix(text) {
+            .Some(v) if v > 0 => .Ok(.Some(v.to_u64())),
+            _ => .Err("Invalid ${flag_name}. Expected a positive integer."),
+        },
+    }
+}
+
+/// Mirrors `parseNonNegativeIntFlag`: defaults when raw is undefined; otherwise a
+/// non-negative integer parsed with JavaScript `parseInt(raw, 10)` semantics.
+pub fn parse_non_negative_int_flag(raw: Option<str>, flag_name: str, default_value: u64) -> Result<u64, str> {
+    let text: str = match raw {
+        .Some(s) => s,
+        .None => "${default_value}",
+    }
+    match bloodybird.lib.jsnum.parse_int_prefix(text) {
+        .Some(v) if v >= 0 => .Ok(v.to_u64()),
+        _ => .Err("Invalid ${flag_name}. Expected a non-negative integer."),
+    }
+}
+
+/// Mirrors `parsePaginationFlags`.
+pub fn parse_pagination_flags(cmd_opts: PaginationCmdOpts, opts: PaginationFlagsOptions) -> Result<PaginationFlags, str> {
+    let max_pages: Option<u64> = match parse_positive_int_flag(cmd_opts.max_pages, "--max-pages") {
+        .Ok(v) => v,
+        .Err(e) => return .Err(e),
+    }
+    let cursor_truthy: bool = match cmd_opts.cursor {
+        .Some(c) => c.len() > 0,
+        .None => false,
+    }
+    let use_pagination: bool = cmd_opts.all || cursor_truthy || (opts.max_pages_implies_pagination && max_pages.is_some())
+    let page_delay_ms: Option<u64> = if opts.include_delay {
+        match parse_non_negative_int_flag(cmd_opts.delay, "--delay", opts.default_delay_ms) {
+            .Ok(v) => .Some(v),
+            .Err(e) => return .Err(e),
+        }
+    } else {
+        .None
+    }
+    .Ok(PaginationFlags {
+        use_pagination,
+        max_pages,
+        cursor: cmd_opts.cursor.clone(),
+        page_delay_ms,
+    })
+}

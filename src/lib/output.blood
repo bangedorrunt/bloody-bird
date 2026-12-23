@@ -1,0 +1,221 @@
+namespace bloodybird.lib.output
+
+/// Mirrors `OutputConfig` from src/lib/output.ts.
+@derive(Copy, Eq)
+pub struct OutputConfig {
+    pub plain: bool
+    pub emoji: bool
+    pub color: bool
+    pub hyperlinks: bool
+}
+
+@derive(Copy, Eq)
+pub enum StatusKind {
+    Ok
+    Warn
+    Err
+    Info
+    Hint
+}
+
+@derive(Copy, Eq)
+pub enum LabelKind {
+    Url
+    Date
+    Source
+    Engine
+    Credentials
+    User
+    UserId
+    Email
+}
+
+/// Mirrors the commander option shape passed to `resolveOutputConfigFromCommander`.
+@derive(Copy)
+pub struct CommanderOutputOpts {
+    pub plain: bool = false
+    pub emoji: Option<bool> = .None
+    pub color: Option<bool> = .None
+}
+
+/// Mirrors `{ likeCount?, retweetCount?, replyCount? }` in `formatStatsLine`.
+@derive(Copy)
+pub struct TweetStats {
+    pub like_count: Option<u64> = .None
+    pub retweet_count: Option<u64> = .None
+    pub reply_count: Option<u64> = .None
+}
+
+fn has_no_color_env(env: Map<str, str>) -> bool {
+    if env.contains("NO_COLOR") {
+        return true
+    }
+    match env.get_view("TERM") {
+        .Some(v) => v == "dumb",
+        .None => false,
+    }
+}
+
+fn argv_has(argv: Vec<str>, flag: str) -> bool {
+    for i in 0..argv.len() {
+        if argv[i] == flag {
+            return true
+        }
+    }
+    false
+}
+
+/// Mirrors `resolveOutputConfigFromArgv`.
+pub fn resolve_output_config_from_argv(argv: Vec<str>, env: Map<str, str>, is_tty: bool) -> OutputConfig {
+    let default_color: bool = is_tty && !has_no_color_env(env)
+    let plain: bool = argv_has(argv, "--plain")
+    let emoji: bool = !plain && !argv_has(argv, "--no-emoji")
+    let color: bool = !plain && !argv_has(argv, "--no-color") && default_color
+    let hyperlinks: bool = !plain && is_tty
+    OutputConfig { plain, emoji, color, hyperlinks }
+}
+
+/// Mirrors `resolveOutputConfigFromCommander`.
+pub fn resolve_output_config_from_commander(opts: CommanderOutputOpts, env: Map<str, str>, is_tty: bool) -> OutputConfig {
+    let default_color: bool = is_tty && !has_no_color_env(env)
+    let plain: bool = opts.plain
+    let emoji: bool = !plain && (opts.emoji ?? true)
+    let color: bool = !plain && (opts.color ?? true) && default_color
+    let hyperlinks: bool = !plain && is_tty
+    OutputConfig { plain, emoji, color, hyperlinks }
+}
+
+fn status_plain(kind: StatusKind) -> str {
+    match kind {
+        StatusKind.Ok => "[ok] ",
+        StatusKind.Warn => "[warn] ",
+        StatusKind.Err => "[err] ",
+        StatusKind.Info => "[info] ",
+        StatusKind.Hint => "[hint] ",
+    }
+}
+
+fn status_emoji(kind: StatusKind) -> str {
+    match kind {
+        StatusKind.Ok => "✅ ",
+        StatusKind.Warn => "⚠️ ",
+        StatusKind.Err => "❌ ",
+        StatusKind.Info => "ℹ️ ",
+        StatusKind.Hint => "ℹ️ ",
+    }
+}
+
+fn status_text(kind: StatusKind) -> str {
+    match kind {
+        StatusKind.Ok => "OK: ",
+        StatusKind.Warn => "Warning: ",
+        StatusKind.Err => "Error: ",
+        StatusKind.Info => "Info: ",
+        StatusKind.Hint => "Hint: ",
+    }
+}
+
+/// Mirrors `statusPrefix`.
+pub fn status_prefix(kind: StatusKind, cfg: OutputConfig) -> str {
+    if cfg.plain {
+        return status_plain(kind)
+    }
+    if cfg.emoji {
+        return status_emoji(kind)
+    }
+    status_text(kind)
+}
+
+fn label_plain(kind: LabelKind) -> str {
+    match kind {
+        LabelKind.Url => "url: ",
+        LabelKind.Date => "date: ",
+        LabelKind.Source => "source: ",
+        LabelKind.Engine => "engine: ",
+        LabelKind.Credentials => "credentials: ",
+        LabelKind.User => "user: ",
+        LabelKind.UserId => "user_id: ",
+        LabelKind.Email => "email: ",
+    }
+}
+
+fn label_emoji(kind: LabelKind) -> str {
+    match kind {
+        LabelKind.Url => "🔗 ",
+        LabelKind.Date => "📅 ",
+        LabelKind.Source => "📍 ",
+        LabelKind.Engine => "⚙️ ",
+        LabelKind.Credentials => "🔑 ",
+        LabelKind.User => "🙋 ",
+        LabelKind.UserId => "🪪 ",
+        LabelKind.Email => "📧 ",
+    }
+}
+
+fn label_text(kind: LabelKind) -> str {
+    match kind {
+        LabelKind.Url => "URL: ",
+        LabelKind.Date => "Date: ",
+        LabelKind.Source => "Source: ",
+        LabelKind.Engine => "Engine: ",
+        LabelKind.Credentials => "Credentials: ",
+        LabelKind.User => "User: ",
+        LabelKind.UserId => "User ID: ",
+        LabelKind.Email => "Email: ",
+    }
+}
+
+/// Mirrors `labelPrefix`.
+pub fn label_prefix(kind: LabelKind, cfg: OutputConfig) -> str {
+    if cfg.plain {
+        return label_plain(kind)
+    }
+    if cfg.emoji {
+        return label_emoji(kind)
+    }
+    label_text(kind)
+}
+
+/// Mirrors `formatStatsLine`.
+pub fn format_stats_line(stats: TweetStats, cfg: OutputConfig) -> str {
+    let likes: u64 = stats.like_count ?? 0
+    let retweets: u64 = stats.retweet_count ?? 0
+    let replies: u64 = stats.reply_count ?? 0
+    if cfg.plain {
+        return "likes: ${likes}  retweets: ${retweets}  replies: ${replies}"
+    }
+    if !cfg.emoji {
+        return "Likes ${likes}  Retweets ${retweets}  Replies ${replies}"
+    }
+    "❤️ ${likes}  🔁 ${retweets}  💬 ${replies}"
+}
+
+/// Mirrors `formatTweetUrl`.
+pub fn format_tweet_url(tweet_id: str) -> str {
+    "https://x.com/i/status/${tweet_id}"
+}
+
+/// Mirrors `hyperlink`: wraps `url` in OSC 8 escapes when `cfg.hyperlinks` is true,
+/// stripping ESC and BEL from both the URL and display text.
+pub fn hyperlink(url: str, text: Option<str>, cfg: Option<OutputConfig>) -> str {
+    let display_text: str = match text {
+        .Some(t) => t.clone(),
+        .None => url.clone(),
+    }
+    let enabled: bool = match cfg {
+        .Some(c) => c.hyperlinks,
+        .None => false,
+    }
+    if !enabled {
+        return display_text
+    }
+    let safe_url: str = url.replace("\x1b", "").replace("\x07", "")
+    let safe_text: str = display_text.replace("\x1b", "").replace("\x07", "")
+    "\x1b]8;;${safe_url}\x07${safe_text}\x1b]8;;\x07"
+}
+
+/// Mirrors `formatTweetUrlLine`.
+pub fn format_tweet_url_line(tweet_id: str, cfg: OutputConfig) -> str {
+    let url: str = format_tweet_url(tweet_id)
+    "${label_prefix(LabelKind.Url, cfg)}${hyperlink(url, .Some(url.clone()), .Some(cfg))}"
+}

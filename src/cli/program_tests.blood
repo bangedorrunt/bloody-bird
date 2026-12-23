@@ -1,0 +1,320 @@
+namespace bloodybird.cli.program_tests
+
+fn plain_colors() -> bloodybird.cli.colors.CliColors {
+    bloodybird.cli.colors.CliColors { enabled: false }
+}
+
+fn root_help() -> str {
+    match bloodybird.cli.program.render_help_for(.None, "0.8.0", plain_colors()) {
+        .Ok(s) => s,
+        .Err(_) => "",
+    }
+}
+
+fn cmd_help(name: str) -> str {
+    match bloodybird.cli.program.render_help_for(.Some(name.clone()), "0.8.0", plain_colors()) {
+        .Ok(s) => s,
+        .Err(_) => "",
+    }
+}
+
+fn parse_ok(args: Vec<str>) -> bloodybird.cli.program.ParsedCommand {
+    match bloodybird.cli.program.parse_args(args) {
+        .Ok(p) => p,
+        .Err(e) => {
+            assert false
+            bloodybird.cli.program.ParsedCommand {
+                command: "",
+                positionals: [],
+                options: Map.new(),
+                flags: Map.new(),
+                repeated: Map.new(),
+                help: false,
+                version: false,
+            }
+        },
+    }
+}
+
+fn parse_err(args: Vec<str>) -> str {
+    match bloodybird.cli.program.parse_args(args) {
+        .Ok(_) => "",
+        .Err(e) => e.message,
+    }
+}
+
+test "program: registry has 24 commands and 24 known command names" {
+    let all = bloodybird.cli.program.commands()
+    assert all.len() == 24
+    assert bloodybird.cli.program.known_commands().len() == 24
+    assert bloodybird.cli.program.find_command("read") is .Some(c) && c.name == "read"
+    assert bloodybird.cli.program.find_command("trending") is .Some(c) && c.name == "news"
+    assert bloodybird.cli.program.find_command("about") is .Some(c) && c.name == "about"
+    assert !bloodybird.cli.program.known_commands().contains("about")
+    assert bloodybird.cli.program.known_commands().contains("trending")
+    assert bloodybird.cli.program.find_command("nope") == .None
+}
+
+test "program: root help mentions shorthand, json, and user commands" {
+    let help = root_help()
+    assert help.contains("following")
+    assert help.contains("followers")
+    assert help.contains("likes")
+    assert help.contains("bird <tweet-id-or-url>")
+    assert help.contains("--json")
+    assert help.contains("--json-full")
+    assert help.contains("_raw")
+    assert help.contains("~/.config/bird/config.json5")
+    assert help.contains("./.birdrc.json5")
+    assert help.contains("NO_COLOR")
+    assert help.contains("BIRD_TIMEOUT_MS")
+    assert help.contains("BIRD_COOKIE_TIMEOUT_MS")
+    assert help.contains("BIRD_QUOTE_DEPTH")
+}
+
+test "program: read help shows global options and json-full" {
+    let help = cmd_help("read")
+    assert help.contains("--auth-token")
+    assert help.contains("--ct0")
+    assert help.contains("--timeout")
+    assert help.contains("--quote-depth")
+    assert help.contains("--json-full")
+    assert help.contains("_raw")
+    assert help.contains("Usage: bird read <tweet-id-or-url> [options]")
+}
+
+test "program: search help shows json-full" {
+    let help = cmd_help("search")
+    assert help.contains("--json-full")
+    assert help.contains("--count <number>")
+}
+
+test "program: help for unknown command errors" {
+    match bloodybird.cli.program.render_help_for(.Some("nope"), "0.8.0", plain_colors()) {
+        .Ok(_) => assert false,
+        .Err(e) => assert e == "Unknown command: nope",
+    }
+}
+
+test "program: parses read command and flags" {
+    let p = parse_ok(["read", "https://x.com/user/status/1234567890"])
+    assert p.command == "read"
+    assert p.positional(0) == .Some("https://x.com/user/status/1234567890")
+    assert !p.flag("json")
+    assert !p.flag("json_full")
+    assert p.flag("emoji")
+    assert p.flag("color")
+    assert !p.flag("plain")
+
+    let q = parse_ok(["read", "123", "--json"])
+    assert q.flag("json")
+    assert q.positional(0) == .Some("123")
+}
+
+test "program: parses search options with short and long forms" {
+    let p = parse_ok(["search", "from:steipete", "-n", "5", "--all", "--max-pages", "2", "--json-full"])
+    assert p.command == "search"
+    assert p.positional(0) == .Some("from:steipete")
+    assert p.value("count") == .Some("5")
+    assert p.flag("all")
+    assert p.value("max_pages") == .Some("2")
+    assert p.flag("json_full")
+}
+
+test "program: global options work before and after the command" {
+    let a = parse_ok(["--plain", "read", "123"])
+    assert a.command == "read"
+    assert a.flag("plain")
+    assert a.positional(0) == .Some("123")
+
+    let b = parse_ok(["read", "123", "--plain"])
+    assert b.flag("plain")
+
+    let c = parse_ok(["--timeout", "5000", "read", "123"])
+    assert c.value("timeout") == .Some("5000")
+}
+
+test "program: --flag=value and short attached values" {
+    let p = parse_ok(["bookmarks", "--folder-id=1234567890", "--count=5"])
+    assert p.value("folder_id") == .Some("1234567890")
+    assert p.value("count") == .Some("5")
+
+    let q = parse_ok(["search", "q", "-n5"])
+    assert q.value("count") == .Some("5")
+}
+
+test "program: aliases, variadic args, optional args, and -- terminator" {
+    let t = parse_ok(["trending", "--sports", "--tweets-per-item", "3"])
+    assert t.command == "news"
+    assert t.flag("sports")
+    assert t.value("tweets_per_item") == .Some("3")
+
+    let u = parse_ok(["unbookmark", "1", "2", "3"])
+    assert u.positionals.len() == 3
+
+    let h = parse_ok(["help", "read"])
+    assert h.command == "help"
+    assert h.positional(0) == .Some("read")
+
+    let s = parse_ok(["search", "--", "--json"])
+    assert s.positional(0) == .Some("--json")
+    assert !s.flag("json")
+}
+
+test "program: help and version flags" {
+    let h = parse_ok(["read", "--help"])
+    assert h.help
+    assert h.command == "read"
+    let v = parse_ok(["--version"])
+    assert v.version
+    let root_h = parse_ok(["-h"])
+    assert root_h.help
+}
+
+test "program: defaults match the reference commands" {
+    assert parse_ok(["search", "q"]).value("count") == .Some("10")
+    assert parse_ok(["bookmarks"]).value("count") == .Some("20")
+    assert parse_ok(["lists"]).value("count") == .Some("100")
+    assert parse_ok(["likes"]).value("count") == .Some("20")
+    assert parse_ok(["home"]).value("count") == .Some("20")
+    assert parse_ok(["news"]).value("count") == .Some("10")
+    assert parse_ok(["news"]).value("tweets_per_item") == .Some("5")
+    assert parse_ok(["user-tweets", "@x"]).value("count") == .Some("20")
+    assert parse_ok(["user-tweets", "@x"]).value("delay") == .Some("1000")
+    assert parse_ok(["replies", "1"]).value("delay") == .Some("1000")
+    assert parse_ok(["thread", "1"]).value("delay") == .Some("1000")
+    assert parse_ok(["list-timeline", "12345"]).value("count") == .Some("20")
+    assert parse_ok(["following"]).value("count") == .Some("20")
+    assert parse_ok(["followers"]).value("count") == .Some("20")
+    assert !parse_ok(["query-ids"]).flag("fresh")
+}
+
+test "program: global defaults from config apply unless overridden" {
+    let defaults = bloodybird.cli.program.GlobalDefaults {
+        chrome_profile: .Some("Default"),
+        chrome_profile_dir: .Some("/tmp/Chrome"),
+        firefox_profile: .Some("default-release"),
+    }
+    let p = match bloodybird.cli.program.parse_args_with_defaults(["read", "123"], defaults) {
+        .Ok(p) => p,
+        .Err(_) => {
+            assert false
+            parse_ok(["read", "123"])
+        },
+    }
+    assert p.value("chrome_profile") == .Some("Default")
+    assert p.value("chrome_profile_dir") == .Some("/tmp/Chrome")
+    assert p.value("firefox_profile") == .Some("default-release")
+
+    let q = match bloodybird.cli.program.parse_args_with_defaults(["read", "123", "--chrome-profile", "Work"], defaults) {
+        .Ok(p) => p,
+        .Err(_) => {
+            assert false
+            parse_ok(["read", "123"])
+        },
+    }
+    assert q.value("chrome_profile") == .Some("Work")
+}
+
+test "program: parse errors" {
+    assert parse_err([]) == "missing command"
+    assert parse_err(["nope"]) == "unknown command 'nope'"
+    assert parse_err(["read"]) == "missing required argument 'tweet-id-or-url'"
+    assert parse_err(["read", "a", "b"]) == "too many arguments for 'read'"
+    assert parse_err(["read", "a", "--bogus"]) == "unknown option '--bogus'"
+    assert parse_err(["read", "a", "--timeout"]) == "option '--timeout' argument missing"
+    assert parse_err(["read", "a", "--plain=1"]) == "option '--plain' does not take a value"
+    assert parse_err(["unbookmark"]) == "missing required argument 'tweet-id-or-url'"
+}
+
+test "program: shorthand rewrites bare tweet URL and ID to read" {
+    let a = match bloodybird.cli.program.parse_invocation(["https://x.com/user/status/1234567890"]) {
+        .Ok(p) => p,
+        .Err(_) => {
+            assert false
+            parse_ok(["read", "x"])
+        },
+    }
+    assert a.command == "read"
+    assert a.positional(0) == .Some("https://x.com/user/status/1234567890")
+
+    let b = match bloodybird.cli.program.parse_invocation(["1234567890123456789", "--json"]) {
+        .Ok(p) => p,
+        .Err(_) => {
+            assert false
+            parse_ok(["read", "x"])
+        },
+    }
+    assert b.command == "read"
+    assert b.positional(0) == .Some("1234567890123456789")
+    assert b.flag("json")
+
+    let c = match bloodybird.cli.program.parse_invocation(["--plain", "https://x.com/user/status/1234567890"]) {
+        .Ok(p) => p,
+        .Err(_) => {
+            assert false
+            parse_ok(["read", "x"])
+        },
+    }
+    assert c.command == "read"
+    assert c.flag("plain")
+
+    let d = match bloodybird.cli.program.parse_invocation([]) {
+        .Ok(p) => p,
+        .Err(_) => {
+            assert false
+            parse_ok(["read", "x"])
+        },
+    }
+    assert d.help
+
+    let e = match bloodybird.cli.program.parse_invocation(["read", "https://x.com/user/status/1234567890"]) {
+        .Ok(p) => p,
+        .Err(_) => {
+            assert false
+            parse_ok(["read", "x"])
+        },
+    }
+    assert e.command == "read"
+
+    match bloodybird.cli.program.parse_invocation(["https://example.com"]) {
+        .Ok(_) => assert false,
+        .Err(err) => assert err.message == "unknown command 'https://example.com'",
+    }
+}
+
+test "program: repeatable options accumulate" {
+    let p = parse_ok(["tweet", "hi", "--media", "a.png", "--media", "b.png", "--alt", "one", "--alt", "two", "--cookie-source", "chrome", "--cookie-source", "firefox"])
+    assert p.values("media") == ["a.png", "b.png"]
+    assert p.values("alt") == ["one", "two"]
+    assert p.values("cookie_source") == ["chrome", "firefox"]
+}
+
+test "program property: every command parses with its required arguments" {
+    verify.property(.{ seed: 241u64, trials: 100u64, name: "program_all_commands" }) { mut t =>
+        let all = bloodybird.cli.program.commands()
+        let idx: u64 = t.uint_span(0u64, all.len() - 1u64)
+        let cmd = all[idx].clone()
+        let args: Vec<str> = []
+        args.push(cmd.name.clone())
+        for i in 0..cmd.args.len() {
+            if cmd.args[i].required {
+                args.push("x")
+            }
+        }
+        match bloodybird.cli.program.parse_args(args) {
+            .Ok(p) => p.command == cmd.name,
+            .Err(_) => false,
+        }
+    }
+}
+
+test "program property: count values round-trip through search" {
+    verify.property(.{ seed: 242u64, trials: 100u64, name: "program_count_roundtrip" }) { mut t =>
+        let n: u64 = t.uint_span(1u64, 1000u64)
+        match bloodybird.cli.program.parse_args(["search", "q", "-n", "${n}"]) {
+            .Ok(p) => p.value("count") == .Some("${n}"),
+            .Err(_) => false,
+        }
+    }
+}

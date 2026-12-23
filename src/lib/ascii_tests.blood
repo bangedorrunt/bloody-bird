@@ -1,0 +1,39 @@
+namespace bloodybird.lib.ascii_tests
+
+test "ascii: predicates and lower" {
+    assert bloodybird.lib.ascii.is_digit('0') && bloodybird.lib.ascii.is_digit('9')
+    assert !bloodybird.lib.ascii.is_digit('a')
+    assert bloodybird.lib.ascii.is_word('_') && bloodybird.lib.ascii.is_word('Z') && bloodybird.lib.ascii.is_word('5')
+    assert !bloodybird.lib.ascii.is_word('-')
+    assert bloodybird.lib.ascii.is_space(' ') && bloodybird.lib.ascii.is_space('\n') && bloodybird.lib.ascii.is_space('\t')
+    assert !bloodybird.lib.ascii.is_space('x')
+    assert bloodybird.lib.ascii.lower('A') == 'a'
+    assert bloodybird.lib.ascii.lower('z') == 'z'
+}
+
+test "ascii: case-insensitive matching and search" {
+    assert bloodybird.lib.ascii.starts_with_ci("Hello", 0, "he")
+    assert !bloodybird.lib.ascii.starts_with_ci("Hello", 1, "he")
+    assert bloodybird.lib.ascii.find_ci("xxX.COMyy", "x.com") == .Some(2)
+    assert bloodybird.lib.ascii.find_ci("abc", "z") == .None
+    assert bloodybird.lib.ascii.find_ci_from("abcabc", "abc", 1) == .Some(3)
+}
+
+test "ascii: digits and domains" {
+    assert bloodybird.lib.ascii.all_digits_min("12345", 5)
+    assert !bloodybird.lib.ascii.all_digits_min("1234", 5)
+    assert !bloodybird.lib.ascii.all_digits_min("123a5", 5)
+    assert bloodybird.lib.ascii.digits_at("ab123cd", 2) == .Some("123")
+    assert bloodybird.lib.ascii.digits_at("abcd", 2) == .None
+    assert bloodybird.lib.ascii.domain_len_at("x.com/a", 0) == .Some(5)
+    assert bloodybird.lib.ascii.domain_len_at("twitter.com/a", 0) == .Some(11)
+    assert bloodybird.lib.ascii.domain_len_at("example.com", 0) == .None
+}
+
+test "ascii property: lower is idempotent and preserves non-letters" {
+    verify.property(.{ seed: 261u64, trials: 100u64, name: "ascii_lower" }) { mut t =>
+        let b: u8 = t.uint_span(0u64, 127u64).to_u8()
+        let l: u8 = bloodybird.lib.ascii.lower(b)
+        bloodybird.lib.ascii.lower(l) == l && (l == b || (b >= 'A' && b <= 'Z' && l == b + 32u8))
+    }
+}

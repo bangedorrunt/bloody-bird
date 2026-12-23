@@ -1,0 +1,70 @@
+namespace bloodybird.lib.normalize_handle_tests
+
+test "normalizeHandle: accepts bare handle" {
+    assert bloodybird.lib.normalize_handle.normalize_handle(.Some("steipete")) == .Some("steipete")
+}
+
+test "normalizeHandle: accepts @handle and trims whitespace" {
+    assert bloodybird.lib.normalize_handle.normalize_handle(.Some("  @steipete  ")) == .Some("steipete")
+}
+
+test "normalizeHandle: rejects empty input" {
+    assert bloodybird.lib.normalize_handle.normalize_handle(.Some("")) == .None
+    assert bloodybird.lib.normalize_handle.normalize_handle(.Some("   ")) == .None
+    assert bloodybird.lib.normalize_handle.normalize_handle(.None) == .None
+}
+
+test "normalizeHandle: rejects invalid characters and too-long handles" {
+    assert bloodybird.lib.normalize_handle.normalize_handle(.Some("@stei-pete")) == .None
+    assert bloodybird.lib.normalize_handle.normalize_handle(.Some("@steipete!")) == .None
+    assert bloodybird.lib.normalize_handle.normalize_handle(.Some("aaaaaaaaaaaaaaaa")) == .None
+}
+
+test "normalizeHandle: accepts 15 chars and underscore/digits" {
+    assert bloodybird.lib.normalize_handle.normalize_handle(.Some("a_b_c_1_2_3_4_5")) == .Some("a_b_c_1_2_3_4_5")
+    assert bloodybird.lib.normalize_handle.normalize_handle(.Some("@123456789012345")) == .Some("123456789012345")
+}
+
+test "mentionsQueryFromUserOption: omitted option" {
+    let r = bloodybird.lib.normalize_handle.mentions_query_from_user_option(.None)
+    assert r.query == .None && r.error == .None
+}
+
+test "mentionsQueryFromUserOption: valid handles" {
+    let a = bloodybird.lib.normalize_handle.mentions_query_from_user_option(.Some("@steipete"))
+    assert a.query == .Some("@steipete") && a.error == .None
+    let b = bloodybird.lib.normalize_handle.mentions_query_from_user_option(.Some(" steipete "))
+    assert b.query == .Some("@steipete") && b.error == .None
+}
+
+test "mentionsQueryFromUserOption: invalid handle" {
+    let r = bloodybird.lib.normalize_handle.mentions_query_from_user_option(.Some("@stei-pete"))
+    assert r.query == .None
+    assert r.error == .Some(bloodybird.lib.normalize_handle.INVALID_USER_HANDLE_ERROR)
+}
+
+test "normalizeHandle property: valid handles round-trip with and without @" {
+    verify.property(.{ seed: 131u64, trials: 200u64, name: "normalize_handle_valid" }) { mut t =>
+        let palette: str = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"
+        let n: u64 = t.uint_span(1u64, 15u64)
+        let handle: str = ""
+        for _ in 0..n {
+            let idx: u64 = t.uint_span(0u64, 62u64)
+            let ch: view str = palette[idx..idx + 1]
+            handle.push(ch)
+        }
+        let bare = bloodybird.lib.normalize_handle.normalize_handle(.Some(handle.clone()))
+        let at = bloodybird.lib.normalize_handle.normalize_handle(.Some("@${handle}"))
+        bare == .Some(handle.clone()) && at == .Some(handle)
+    }
+}
+
+test "normalizeHandle property: invalid characters are rejected" {
+    verify.property(.{ seed: 132u64, trials: 200u64, name: "normalize_handle_invalid" }) { mut t =>
+        let bad: str = "-!@#.$%^&*()+="
+        let idx: u64 = t.uint_span(0u64, 13u64)
+        let ch: view str = bad[idx..idx + 1]
+        let handle: str = "abc${ch}def"
+        bloodybird.lib.normalize_handle.normalize_handle(.Some(handle)) == .None
+    }
+}

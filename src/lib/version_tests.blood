@@ -1,0 +1,134 @@
+namespace bloodybird.lib.version_tests
+
+test "version: truncateSha trims and slices" {
+    assert bloodybird.lib.version.truncate_sha("  abcdef0123456789  ", 8) == "abcdef01"
+    assert bloodybird.lib.version.truncate_sha("abc", 8) == "abc"
+    assert bloodybird.lib.version.truncate_sha("   ", 8) == ""
+    assert bloodybird.lib.version.truncate_sha("abcdef", 3) == "abc"
+}
+
+test "version: parsePackageVersionJson" {
+    assert bloodybird.lib.version.parse_package_version_json("{\"version\":\"1.2.3\"}") == .Some("1.2.3")
+    assert bloodybird.lib.version.parse_package_version_json("{ version: ' 0.8.0 ' }") == .Some("0.8.0")
+    assert bloodybird.lib.version.parse_package_version_json("{\"version\":\"\"}") == .None
+    assert bloodybird.lib.version.parse_package_version_json("{\"name\":\"x\"}") == .None
+    assert bloodybird.lib.version.parse_package_version_json("not json") == .None
+}
+
+test "version: parseVersionText" {
+    assert bloodybird.lib.version.parse_version_text("  1.0.0\n") == .Some("1.0.0")
+    assert bloodybird.lib.version.parse_version_text("   ") == .None
+}
+
+test "version: parseGitHead" {
+    assert bloodybird.lib.version.parse_git_head("ref: refs/heads/main\n") == bloodybird.lib.version.GitHead.Ref("refs/heads/main")
+    assert bloodybird.lib.version.parse_git_head("  ref:   refs/heads/x  ") == bloodybird.lib.version.GitHead.Ref("refs/heads/x")
+    assert bloodybird.lib.version.parse_git_head("abcdef0123456789\n") == bloodybird.lib.version.GitHead.Sha("abcdef01")
+    assert bloodybird.lib.version.parse_git_head("") == bloodybird.lib.version.GitHead.Empty
+    assert bloodybird.lib.version.parse_git_head("ref:   ") == bloodybird.lib.version.GitHead.Empty
+}
+
+test "version: parsePackedRefs" {
+    let packed = "# pack-refs with: peeled fully-peeled sorted\nabcdef0123456789 refs/heads/main\n^1234567890abcdef\nfedcba9876543210 refs/tags/v1\n"
+    assert bloodybird.lib.version.parse_packed_refs(packed, "refs/heads/main") == .Some("abcdef01")
+    assert bloodybird.lib.version.parse_packed_refs(packed, "refs/tags/v1") == .Some("fedcba98")
+    assert bloodybird.lib.version.parse_packed_refs(packed, "refs/heads/nope") == .None
+}
+
+test "version: parseGitdirFile" {
+    assert bloodybird.lib.version.parse_gitdir_file("gitdir: /repo/.git/worktrees/wt\n") == .Some("/repo/.git/worktrees/wt")
+    assert bloodybird.lib.version.parse_gitdir_file("GITDIR: ../.git/worktrees/wt") == .Some("../.git/worktrees/wt")
+    assert bloodybird.lib.version.parse_gitdir_file("nothing here") == .None
+}
+
+test "version: resolveGitShaFromGitDir" {
+    assert bloodybird.lib.version.resolve_git_sha_from_git_dir(.Some("abcdef0123456789\n"), .None, .None) == .Some("abcdef01")
+    assert bloodybird.lib.version.resolve_git_sha_from_git_dir(.Some("ref: refs/heads/main\n"), .Some("1234567890abcdef\n"), .None) == .Some("12345678")
+    assert bloodybird.lib.version.resolve_git_sha_from_git_dir(.Some("ref: refs/heads/main\n"), .None, .Some("abcdef0123456789 refs/heads/main\n")) == .Some("abcdef01")
+    assert bloodybird.lib.version.resolve_git_sha_from_git_dir(.None, .None, .None) == .None
+    assert bloodybird.lib.version.resolve_git_sha_from_git_dir(.Some("ref: refs/heads/nope\n"), .None, .None) == .None
+}
+
+test "version: resolvePackageVersionFromDirs" {
+    let dirs: Vec<bloodybird.lib.version.VersionDir> = []
+    dirs.push(bloodybird.lib.version.VersionDir { package_json: .Some("{\"version\":\"2.0.0\"}"), version_file: .Some("9.9.9") })
+    dirs.push(bloodybird.lib.version.VersionDir { package_json: .None, version_file: .Some("3.0.0") })
+    assert bloodybird.lib.version.resolve_package_version_from_dirs(.Some(" 4.0.0 "), dirs) == "4.0.0"
+    assert bloodybird.lib.version.resolve_package_version_from_dirs(.None, dirs) == "2.0.0"
+    let dirs2: Vec<bloodybird.lib.version.VersionDir> = []
+    dirs2.push(bloodybird.lib.version.VersionDir { package_json: .Some("{}"), version_file: .Some(" 3.0.0 ") })
+    assert bloodybird.lib.version.resolve_package_version_from_dirs(.None, dirs2) == "3.0.0"
+    let none: Vec<bloodybird.lib.version.VersionDir> = []
+    assert bloodybird.lib.version.resolve_package_version_from_dirs(.None, none) == "unknown"
+}
+
+test "version: formatVersionLine and getCliVersion" {
+    assert bloodybird.lib.version.format_version_line("0.8.0", .Some("abcdef01")) == "0.8.0 (abcdef01)"
+    assert bloodybird.lib.version.format_version_line("0.8.0", .None) == "0.8.0"
+    assert bloodybird.lib.version.get_cli_version(.None, .None) == "0.8.0"
+    assert bloodybird.lib.version.get_cli_version(.Some("1.0.0"), .Some("1234567890")) == "1.0.0 (12345678)"
+}
+
+test "version: resolveGitShaFromFs walks up to .git directory" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.create_dir("/repo")?
+        std.sys.Fs.create_dir("/repo/.git")?
+        std.sys.Fs.create_dir("/repo/.git/refs")?
+        std.sys.Fs.create_dir("/repo/.git/refs/heads")?
+        std.sys.Fs.create_dir("/repo/src")?
+        std.sys.write_text("/repo/.git/HEAD", "ref: refs/heads/main\n")?
+        std.sys.write_text("/repo/.git/refs/heads/main", "abcdef0123456789\n")?
+        assert bloodybird.lib.version.resolve_git_sha_from_fs("/repo/src") == .Some("abcdef01")
+    }
+}
+
+test "version: resolveGitShaFromFs reads packed-refs" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.create_dir("/repo")?
+        std.sys.Fs.create_dir("/repo/.git")?
+        std.sys.write_text("/repo/.git/HEAD", "ref: refs/heads/main\n")?
+        std.sys.write_text("/repo/.git/packed-refs", "abcdef0123456789 refs/heads/main\n")?
+        assert bloodybird.lib.version.resolve_git_sha_from_fs("/repo") == .Some("abcdef01")
+    }
+}
+
+test "version: resolveGitShaFromFs follows a worktree .git file" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.create_dir("/repo")?
+        std.sys.Fs.create_dir("/repo/.git")?
+        std.sys.Fs.create_dir("/repo/.git/worktrees")?
+        std.sys.Fs.create_dir("/repo/.git/worktrees/wt")?
+        std.sys.Fs.create_dir("/wt")?
+        std.sys.write_text("/repo/.git/worktrees/wt/HEAD", "fedcba9876543210\n")?
+        std.sys.write_text("/wt/.git", "gitdir: /repo/.git/worktrees/wt\n")?
+        assert bloodybird.lib.version.resolve_git_sha_from_fs("/wt") == .Some("fedcba98")
+    }
+}
+
+test "version property: truncate_sha is a prefix no longer than the limit" {
+    verify.property(.{ seed: 211u64, trials: 150u64, name: "version_truncate" }) { mut t =>
+        let raw: str = t.ascii(20u64)
+        let trimmed: str = raw.trim()
+        let got: str = bloodybird.lib.version.truncate_sha(raw, 8u64)
+        if trimmed.len() == 0 {
+            got.len() == 0
+        } else if trimmed.len() <= 8u64 {
+            got == trimmed
+        } else {
+            got.len() == 8u64 && trimmed.starts_with(got)
+        }
+    }
+}
+
+test "version property: packed refs round-trip a hex sha" {
+    verify.property(.{ seed: 212u64, trials: 150u64, name: "version_packed_refs" }) { mut t =>
+        let sha: str = ""
+        let hex: str = "0123456789abcdef"
+        for _ in 0..16u64 {
+            let idx: u64 = t.uint_span(0u64, 15u64)
+            sha.push(hex[idx..idx + 1u64])
+        }
+        let packed: str = "# comment\n${sha} refs/heads/main\n"
+        bloodybird.lib.version.parse_packed_refs(packed, "refs/heads/main") == .Some(bloodybird.lib.version.truncate_sha8(sha))
+    }
+}

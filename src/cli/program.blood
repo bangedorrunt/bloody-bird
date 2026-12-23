@@ -1,0 +1,907 @@
+namespace bloodybird.cli.program
+
+/// One option in the CLI grammar. `canonical` is the snake_case key used in `ParsedCommand`.
+@derive(Eq)
+pub struct OptionSpec {
+    pub short: Option<str> = .None
+    pub long: str
+    pub canonical: str
+    pub value_name: Option<str> = .None
+    pub description: str
+    pub default: Option<str> = .None
+    pub repeatable: bool = false
+    pub negated: bool = false
+}
+
+/// One positional argument.
+@derive(Eq)
+pub struct ArgSpec {
+    pub name: str
+    pub description: str
+    pub required: bool
+    pub variadic: bool = false
+}
+
+/// One command in the registry.
+@derive(Eq)
+pub struct CommandSpec {
+    pub name: str
+    pub aliases: Vec<str> = []
+    pub description: str
+    pub args: Vec<ArgSpec> = []
+    pub options: Vec<OptionSpec> = []
+    pub help_after: Option<str> = .None
+}
+
+/// Defaults injected from config for global options (mirrors commander `.option(..., default)`).
+pub struct GlobalDefaults {
+    pub chrome_profile: Option<str> = .None
+    pub chrome_profile_dir: Option<str> = .None
+    pub firefox_profile: Option<str> = .None
+}
+
+@derive(Eq)
+pub struct ParseError {
+    pub message: str
+}
+
+/// Result of parsing argv into a command, positionals, and option maps.
+pub struct ParsedCommand {
+    pub command: str
+    pub positionals: Vec<str>
+    pub options: Map<str, str>
+    pub flags: Map<str, bool>
+    pub repeated: Map<str, Vec<str>>
+    pub help: bool
+    pub version: bool
+}
+
+pub fn ParsedCommand.flag(p: ParsedCommand, name: str) -> bool {
+    p.flags.get_cloned(name) ?? false
+}
+
+pub fn ParsedCommand.value(p: ParsedCommand, name: str) -> Option<str> {
+    p.options.get_cloned(name)
+}
+
+pub fn ParsedCommand.values(p: ParsedCommand, name: str) -> Vec<str> {
+    p.repeated.get_cloned(name) ?? []
+}
+
+pub fn ParsedCommand.positional(p: ParsedCommand, index: u64) -> Option<str> {
+    if index < p.positionals.len() {
+        .Some(p.positionals[index].clone())
+    } else {
+        .None
+    }
+}
+
+pub fn ParsedCommand.has_option(p: ParsedCommand, name: str) -> bool {
+    p.options.contains(name) || p.flags.contains(name) || p.repeated.contains(name)
+}
+
+priv fn flag(long: str, canonical: str, description: str) -> OptionSpec {
+    OptionSpec { long: long.clone(), canonical: canonical.clone(), description: description.clone() }
+}
+
+priv fn neg_flag(long: str, canonical: str, description: str) -> OptionSpec {
+    OptionSpec {
+        long: long.clone(),
+        canonical: canonical.clone(),
+        description: description.clone(),
+        default: .Some("true"),
+        negated: true,
+    }
+}
+
+priv fn value_opt(short: Option<str>, long: str, canonical: str, default: Option<str>, value_name: str, description: str) -> OptionSpec {
+    OptionSpec {
+        short: short.clone(),
+        long: long.clone(),
+        canonical: canonical.clone(),
+        value_name: .Some(value_name.clone()),
+        description: description.clone(),
+        default: default.clone(),
+    }
+}
+
+priv struct OptKey { long: str, canonical: str }
+
+priv fn repeat_opt(key: OptKey, value_name: str, description: str) -> OptionSpec {
+    OptionSpec {
+        long: key.long.clone(),
+        canonical: key.canonical.clone(),
+        value_name: .Some(value_name.clone()),
+        description: description.clone(),
+        repeatable: true,
+    }
+}
+
+priv fn req_arg(name: str, description: str) -> ArgSpec {
+    ArgSpec { name: name.clone(), description: description.clone(), required: true }
+}
+
+priv fn opt_arg(name: str, description: str) -> ArgSpec {
+    ArgSpec { name: name.clone(), description: description.clone(), required: false }
+}
+
+priv fn variadic_arg(name: str, description: str) -> ArgSpec {
+    ArgSpec { name: name.clone(), description: description.clone(), required: true, variadic: true }
+}
+
+/// Global options from `createProgram` in src/cli/program.ts.
+pub fn global_options() -> Vec<OptionSpec> {
+    let out: Vec<OptionSpec> = []
+    out.push(value_opt(.None, "--auth-token", "auth_token", .None, "token", "Twitter auth_token cookie"))
+    out.push(value_opt(.None, "--ct0", "ct0", .None, "token", "Twitter ct0 cookie"))
+    out.push(value_opt(.None, "--chrome-profile", "chrome_profile", .None, "name", "Chrome profile name for cookie extraction"))
+    out.push(value_opt(.None, "--chrome-profile-dir", "chrome_profile_dir", .None, "path", "Chrome/Chromium profile directory or cookie DB path for cookie extraction"))
+    out.push(value_opt(.None, "--firefox-profile", "firefox_profile", .None, "name", "Firefox profile name for cookie extraction"))
+    out.push(value_opt(.None, "--cookie-timeout", "cookie_timeout", .None, "ms", "Cookie extraction timeout in milliseconds (keychain/OS helpers)"))
+    out.push(repeat_opt(OptKey { long: "--cookie-source", canonical: "cookie_source" }, "source", "Cookie source for browser cookie extraction (repeatable)"))
+    out.push(repeat_opt(OptKey { long: "--media", canonical: "media" }, "path", "Attach media file (repeatable, up to 4 images or 1 video)"))
+    out.push(repeat_opt(OptKey { long: "--alt", canonical: "alt" }, "text", "Alt text for the corresponding --media (repeatable)"))
+    out.push(value_opt(.None, "--timeout", "timeout", .None, "ms", "Request timeout in milliseconds"))
+    out.push(value_opt(.None, "--quote-depth", "quote_depth", .None, "depth", "Max quoted tweet depth (default: 1; 0 disables)"))
+    out.push(flag("--plain", "plain", "Plain output (stable, no emoji, no color)"))
+    out.push(neg_flag("--no-emoji", "emoji", "Disable emoji output"))
+    out.push(neg_flag("--no-color", "color", "Disable ANSI colors (or set NO_COLOR)"))
+    out
+}
+
+priv fn json_opts() -> Vec<OptionSpec> {
+    let out: Vec<OptionSpec> = []
+    out.push(flag("--json", "json", "Output as JSON"))
+    out.push(flag("--json-full", "json_full", "Output as JSON with full raw API response in _raw field"))
+    out
+}
+
+priv fn pagination_opts(max_pages_desc: str) -> Vec<OptionSpec> {
+    let out: Vec<OptionSpec> = []
+    out.push(flag("--all", "all", "Fetch all (paged)"))
+    out.push(value_opt(.None, "--max-pages", "max_pages", .None, "number", max_pages_desc))
+    out.push(value_opt(.None, "--cursor", "cursor", .None, "string", "Resume pagination from a cursor"))
+    out
+}
+
+priv fn user_list_options(kind: str) -> Vec<OptionSpec> {
+    let out: Vec<OptionSpec> = []
+    out.push(value_opt(.None, "--user", "user", .None, "userId", "User ID to get ${kind} for (defaults to current user)"))
+    out.push(value_opt(.Some("n"), "--count", "count", .Some("20"), "number", "Number of users to fetch per page"))
+    out.push(value_opt(.None, "--cursor", "cursor", .None, "cursor", "Cursor for pagination (from previous response)"))
+    out.push(flag("--all", "all", "Fetch all users (paginate automatically)"))
+    out.push(value_opt(.None, "--max-pages", "max_pages", .None, "number", "Stop after N pages when using --all"))
+    out.push(flag("--json", "json", "Output as JSON"))
+    out
+}
+
+priv fn cmd(name: str, aliases: Vec<str>, description: str, args: Vec<ArgSpec>, options: Vec<OptionSpec>, help_after: Option<str>) -> CommandSpec {
+    CommandSpec { name: name.clone(), aliases: aliases.clone(), description: description.clone(), args: args.clone(), options: options.clone(), help_after: help_after.clone() }
+}
+
+/// The 24 registered commands, in registration order (mirrors src/cli/program.ts).
+pub fn commands() -> Vec<CommandSpec> {
+    let out: Vec<CommandSpec> = []
+
+    out.push(cmd("help", [], "Show help for a command", [opt_arg("command", "")], [], .None))
+
+    let query_ids_opts: Vec<OptionSpec> = []
+    query_ids_opts.push(flag("--json", "json", "Output as JSON"))
+    query_ids_opts.push(OptionSpec { long: "--fresh", canonical: "fresh", description: "Force refresh (downloads X client bundles)", default: .Some("false") })
+    out.push(cmd("query-ids", [], "Show or refresh cached Twitter GraphQL query IDs", [], query_ids_opts, .None))
+
+    out.push(cmd("tweet", [], "Post a new tweet", [req_arg("text", "Tweet text")], [], .None))
+    out.push(cmd("reply", [], "Reply to an existing tweet", [req_arg("tweet-id-or-url", "Tweet ID or URL to reply to"), req_arg("text", "Reply text")], [], .None))
+
+    let read_opts = json_opts()
+    out.push(cmd("read", [], "Read/fetch a tweet by ID or URL", [req_arg("tweet-id-or-url", "Tweet ID or URL to read")], read_opts, .None))
+
+    let replies_opts: Vec<OptionSpec> = []
+    replies_opts.push(flag("--all", "all", "Fetch all replies (paged)"))
+    replies_opts.push(value_opt(.None, "--max-pages", "max_pages", .None, "number", "Fetch N pages (implies pagination)"))
+    replies_opts.push(value_opt(.None, "--delay", "delay", .Some("1000"), "ms", "Delay in ms between page fetches"))
+    replies_opts.push(value_opt(.None, "--cursor", "cursor", .None, "string", "Resume pagination from a cursor"))
+    for o in move json_opts() { replies_opts.push(o) }
+    out.push(cmd("replies", [], "List replies to a tweet (by ID or URL)", [req_arg("tweet-id-or-url", "Tweet ID or URL")], replies_opts, .None))
+
+    let thread_opts: Vec<OptionSpec> = []
+    thread_opts.push(flag("--all", "all", "Fetch all thread tweets (paged)"))
+    thread_opts.push(value_opt(.None, "--max-pages", "max_pages", .None, "number", "Fetch N pages (implies pagination)"))
+    thread_opts.push(value_opt(.None, "--delay", "delay", .Some("1000"), "ms", "Delay in ms between page fetches"))
+    thread_opts.push(value_opt(.None, "--cursor", "cursor", .None, "string", "Resume pagination from a cursor"))
+    for o in move json_opts() { thread_opts.push(o) }
+    out.push(cmd("thread", [], "Show the full conversation thread containing the tweet", [req_arg("tweet-id-or-url", "Tweet ID or URL")], thread_opts, .None))
+
+    let search_opts: Vec<OptionSpec> = []
+    search_opts.push(value_opt(.Some("n"), "--count", "count", .Some("10"), "number", "Number of tweets to fetch"))
+    search_opts.push(flag("--all", "all", "Fetch all search results (paged)"))
+    search_opts.push(value_opt(.None, "--max-pages", "max_pages", .None, "number", "Stop after N pages when using --all"))
+    search_opts.push(value_opt(.None, "--cursor", "cursor", .None, "string", "Resume pagination from a cursor"))
+    for o in move json_opts() { search_opts.push(o) }
+    out.push(cmd("search", [], "Search for tweets", [req_arg("query", "Search query (e.g., \"@clawdbot\" or \"from:clawdbot\")")], search_opts, .None))
+
+    let mentions_opts: Vec<OptionSpec> = []
+    mentions_opts.push(value_opt(.Some("u"), "--user", "user", .None, "handle", "User handle (e.g. @steipete)"))
+    mentions_opts.push(value_opt(.Some("n"), "--count", "count", .Some("10"), "number", "Number of tweets to fetch"))
+    for o in move json_opts() { mentions_opts.push(o) }
+    out.push(cmd("mentions", [], "Find tweets mentioning a user (defaults to current user)", [], mentions_opts, .None))
+
+    let bookmarks_opts: Vec<OptionSpec> = []
+    bookmarks_opts.push(value_opt(.Some("n"), "--count", "count", .Some("20"), "number", "Number of bookmarks to fetch"))
+    bookmarks_opts.push(value_opt(.None, "--folder-id", "folder_id", .None, "id", "Bookmark folder (collection) id"))
+    bookmarks_opts.push(flag("--all", "all", "Fetch all bookmarks (paged)"))
+    bookmarks_opts.push(value_opt(.None, "--max-pages", "max_pages", .None, "number", "Stop after N pages when using --all"))
+    bookmarks_opts.push(value_opt(.None, "--cursor", "cursor", .None, "string", "Resume pagination from a cursor"))
+    bookmarks_opts.push(flag("--expand-root-only", "expand_root_only", "Only expand threads when bookmarked tweet is root"))
+    bookmarks_opts.push(flag("--author-chain", "author_chain", "Only include author self-reply chains connected to the bookmark"))
+    bookmarks_opts.push(flag("--author-only", "author_only", "Include all tweets from bookmarked tweet author in thread"))
+    bookmarks_opts.push(flag("--full-chain-only", "full_chain_only", "Save entire reply chain connected to the bookmarked tweet"))
+    bookmarks_opts.push(flag("--include-ancestor-branches", "include_ancestor_branches", "Include sibling branches for ancestors when using --full-chain-only"))
+    bookmarks_opts.push(flag("--include-parent", "include_parent", "Include direct parent tweet for non-root bookmarks"))
+    bookmarks_opts.push(flag("--thread-meta", "thread_meta", "Add metadata fields (isThread, threadPosition, etc.)"))
+    bookmarks_opts.push(flag("--sort-chronological", "sort_chronological", "Sort output globally oldest -> newest"))
+    for o in move json_opts() { bookmarks_opts.push(o) }
+    out.push(cmd("bookmarks", [], "Get your bookmarked tweets", [], bookmarks_opts, .None))
+
+    out.push(cmd("unbookmark", [], "Remove bookmarked tweets", [variadic_arg("tweet-id-or-url", "Tweet IDs or URLs to remove from bookmarks")], [], .None))
+
+    out.push(cmd("follow", [], "Follow a user", [req_arg("username-or-id", "Username (with or without @) or user ID to follow")], [], .None))
+    out.push(cmd("unfollow", [], "Unfollow a user", [req_arg("username-or-id", "Username (with or without @) or user ID to unfollow")], [], .None))
+
+    let lists_opts: Vec<OptionSpec> = []
+    lists_opts.push(flag("--member-of", "member_of", "Show lists you are a member of (instead of owned lists)"))
+    lists_opts.push(value_opt(.Some("n"), "--count", "count", .Some("100"), "number", "Number of lists to fetch"))
+    lists_opts.push(flag("--json", "json", "Output as JSON"))
+    out.push(cmd("lists", [], "Get your Twitter lists", [], lists_opts, .None))
+
+    let list_timeline_opts: Vec<OptionSpec> = []
+    list_timeline_opts.push(value_opt(.Some("n"), "--count", "count", .Some("20"), "number", "Number of tweets to fetch"))
+    list_timeline_opts.push(flag("--all", "all", "Fetch all tweets from list (paged). WARNING: your account might get banned using this flag"))
+    list_timeline_opts.push(value_opt(.None, "--max-pages", "max_pages", .None, "number", "Fetch N pages (implies --all)"))
+    list_timeline_opts.push(value_opt(.None, "--cursor", "cursor", .None, "string", "Resume pagination from a cursor"))
+    for o in move json_opts() { list_timeline_opts.push(o) }
+    out.push(cmd("list-timeline", [], "Get tweets from a list timeline", [req_arg("list-id-or-url", "")], list_timeline_opts, .None))
+
+    let home_opts: Vec<OptionSpec> = []
+    home_opts.push(value_opt(.Some("n"), "--count", "count", .Some("20"), "number", "Number of tweets to fetch"))
+    home_opts.push(flag("--following", "following", "Get \"Following\" feed (chronological) instead of \"For You\""))
+    for o in move json_opts() { home_opts.push(o) }
+    out.push(cmd("home", [], "Get your home timeline (\"For You\" feed)", [], home_opts, .None))
+
+    out.push(cmd("following", [], "Get users that you (or another user) follow", [], user_list_options("following"), .None))
+    out.push(cmd("followers", [], "Get users that follow you (or another user)", [], user_list_options("followers"), .None))
+
+    let likes_opts: Vec<OptionSpec> = []
+    likes_opts.push(value_opt(.Some("n"), "--count", "count", .Some("20"), "number", "Number of likes to fetch"))
+    likes_opts.push(flag("--all", "all", "Fetch all likes (paged)"))
+    likes_opts.push(value_opt(.None, "--max-pages", "max_pages", .None, "number", "Stop after N pages when using --all"))
+    likes_opts.push(value_opt(.None, "--cursor", "cursor", .None, "string", "Resume pagination from a cursor"))
+    for o in move json_opts() { likes_opts.push(o) }
+    out.push(cmd("likes", [], "Get your liked tweets", [], likes_opts, .None))
+
+    out.push(cmd("whoami", [], "Show which Twitter account the current credentials belong to", [], [], .None))
+
+    let about_opts: Vec<OptionSpec> = []
+    about_opts.push(flag("--json", "json", "Output as JSON"))
+    out.push(cmd("about", [], "Get account origin and location information for a user", [req_arg("username", "Twitter username (with or without @)")], about_opts, .None))
+
+    let user_tweets_opts: Vec<OptionSpec> = []
+    user_tweets_opts.push(value_opt(.Some("n"), "--count", "count", .Some("20"), "number", "Number of tweets to fetch"))
+    user_tweets_opts.push(value_opt(.None, "--max-pages", "max_pages", .None, "number", "Stop after N pages (max: 10)"))
+    user_tweets_opts.push(value_opt(.None, "--delay", "delay", .Some("1000"), "ms", "Delay in ms between page fetches"))
+    user_tweets_opts.push(value_opt(.None, "--cursor", "cursor", .None, "string", "Resume pagination from a cursor"))
+    for o in move json_opts() { user_tweets_opts.push(o) }
+    let user_tweets_help = "Command Examples\n  bird user-tweets @steipete\n    Get recent tweets from a user\n\n  bird user-tweets steipete -n 10\n    Get 10 tweets (@ is optional)\n\n  bird user-tweets @steipete -n 50\n    Fetch 50 tweets (paged)\n\n  bird user-tweets @steipete --max-pages 3 -n 200\n    Safety cap (max 3 pages)\n\n  bird user-tweets @steipete --json\n    Output as JSON\n\n  bird user-tweets @steipete --cursor \"DAABCg...\"\n    Resume from cursor"
+    out.push(cmd("user-tweets", [], "Get tweets from a user's profile timeline", [req_arg("handle", "Username to fetch tweets from (e.g., @steipete or steipete)")], user_tweets_opts, .Some(user_tweets_help)))
+
+    let news_opts: Vec<OptionSpec> = []
+    news_opts.push(value_opt(.Some("n"), "--count", "count", .Some("10"), "number", "Number of items to fetch"))
+    news_opts.push(flag("--ai-only", "ai_only", "Show only AI-curated news items"))
+    news_opts.push(flag("--with-tweets", "with_tweets", "Also fetch related tweets for each news item"))
+    news_opts.push(value_opt(.None, "--tweets-per-item", "tweets_per_item", .Some("5"), "number", "Number of tweets to fetch per news item (default: 5)"))
+    news_opts.push(flag("--for-you", "for_you", "Fetch only from For You tab"))
+    news_opts.push(flag("--news-only", "news_only", "Fetch only from News tab"))
+    news_opts.push(flag("--sports", "sports", "Fetch only from Sports tab"))
+    news_opts.push(flag("--entertainment", "entertainment", "Fetch only from Entertainment tab"))
+    news_opts.push(flag("--trending-only", "trending_only", "Fetch only from Trending tab"))
+    for o in move json_opts() { news_opts.push(o) }
+    out.push(cmd("news", ["trending"], "Fetch AI-curated news and trending topics from Explore tabs", [], news_opts, .None))
+
+    out.push(cmd("check", [], "Check credential availability", [], [], .None))
+
+    out
+}
+
+/// Mirrors `KNOWN_COMMANDS` from src/cli/program.ts (24 names; includes alias `trending`,
+/// excludes `about`, matching the reference).
+pub fn known_commands() -> Set<str> {
+    let s: Set<str> = Set.new()
+    s.insert("tweet")
+    s.insert("reply")
+    s.insert("query-ids")
+    s.insert("read")
+    s.insert("replies")
+    s.insert("thread")
+    s.insert("search")
+    s.insert("mentions")
+    s.insert("bookmarks")
+    s.insert("unbookmark")
+    s.insert("follow")
+    s.insert("unfollow")
+    s.insert("following")
+    s.insert("followers")
+    s.insert("likes")
+    s.insert("lists")
+    s.insert("list-timeline")
+    s.insert("home")
+    s.insert("user-tweets")
+    s.insert("news")
+    s.insert("trending")
+    s.insert("help")
+    s.insert("whoami")
+    s.insert("check")
+    s
+}
+
+/// Finds a command by canonical name or alias.
+pub fn find_command(name: str) -> Option<CommandSpec> {
+    let all: Vec<CommandSpec> = commands()
+    for i in 0..all.len() {
+        if all[i].name == name {
+            return .Some(all[i].clone())
+        }
+        for a in 0..all[i].aliases.len() {
+            if all[i].aliases[a] == name {
+                return .Some(all[i].clone())
+            }
+        }
+    }
+    .None
+}
+
+priv fn find_option(specs: Vec<OptionSpec>, long: str) -> Option<OptionSpec> {
+    for i in 0..specs.len() {
+        if specs[i].long == long {
+            return .Some(specs[i].clone())
+        }
+    }
+    .None
+}
+
+priv fn find_short(specs: Vec<OptionSpec>, short: str) -> Option<OptionSpec> {
+    for i in 0..specs.len() {
+        match specs[i].short {
+            .Some(s) => {
+                if s == short {
+                    return .Some(specs[i].clone())
+                }
+            },
+            .None => (),
+        }
+    }
+    .None
+}
+
+priv fn find_char(s: str, ch: u8) -> Option<u64> {
+    for i in 0..s.len() {
+        if s.byte(i) == ch {
+            return .Some(i)
+        }
+    }
+    .None
+}
+
+priv fn option_specs_for(command: Option<CommandSpec>, long: str) -> Option<OptionSpec> {
+    match find_option(global_options(), long) {
+        .Some(s) => .Some(s),
+        .None => match command {
+            .Some(c) => find_option(c.options, long),
+            .None => .None,
+        },
+    }
+}
+
+priv fn short_specs_for(command: Option<CommandSpec>, short: str) -> Option<OptionSpec> {
+    match find_short(global_options(), short) {
+        .Some(s) => .Some(s),
+        .None => match command {
+            .Some(c) => find_short(c.options, short),
+            .None => .None,
+        },
+    }
+}
+
+priv fn apply_option(mut options: Map<str, str>, mut flags: Map<str, bool>, mut repeated: Map<str, Vec<str>>, spec: OptionSpec, value: Option<str>) -> Result<(), ParseError> {
+    match spec.value_name {
+        .None => {
+            match value {
+                .Some(_) => .Err(ParseError { message: "option '${spec.long}' does not take a value" }),
+                .None => {
+                    flags.insert(spec.canonical.clone(), !spec.negated)
+                    .Ok(())
+                },
+            }
+        },
+        .Some(_) => {
+            let v: str = match value {
+                .Some(x) => x.clone(),
+                .None => return .Err(ParseError { message: "option '${spec.long}' argument missing" }),
+            }
+            if spec.repeatable {
+                let list: Vec<str> = repeated.get_cloned(spec.canonical) ?? []
+                list.push(v)
+                repeated.insert(spec.canonical.clone(), list)
+            } else {
+                options.insert(spec.canonical.clone(), v)
+            }
+            .Ok(())
+        },
+    }
+}
+
+priv fn validate_positionals(cmd: CommandSpec, positionals: Vec<str>) -> Result<(), ParseError> {
+    let idx: u64 = 0
+    for a in 0..cmd.args.len() {
+        let arg: ArgSpec = cmd.args[a].clone()
+        if arg.variadic {
+            let remaining: u64 = positionals.len() - idx
+            if arg.required && remaining == 0 {
+                return .Err(ParseError { message: "missing required argument '${arg.name}'" })
+            }
+            idx = positionals.len()
+        } else if arg.required {
+            if idx >= positionals.len() {
+                return .Err(ParseError { message: "missing required argument '${arg.name}'" })
+            }
+            idx += 1
+        } else {
+            if idx < positionals.len() {
+                idx += 1
+            }
+        }
+    }
+    if idx < positionals.len() {
+        return .Err(ParseError { message: "too many arguments for '${cmd.name}'" })
+    }
+    .Ok(())
+}
+
+priv fn apply_defaults(mut options: Map<str, str>, mut flags: Map<str, bool>, cmd: CommandSpec, defaults: GlobalDefaults) -> () {
+    let all: Vec<OptionSpec> = []
+    for o in move global_options() { all.push(o) }
+    for i in 0..cmd.options.len() { all.push(cmd.options[i].clone()) }
+    for i in 0..all.len() {
+        let spec: OptionSpec = all[i].clone()
+        match spec.value_name {
+            .None => {
+                if !flags.contains(spec.canonical) {
+                    let d: bool = if spec.negated {
+                        true
+                    } else {
+                        match spec.default {
+                            .Some(v) => v == "true",
+                            .None => false,
+                        }
+                    }
+                    flags.insert(spec.canonical.clone(), d)
+                }
+            },
+            .Some(_) => {
+                if !spec.repeatable && !options.contains(spec.canonical) {
+                    match spec.default {
+                        .Some(d) => options.insert(spec.canonical.clone(), d),
+                        .None => (),
+                    }
+                }
+            },
+        }
+    }
+    if !options.contains("chrome_profile") {
+        match defaults.chrome_profile {
+            .Some(v) => options.insert("chrome_profile", v.clone()),
+            .None => (),
+        }
+    }
+    if !options.contains("chrome_profile_dir") {
+        match defaults.chrome_profile_dir {
+            .Some(v) => options.insert("chrome_profile_dir", v.clone()),
+            .None => (),
+        }
+    }
+    if !options.contains("firefox_profile") {
+        match defaults.firefox_profile {
+            .Some(v) => options.insert("firefox_profile", v.clone()),
+            .None => (),
+        }
+    }
+}
+
+/// Parses argv (without the program name) using the command registry.
+pub fn parse_args_with_defaults(args: Vec<str>, defaults: GlobalDefaults) -> Result<ParsedCommand, ParseError> {
+    let command: Option<CommandSpec> = .None
+    let positionals: Vec<str> = []
+    let options: Map<str, str> = Map.new()
+    let flags: Map<str, bool> = Map.new()
+    let repeated: Map<str, Vec<str>> = Map.new()
+    let help: bool = false
+    let version: bool = false
+    let after_dd: bool = false
+    let i: u64 = 0
+    while i < args.len() {
+        let tok: str = args[i].clone()
+        if !after_dd && tok == "--" {
+            after_dd = true
+            i += 1
+            continue
+        }
+        if !after_dd && (tok == "--help" || tok == "-h") {
+            help = true
+            i += 1
+            continue
+        }
+        if !after_dd && (tok == "--version" || tok == "-V") && command is .None {
+            version = true
+            i += 1
+            continue
+        }
+        if !after_dd && tok.starts_with("--") {
+            let eq: Option<u64> = find_char(tok, '=')
+            let name: str = match eq {
+                .Some(pos) => {
+                    let part: view str = tok[0..pos]
+                    part.to_owned()
+                },
+                .None => tok.clone(),
+            }
+            let inline_val: Option<str> = match eq {
+                .Some(pos) => {
+                    let part: view str = tok[pos + 1..]
+                    .Some(part.to_owned())
+                },
+                .None => .None,
+            }
+            let spec: OptionSpec = match option_specs_for(command, name) {
+                .Some(s) => s,
+                .None => return .Err(ParseError { message: "unknown option '${name}'" }),
+            }
+            match spec.value_name {
+                .Some(_) => {
+                    let val: str = match inline_val {
+                        .Some(v) => v,
+                        .None => {
+                            if i + 1 >= args.len() {
+                                return .Err(ParseError { message: "option '${name}' argument missing" })
+                            }
+                            i += 1
+                            args[i].clone()
+                        },
+                    }
+                    match apply_option(mut options, mut flags, mut repeated, spec, .Some(val)) {
+                        .Ok(()) => (),
+                        .Err(e) => return .Err(e),
+                    }
+                },
+                .None => {
+                    match apply_option(mut options, mut flags, mut repeated, spec, inline_val) {
+                        .Ok(()) => (),
+                        .Err(e) => return .Err(e),
+                    }
+                },
+            }
+            i += 1
+            continue
+        }
+        if !after_dd && tok.starts_with("-") && tok.len() > 1 {
+            let short_part: view str = tok[1..2]
+            let short: str = short_part.to_owned()
+            let spec: OptionSpec = match short_specs_for(command, short) {
+                .Some(s) => s,
+                .None => return .Err(ParseError { message: "unknown option '${tok}'" }),
+            }
+            match spec.value_name {
+                .Some(_) => {
+                    let rest: str = if tok.len() > 2 {
+                        let r: view str = tok[2..]
+                        r.to_owned()
+                    } else {
+                        ""
+                    }
+                    let val: str = if rest.len() > 0 {
+                        if rest.starts_with("=") {
+                            let r: view str = rest[1..]
+                            r.to_owned()
+                        } else {
+                            rest
+                        }
+                    } else {
+                        if i + 1 >= args.len() {
+                            return .Err(ParseError { message: "option '${spec.long}' argument missing" })
+                        }
+                        i += 1
+                        args[i].clone()
+                    }
+                    match apply_option(mut options, mut flags, mut repeated, spec, .Some(val)) {
+                        .Ok(()) => (),
+                        .Err(e) => return .Err(e),
+                    }
+                },
+                .None => {
+                    if tok.len() > 2 {
+                        return .Err(ParseError { message: "unknown option '${tok}'" })
+                    }
+                    match apply_option(mut options, mut flags, mut repeated, spec, .None) {
+                        .Ok(()) => (),
+                        .Err(e) => return .Err(e),
+                    }
+                },
+            }
+            i += 1
+            continue
+        }
+        match command {
+            .None => match find_command(tok) {
+                .Some(c) => {
+                    command = .Some(c)
+                    i += 1
+                    continue
+                },
+                .None => return .Err(ParseError { message: "unknown command '${tok}'" }),
+            },
+            .Some(_) => {
+                positionals.push(tok)
+                i += 1
+                continue
+            },
+        }
+    }
+    if help {
+        let name: str = match command {
+            .Some(c) => c.name,
+            .None => "",
+        }
+        return .Ok(ParsedCommand { command: name, positionals, options, flags, repeated, help: true, version: false })
+    }
+    if version {
+        return .Ok(ParsedCommand { command: "", positionals, options, flags, repeated, help: false, version: true })
+    }
+    let cmd: CommandSpec = match command {
+        .Some(c) => c,
+        .None => return .Err(ParseError { message: "missing command" }),
+    }
+    match validate_positionals(cmd, positionals) {
+        .Ok(()) => (),
+        .Err(e) => return .Err(e),
+    }
+    apply_defaults(mut options, mut flags, cmd, defaults)
+    .Ok(ParsedCommand {
+        command: cmd.name,
+        positionals,
+        options,
+        flags,
+        repeated,
+        help: false,
+        version: false,
+    })
+}
+
+pub fn parse_args(args: Vec<str>) -> Result<ParsedCommand, ParseError> {
+    parse_args_with_defaults(args, GlobalDefaults {})
+}
+
+/// Applies the `bird <tweet-id-or-url>` shorthand, then parses.
+pub fn parse_invocation(raw_args: Vec<str>) -> Result<ParsedCommand, ParseError> {
+    let inv = bloodybird.lib.cli_args.resolve_cli_invocation(raw_args, known_commands())
+    if inv.show_help {
+        return .Ok(ParsedCommand {
+            command: "",
+            positionals: [],
+            options: Map.new(),
+            flags: Map.new(),
+            repeated: Map.new(),
+            help: true,
+            version: false,
+        })
+    }
+    match inv.argv {
+        .Some(argv) => {
+            let rest: Vec<str> = []
+            for i in 2..argv.len() {
+                rest.push(argv[i].clone())
+            }
+            parse_args(rest)
+        },
+        .None => parse_args(raw_args),
+    }
+}
+
+priv fn option_term(spec: OptionSpec) -> str {
+    let out: str = "  "
+    match spec.short {
+        .Some(s) => {
+            out.push("-${s}, ")
+        },
+        .None => out.push("    "),
+    }
+    out.push(spec.long)
+    match spec.value_name {
+        .Some(vn) => out.push(" <${vn}>"),
+        .None => (),
+    }
+    out
+}
+
+priv fn option_line(spec: OptionSpec, colors: bloodybird.cli.colors.CliColors) -> str {
+    let term: str = option_term(spec)
+    let desc: str = spec.description.clone()
+    let with_default: str = match spec.default {
+        .Some(d) => {
+            if spec.value_name is .Some(_) || spec.long == "--fresh" {
+                "${desc} (default: ${d})"
+            } else {
+                desc
+            }
+        },
+        .None => desc,
+    }
+    "${colors.option(term)}  ${colors.muted(with_default)}"
+}
+
+priv fn arg_usage(arg: ArgSpec) -> str {
+    if arg.variadic {
+        "<${arg.name}...>"
+    } else if arg.required {
+        "<${arg.name}>"
+    } else {
+        "[${arg.name}]"
+    }
+}
+
+priv fn command_usage(cmd: CommandSpec) -> str {
+    let out: str = cmd.name.clone()
+    for i in 0..cmd.args.len() {
+        out.push(" ")
+        out.push(arg_usage(cmd.args[i].clone()))
+    }
+    out
+}
+
+/// Mirrors the root help text from `createProgram` (banner, commands, global options,
+/// examples, shortcuts, JSON output, config, env).
+pub fn render_root_help(version: str, colors: bloodybird.cli.colors.CliColors) -> str {
+    let out: str = ""
+    let banner: str = colors.banner("bird")
+    let muted_version: str = colors.muted(version)
+    let subtitle: str = colors.subtitle("— fast X CLI for tweeting, replying, and reading")
+    out.push("${banner} ${muted_version} ${subtitle}\n\n")
+    let usage_title: str = colors.section("Usage:")
+    out.push("${usage_title} bird [options] [command]\n\n")
+    out.push("Post tweets and replies via Twitter/X GraphQL API\n\n")
+    let options_title: str = colors.section("Options:")
+    out.push("${options_title}\n")
+    let globals: Vec<OptionSpec> = global_options()
+    for i in 0..globals.len() {
+        out.push("${option_line(globals[i].clone(), colors)}\n")
+    }
+    out.push("  -h, --help  display help for command\n")
+    out.push("  -V, --version  output the version number\n\n")
+    let commands_title: str = colors.section("Commands:")
+    out.push("${commands_title}\n")
+    let all: Vec<CommandSpec> = commands()
+    for i in 0..all.len() {
+        let c: CommandSpec = all[i].clone()
+        let mut_name: str = c.name.clone()
+        for a in 0..c.aliases.len() {
+            mut_name.push("|")
+            mut_name.push(c.aliases[a].clone())
+        }
+        let usage: str = command_usage(c)
+        let term: str = "  ${usage}"
+        let styled_term: str = colors.command(term)
+        let styled_desc: str = colors.muted(c.description)
+        out.push("${styled_term}  ${styled_desc}\n")
+    }
+    let examples_title: str = colors.section("Examples")
+    out.push("\n${examples_title}\n")
+    let ex1: str = colors.command("  bird whoami")
+    let ex1d: str = colors.muted("    Show the logged-in account via GraphQL cookies")
+    out.push("${ex1}\n${ex1d}\n\n")
+    let ex2: str = colors.command("  bird --firefox-profile default-release whoami")
+    let ex2d: str = colors.muted("    Use Firefox profile cookies")
+    out.push("${ex2}\n${ex2d}\n\n")
+    let ex3: str = colors.command("  bird tweet \"hello from bird\"")
+    let ex3d: str = colors.muted("    Send a tweet")
+    out.push("${ex3}\n${ex3d}\n\n")
+    let ex4: str = colors.command("  bird 1234567890123456789 --json")
+    let ex4d: str = colors.muted("    Read a tweet (ID or URL shorthand for `read`) and print JSON")
+    out.push("${ex4}\n${ex4d}\n\n")
+    let shortcuts_title: str = colors.section("Shortcuts")
+    out.push("${shortcuts_title}\n")
+    let sc: str = colors.command("  bird <tweet-id-or-url> [--json]")
+    let scd: str = colors.muted("    Shorthand for `bird read <tweet-id-or-url>`")
+    out.push("${sc}\n${scd}\n\n")
+    let json_title: str = colors.section("JSON Output")
+    out.push("${json_title}\n")
+    let json_opt: str = colors.option("--json")
+    let json_line: str = colors.muted("  Add ${json_opt} to: read, replies, thread, search, mentions, bookmarks, likes, following, followers, about, lists, list-timeline, user-tweets, query-ids")
+    out.push("${json_line}\n")
+    let json_full_opt: str = colors.option("--json-full")
+    let raw_arg: str = colors.argument("_raw")
+    let json_full_line: str = colors.muted("  Add ${json_full_opt} to include raw API response in ${raw_arg} field (tweet commands only)")
+    out.push("${json_full_line}\n")
+    let help_cmd: str = colors.command("bird <command> --help")
+    let help_hint: str = colors.muted("  (Run ${help_cmd} to see per-command flags.)")
+    out.push("${help_hint}\n\n")
+    let config_title: str = colors.section("Config")
+    out.push("${config_title}\n")
+    let global_path: str = colors.argument("~/.config/bird/config.json5")
+    let local_path: str = colors.argument("./.birdrc.json5")
+    let config_line: str = colors.muted("  Reads ${global_path} and ${local_path} (JSON5)")
+    out.push("${config_line}\n")
+    let config_fields: str = colors.muted("  Supports: chromeProfile, chromeProfileDir, firefoxProfile, cookieSource, cookieTimeoutMs, timeoutMs, quoteDepth")
+    out.push("${config_fields}\n\n")
+    let env_title: str = colors.section("Env")
+    out.push("${env_title}\n")
+    let env_no_color: str = colors.option("NO_COLOR")
+    let env_timeout: str = colors.option("BIRD_TIMEOUT_MS")
+    let env_cookie: str = colors.option("BIRD_COOKIE_TIMEOUT_MS")
+    let env_quote: str = colors.option("BIRD_QUOTE_DEPTH")
+    let env_line: str = colors.muted("  ${env_no_color}, ${env_timeout}, ${env_cookie}, ${env_quote}")
+    out.push("${env_line}\n")
+    out
+}
+
+/// Mirrors commander's subcommand help with global options shown.
+pub fn render_command_help(cmd: CommandSpec, colors: bloodybird.cli.colors.CliColors) -> str {
+    let out: str = ""
+    let usage: str = command_usage(cmd)
+    let usage_title: str = colors.section("Usage:")
+    out.push("${usage_title} bird ${usage} [options]\n\n")
+    out.push("${cmd.description}\n\n")
+    if cmd.args.len() > 0 {
+        let args_title: str = colors.section("Arguments:")
+        out.push("${args_title}\n")
+        for i in 0..cmd.args.len() {
+            let a: ArgSpec = cmd.args[i].clone()
+            let term: str = "  ${arg_usage(a)}"
+            let styled_term: str = colors.argument(term)
+            if a.description.len() > 0 {
+                let styled_desc: str = colors.muted(a.description)
+                out.push("${styled_term}  ${styled_desc}\n")
+            } else {
+                out.push("${styled_term}\n")
+            }
+        }
+        out.push("\n")
+    }
+    let options_title: str = colors.section("Options:")
+    out.push("${options_title}\n")
+    for i in 0..cmd.options.len() {
+        out.push("${option_line(cmd.options[i].clone(), colors)}\n")
+    }
+    let globals: Vec<OptionSpec> = global_options()
+    for i in 0..globals.len() {
+        out.push("${option_line(globals[i].clone(), colors)}\n")
+    }
+    out.push("  -h, --help  display help for command\n")
+    match cmd.help_after {
+        .Some(text) => {
+            let examples_title: str = colors.section("Command Examples")
+            out.push("\n${examples_title}\n")
+            out.push(text)
+            out.push("\n")
+        },
+        .None => (),
+    }
+    out
+}
+
+/// Mirrors the `help [command]` handler.
+pub fn render_help_for(name: Option<str>, version: str, colors: bloodybird.cli.colors.CliColors) -> Result<str, str> {
+    match name {
+        .None => .Ok(render_root_help(version, colors)),
+        .Some(n) => match find_command(n) {
+            .Some(c) => .Ok(render_command_help(c, colors)),
+            .None => .Err("Unknown command: ${n}"),
+        },
+    }
+}

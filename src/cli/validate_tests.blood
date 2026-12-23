@@ -1,0 +1,78 @@
+namespace bloodybird.cli.validate_tests
+
+test "validate: positive count defaults and rejects bad values" {
+    assert bloodybird.cli.validate.validate_positive_count(.None, 20) == .Ok(20)
+    assert bloodybird.cli.validate.validate_positive_count(.Some(""), 20) == .Ok(20)
+    assert bloodybird.cli.validate.validate_positive_count(.Some("5"), 20) == .Ok(5)
+    assert bloodybird.cli.validate.validate_positive_count(.Some("0"), 20) == .Err("Invalid --count. Expected a positive integer.")
+    assert bloodybird.cli.validate.validate_positive_count(.Some("abc"), 20) == .Err("Invalid --count. Expected a positive integer.")
+}
+
+test "validate: user-tweets count cap and max pages" {
+    assert bloodybird.cli.validate.validate_user_tweets_count(.None) == .Ok(20)
+    assert bloodybird.cli.validate.validate_user_tweets_count(.Some("200")) == .Ok(200)
+    assert bloodybird.cli.validate.validate_user_tweets_count(.Some("201")) == .Err("Invalid --count. Max 200 tweets per run (safety cap: 10 pages). Use --cursor to continue.")
+    assert bloodybird.cli.validate.validate_user_tweets_max_pages(.None) == .Ok(.None)
+    assert bloodybird.cli.validate.validate_user_tweets_max_pages(.Some("10")) == .Ok(.Some(10))
+    assert bloodybird.cli.validate.validate_user_tweets_max_pages(.Some("11")) == .Err("Invalid --max-pages. Expected a positive integer (max: 10).")
+    assert bloodybird.cli.validate.validate_user_tweets_max_pages(.Some("0")) == .Err("Invalid --max-pages. Expected a positive integer.")
+}
+
+test "validate: news count and tweets-per-item" {
+    assert bloodybird.cli.validate.validate_news_count(.None) == .Ok(10)
+    assert bloodybird.cli.validate.validate_news_count(.Some("0")) == .Err("--count must be a positive number")
+    assert bloodybird.cli.validate.validate_news_count(.Some("abc")) == .Err("--count must be a positive number")
+    assert bloodybird.cli.validate.validate_tweets_per_item(.None) == .Ok(5)
+    assert bloodybird.cli.validate.validate_tweets_per_item(.Some("0")) == .Err("--tweets-per-item must be a positive number")
+}
+
+test "validate: folder id, list id, handle, username, mentions user" {
+    assert bloodybird.cli.validate.validate_folder_id(.None) == .Ok(.None)
+    assert bloodybird.cli.validate.validate_folder_id(.Some("")) == .Ok(.None)
+    assert bloodybird.cli.validate.validate_folder_id(.Some("1976792203235119344")) == .Ok(.Some("1976792203235119344"))
+    assert bloodybird.cli.validate.validate_folder_id(.Some("https://x.com/i/bookmarks/1976792203235119344")) == .Ok(.Some("1976792203235119344"))
+    assert bloodybird.cli.validate.validate_folder_id(.Some("nope")) == .Err("Invalid --folder-id. Expected numeric ID or https://x.com/i/bookmarks/<id>.")
+
+    assert bloodybird.cli.validate.validate_list_id("1234567890123456789") == .Ok("1234567890123456789")
+    assert bloodybird.cli.validate.validate_list_id("https://x.com/i/lists/1234567890123456789") == .Ok("1234567890123456789")
+    assert bloodybird.cli.validate.validate_list_id("nope") == .Err("Invalid list ID or URL. Expected numeric ID or https://x.com/i/lists/<id>.")
+
+    assert bloodybird.cli.validate.validate_handle("@steipete") == .Ok("steipete")
+    assert bloodybird.cli.validate.validate_handle("bad-handle") == .Err("Invalid handle: bad-handle")
+    assert bloodybird.cli.validate.validate_username("@steipete") == .Ok("steipete")
+    assert bloodybird.cli.validate.validate_username("bad-handle") == .Err("Invalid username: bad-handle")
+
+    assert bloodybird.cli.validate.validate_mentions_user(.None) == .Ok(.None)
+    assert bloodybird.cli.validate.validate_mentions_user(.Some("@steipete")) == .Ok(.Some("@steipete"))
+    assert bloodybird.cli.validate.validate_mentions_user(.Some("bad-handle")) == .Err(bloodybird.lib.normalize_handle.INVALID_USER_HANDLE_ERROR)
+}
+
+test "validate: max-pages requirements" {
+    assert bloodybird.cli.validate.validate_max_pages_requires_pagination(.None, false) is .Ok(_)
+    assert bloodybird.cli.validate.validate_max_pages_requires_pagination(.Some(2), true) is .Ok(_)
+    let bad1 = bloodybird.cli.validate.validate_max_pages_requires_pagination(.Some(2), false)
+    if bad1 is .Err(e) { assert e == "--max-pages requires --all or --cursor." } else { assert false }
+    let bad2 = bloodybird.cli.validate.validate_max_pages_requires_all(.Some(2), false)
+    if bad2 is .Err(e) { assert e == "--max-pages requires --all." } else { assert false }
+    assert bloodybird.cli.validate.validate_max_pages_requires_all(.Some(2), true) is .Ok(_)
+}
+
+test "validate property: positive counts round-trip" {
+    verify.property(.{ seed: 231u64, trials: 150u64, name: "validate_count" }) { mut t =>
+        let n: u64 = t.uint_span(1u64, 1_000_000u64)
+        bloodybird.cli.validate.validate_positive_count(.Some("${n}"), 20) == .Ok(n)
+    }
+}
+
+test "validate property: valid handles normalize" {
+    verify.property(.{ seed: 232u64, trials: 150u64, name: "validate_handle" }) { mut t =>
+        let palette: str = "abcXYZ019_"
+        let n: u64 = t.uint_span(1u64, 15u64)
+        let handle: str = ""
+        for _ in 0..n {
+            let idx: u64 = t.uint_span(0u64, 9u64)
+            handle.push(palette[idx..idx + 1u64])
+        }
+        bloodybird.cli.validate.validate_handle("@${handle}") == .Ok(handle)
+    }
+}
