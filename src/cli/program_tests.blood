@@ -1,29 +1,29 @@
-namespace bloodybird.cli.program_tests
+namespace bird.cli.program_tests
 
-fn plain_colors() -> bloodybird.cli.colors.CliColors {
-    bloodybird.cli.colors.CliColors { enabled: false }
+fn plain_colors() -> bird.cli.colors.CliColors {
+    bird.cli.colors.CliColors { enabled: false }
 }
 
 fn root_help() -> str {
-    match bloodybird.cli.program.render_help_for(.None, "0.8.0", plain_colors()) {
+    match bird.cli.program.render_help_for(.None, "0.8.0", plain_colors()) {
         .Ok(s) => s,
         .Err(_) => "",
     }
 }
 
 fn cmd_help(name: str) -> str {
-    match bloodybird.cli.program.render_help_for(.Some(name.clone()), "0.8.0", plain_colors()) {
+    match bird.cli.program.render_help_for(.Some(name.clone()), "0.8.0", plain_colors()) {
         .Ok(s) => s,
         .Err(_) => "",
     }
 }
 
-fn parse_ok(args: Vec<str>) -> bloodybird.cli.program.ParsedCommand {
-    match bloodybird.cli.program.parse_args(args) {
+fn parse_ok(args: Vec<str>) -> bird.cli.program.ParsedCommand {
+    match bird.cli.program.parse_args(args) {
         .Ok(p) => p,
         .Err(e) => {
             assert false
-            bloodybird.cli.program.ParsedCommand {
+            bird.cli.program.ParsedCommand {
                 command: "",
                 positionals: [],
                 options: Map.new(),
@@ -37,22 +37,22 @@ fn parse_ok(args: Vec<str>) -> bloodybird.cli.program.ParsedCommand {
 }
 
 fn parse_err(args: Vec<str>) -> str {
-    match bloodybird.cli.program.parse_args(args) {
+    match bird.cli.program.parse_args(args) {
         .Ok(_) => "",
         .Err(e) => e.message,
     }
 }
 
 test "program: registry has 24 commands and 24 known command names" {
-    let all = bloodybird.cli.program.commands()
+    let all = bird.cli.program.commands()
     assert all.len() == 24
-    assert bloodybird.cli.program.known_commands().len() == 24
-    assert bloodybird.cli.program.find_command("read") is .Some(c) && c.name == "read"
-    assert bloodybird.cli.program.find_command("trending") is .Some(c) && c.name == "news"
-    assert bloodybird.cli.program.find_command("about") is .Some(c) && c.name == "about"
-    assert !bloodybird.cli.program.known_commands().contains("about")
-    assert bloodybird.cli.program.known_commands().contains("trending")
-    assert bloodybird.cli.program.find_command("nope") == .None
+    assert bird.cli.program.known_commands().len() == 24
+    assert bird.cli.program.find_command("read") is .Some(c) && c.name == "read"
+    assert bird.cli.program.find_command("trending") is .Some(c) && c.name == "news"
+    assert bird.cli.program.find_command("about") is .Some(c) && c.name == "about"
+    assert !bird.cli.program.known_commands().contains("about")
+    assert bird.cli.program.known_commands().contains("trending")
+    assert bird.cli.program.find_command("nope") == .None
 }
 
 test "program: root help mentions shorthand, json, and user commands" {
@@ -90,7 +90,7 @@ test "program: search help shows json-full" {
 }
 
 test "program: help for unknown command errors" {
-    match bloodybird.cli.program.render_help_for(.Some("nope"), "0.8.0", plain_colors()) {
+    match bird.cli.program.render_help_for(.Some("nope"), "0.8.0", plain_colors()) {
         .Ok(_) => assert false,
         .Err(e) => assert e == "Unknown command: nope",
     }
@@ -190,12 +190,12 @@ test "program: defaults match the reference commands" {
 }
 
 test "program: global defaults from config apply unless overridden" {
-    let defaults = bloodybird.cli.program.GlobalDefaults {
+    let defaults = bird.cli.program.GlobalDefaults {
         chrome_profile: .Some("Default"),
         chrome_profile_dir: .Some("/tmp/Chrome"),
         firefox_profile: .Some("default-release"),
     }
-    let p = match bloodybird.cli.program.parse_args_with_defaults(["read", "123"], defaults) {
+    let p = match bird.cli.program.parse_args_with_defaults(["read", "123"], defaults) {
         .Ok(p) => p,
         .Err(_) => {
             assert false
@@ -206,7 +206,7 @@ test "program: global defaults from config apply unless overridden" {
     assert p.value("chrome_profile_dir") == .Some("/tmp/Chrome")
     assert p.value("firefox_profile") == .Some("default-release")
 
-    let q = match bloodybird.cli.program.parse_args_with_defaults(["read", "123", "--chrome-profile", "Work"], defaults) {
+    let q = match bird.cli.program.parse_args_with_defaults(["read", "123", "--chrome-profile", "Work"], defaults) {
         .Ok(p) => p,
         .Err(_) => {
             assert false
@@ -252,7 +252,7 @@ test "program: parse errors" {
 }
 
 test "program: shorthand rewrites bare tweet URL and ID to read" {
-    let a = match bloodybird.cli.program.parse_invocation(["https://x.com/user/status/1234567890"]) {
+    let a = match bird.cli.program.parse_invocation(["https://x.com/user/status/1234567890"]) {
         .Ok(p) => p,
         .Err(_) => {
             assert false
@@ -262,7 +262,7 @@ test "program: shorthand rewrites bare tweet URL and ID to read" {
     assert a.command == "read"
     assert a.positional(0) == .Some("https://x.com/user/status/1234567890")
 
-    let b = match bloodybird.cli.program.parse_invocation(["1234567890123456789", "--json"]) {
+    let b = match bird.cli.program.parse_invocation(["1234567890123456789", "--json"]) {
         .Ok(p) => p,
         .Err(_) => {
             assert false
@@ -273,7 +273,7 @@ test "program: shorthand rewrites bare tweet URL and ID to read" {
     assert b.positional(0) == .Some("1234567890123456789")
     assert b.flag("json")
 
-    let c = match bloodybird.cli.program.parse_invocation(["--plain", "https://x.com/user/status/1234567890"]) {
+    let c = match bird.cli.program.parse_invocation(["--plain", "https://x.com/user/status/1234567890"]) {
         .Ok(p) => p,
         .Err(_) => {
             assert false
@@ -283,7 +283,7 @@ test "program: shorthand rewrites bare tweet URL and ID to read" {
     assert c.command == "read"
     assert c.flag("plain")
 
-    let d = match bloodybird.cli.program.parse_invocation([]) {
+    let d = match bird.cli.program.parse_invocation([]) {
         .Ok(p) => p,
         .Err(_) => {
             assert false
@@ -292,7 +292,7 @@ test "program: shorthand rewrites bare tweet URL and ID to read" {
     }
     assert d.help
 
-    let e = match bloodybird.cli.program.parse_invocation(["read", "https://x.com/user/status/1234567890"]) {
+    let e = match bird.cli.program.parse_invocation(["read", "https://x.com/user/status/1234567890"]) {
         .Ok(p) => p,
         .Err(_) => {
             assert false
@@ -301,7 +301,7 @@ test "program: shorthand rewrites bare tweet URL and ID to read" {
     }
     assert e.command == "read"
 
-    match bloodybird.cli.program.parse_invocation(["https://example.com"]) {
+    match bird.cli.program.parse_invocation(["https://example.com"]) {
         .Ok(_) => assert false,
         .Err(err) => assert err.message == "unknown command 'https://example.com'",
     }
@@ -316,7 +316,7 @@ test "program: repeatable options accumulate" {
 
 test "program property: every command parses with its required arguments" {
     verify.property(.{ seed: 241u64, trials: 100u64, name: "program_all_commands" }) { mut t =>
-        let all = bloodybird.cli.program.commands()
+        let all = bird.cli.program.commands()
         let idx: u64 = t.uint_span(0u64, all.len() - 1u64)
         let cmd = all[idx].clone()
         let args: Vec<str> = []
@@ -326,7 +326,7 @@ test "program property: every command parses with its required arguments" {
                 args.push("x")
             }
         }
-        match bloodybird.cli.program.parse_args(args) {
+        match bird.cli.program.parse_args(args) {
             .Ok(p) => p.command == cmd.name,
             .Err(_) => false,
         }
@@ -336,7 +336,7 @@ test "program property: every command parses with its required arguments" {
 test "program property: count values round-trip through search" {
     verify.property(.{ seed: 242u64, trials: 100u64, name: "program_count_roundtrip" }) { mut t =>
         let n: u64 = t.uint_span(1u64, 1000u64)
-        match bloodybird.cli.program.parse_args(["search", "q", "-n", "${n}"]) {
+        match bird.cli.program.parse_args(["search", "q", "-n", "${n}"]) {
             .Ok(p) => p.value("count") == .Some("${n}"),
             .Err(_) => false,
         }
@@ -385,22 +385,22 @@ test "program: commander parse precedence for help, version, and eager errors" {
 }
 
 test "program: leading -- is stripped before invocation resolution" {
-    let v = match bloodybird.cli.program.parse_invocation(["--", "--version"]) {
+    let v = match bird.cli.program.parse_invocation(["--", "--version"]) {
         .Ok(p) => p,
         .Err(_) => parse_ok(["read", "x"]),
     }
     assert v.version
-    let h = match bloodybird.cli.program.parse_invocation(["--", "--help"]) {
+    let h = match bird.cli.program.parse_invocation(["--", "--help"]) {
         .Ok(p) => p,
         .Err(_) => parse_ok(["read", "x"]),
     }
     assert h.help && h.command == ""
-    let r = match bloodybird.cli.program.parse_invocation(["--", "read", "123"]) {
+    let r = match bird.cli.program.parse_invocation(["--", "read", "123"]) {
         .Ok(p) => p,
         .Err(_) => parse_ok(["read", "x"]),
     }
     assert r.command == "read" && r.positional(0) == .Some("123")
-    let e = match bloodybird.cli.program.parse_invocation(["--"]) {
+    let e = match bird.cli.program.parse_invocation(["--"]) {
         .Ok(p) => p,
         .Err(_) => parse_ok(["read", "x"]),
     }
@@ -408,15 +408,15 @@ test "program: leading -- is stripped before invocation resolution" {
 }
 
 test "program: root help error when no command and no unknown args" {
-    match bloodybird.cli.program.parse_args(["--plain"]) {
+    match bird.cli.program.parse_args(["--plain"]) {
         .Ok(p) => assert p.help && p.help_error,
         .Err(_) => assert false,
     }
-    match bloodybird.cli.program.parse_args(["--auth-token", "x"]) {
+    match bird.cli.program.parse_args(["--auth-token", "x"]) {
         .Ok(p) => assert p.help && p.help_error,
         .Err(_) => assert false,
     }
-    match bloodybird.cli.program.parse_args(["--plain", "--help"]) {
+    match bird.cli.program.parse_args(["--plain", "--help"]) {
         .Ok(p) => assert p.help && !p.help_error,
         .Err(_) => assert false,
     }
@@ -444,11 +444,11 @@ test "program: cookie-source normalizes values and rejects invalid eagerly" {
 }
 
 test "program: help command matches canonical names only" {
-    match bloodybird.cli.program.render_help_for(.Some("trending"), "0.8.0", plain_colors()) {
+    match bird.cli.program.render_help_for(.Some("trending"), "0.8.0", plain_colors()) {
         .Ok(_) => assert false,
         .Err(e) => assert e == "Unknown command: trending",
     }
-    match bloodybird.cli.program.render_help_for(.Some("news"), "0.8.0", plain_colors()) {
+    match bird.cli.program.render_help_for(.Some("news"), "0.8.0", plain_colors()) {
         .Ok(s) => assert s.contains("Usage: bird news|trending [options]"),
         .Err(_) => assert false,
     }

@@ -1,78 +1,78 @@
-namespace bloodybird.lib.jsnum_tests
+namespace bird.lib.jsnum_tests
 
 test "jsnum: parse_int_prefix matches JS parseInt radix 10" {
-    assert bloodybird.lib.jsnum.parse_int_prefix("42") == .Some(42)
-    assert bloodybird.lib.jsnum.parse_int_prefix("  42") == .Some(42)
-    assert bloodybird.lib.jsnum.parse_int_prefix("+42") == .Some(42)
-    assert bloodybird.lib.jsnum.parse_int_prefix("-42") == .Some(-42)
-    assert bloodybird.lib.jsnum.parse_int_prefix("12abc") == .Some(12)
-    assert bloodybird.lib.jsnum.parse_int_prefix("1.9") == .Some(1)
-    assert bloodybird.lib.jsnum.parse_int_prefix("007") == .Some(7)
-    assert bloodybird.lib.jsnum.parse_int_prefix("0x10") == .Some(0)
-    assert bloodybird.lib.jsnum.parse_int_prefix("") == .None
-    assert bloodybird.lib.jsnum.parse_int_prefix("abc") == .None
-    assert bloodybird.lib.jsnum.parse_int_prefix("-") == .None
+    assert bird.lib.jsnum.parse_int_prefix("42") == .Some(42)
+    assert bird.lib.jsnum.parse_int_prefix("  42") == .Some(42)
+    assert bird.lib.jsnum.parse_int_prefix("+42") == .Some(42)
+    assert bird.lib.jsnum.parse_int_prefix("-42") == .Some(-42)
+    assert bird.lib.jsnum.parse_int_prefix("12abc") == .Some(12)
+    assert bird.lib.jsnum.parse_int_prefix("1.9") == .Some(1)
+    assert bird.lib.jsnum.parse_int_prefix("007") == .Some(7)
+    assert bird.lib.jsnum.parse_int_prefix("0x10") == .Some(0)
+    assert bird.lib.jsnum.parse_int_prefix("") == .None
+    assert bird.lib.jsnum.parse_int_prefix("abc") == .None
+    assert bird.lib.jsnum.parse_int_prefix("-") == .None
 }
 
 test "jsnum: parse_number matches JS Number for config/env values" {
-    assert bloodybird.lib.jsnum.parse_number("42") == .Some(42.0)
-    assert bloodybird.lib.jsnum.parse_number(" 42 ") == .Some(42.0)
-    assert bloodybird.lib.jsnum.parse_number("1.5") == .Some(1.5)
-    assert bloodybird.lib.jsnum.parse_number("1e3") == .Some(1000.0)
-    assert bloodybird.lib.jsnum.parse_number("0x10") == .Some(16.0)
-    assert bloodybird.lib.jsnum.parse_number("") == .Some(0.0)
-    assert bloodybird.lib.jsnum.parse_number("   ") == .Some(0.0)
-    assert bloodybird.lib.jsnum.parse_number("Infinity") == .Some(std.f64.INFINITY)
-    assert bloodybird.lib.jsnum.parse_number("-Infinity") == .Some(std.f64.NEG_INFINITY)
-    assert bloodybird.lib.jsnum.parse_number("NaN") == .None
-    assert bloodybird.lib.jsnum.parse_number("12abc") == .None
+    assert bird.lib.jsnum.parse_number("42") == .Some(42.0)
+    assert bird.lib.jsnum.parse_number(" 42 ") == .Some(42.0)
+    assert bird.lib.jsnum.parse_number("1.5") == .Some(1.5)
+    assert bird.lib.jsnum.parse_number("1e3") == .Some(1000.0)
+    assert bird.lib.jsnum.parse_number("0x10") == .Some(16.0)
+    assert bird.lib.jsnum.parse_number("") == .Some(0.0)
+    assert bird.lib.jsnum.parse_number("   ") == .Some(0.0)
+    assert bird.lib.jsnum.parse_number("Infinity") == .Some(std.f64.INFINITY)
+    assert bird.lib.jsnum.parse_number("-Infinity") == .Some(std.f64.NEG_INFINITY)
+    assert bird.lib.jsnum.parse_number("NaN") == .None
+    assert bird.lib.jsnum.parse_number("12abc") == .None
 }
 
 test "jsnum property: integer strings round-trip" {
     verify.property(.{ seed: 271u64, trials: 150u64, name: "jsnum_int" }) { mut t =>
         let n: u64 = t.uint_span(0u64, 1_000_000u64)
-        bloodybird.lib.jsnum.parse_int_prefix("${n}") == .Some(n.to_i64())
+        bird.lib.jsnum.parse_int_prefix("${n}") == .Some(n.to_i64())
     }
 }
 
 test "jsnum property: decimal numbers round-trip" {
     verify.property(.{ seed: 272u64, trials: 150u64, name: "jsnum_number" }) { mut t =>
         let n: u64 = t.uint_span(0u64, 1_000_000u64)
-        bloodybird.lib.jsnum.parse_number("${n}") == .Some(n.to_f64())
+        bird.lib.jsnum.parse_number("${n}") == .Some(n.to_f64())
     }
 }
 
 test "jsnum: number_to_string matches JS String(number)" {
-    assert bloodybird.lib.jsnum.number_to_string(0.0) == "0"
-    assert bloodybird.lib.jsnum.number_to_string(-0.0) == "0"
-    assert bloodybird.lib.jsnum.number_to_string(226.0) == "226"
-    assert bloodybird.lib.jsnum.number_to_string(-5.0) == "-5"
-    assert bloodybird.lib.jsnum.number_to_string(1.5) == "1.5"
-    assert bloodybird.lib.jsnum.number_to_string(1234567890123.0) == "1234567890123"
-    assert bloodybird.lib.jsnum.number_to_string(std.f64.INFINITY) == "Infinity"
-    assert bloodybird.lib.jsnum.number_to_string(std.f64.NEG_INFINITY) == "-Infinity"
-    assert bloodybird.lib.jsnum.number_to_string(std.f64.NAN) == "NaN"
+    assert bird.lib.jsnum.number_to_string(0.0) == "0"
+    assert bird.lib.jsnum.number_to_string(-0.0) == "0"
+    assert bird.lib.jsnum.number_to_string(226.0) == "226"
+    assert bird.lib.jsnum.number_to_string(-5.0) == "-5"
+    assert bird.lib.jsnum.number_to_string(1.5) == "1.5"
+    assert bird.lib.jsnum.number_to_string(1234567890123.0) == "1234567890123"
+    assert bird.lib.jsnum.number_to_string(std.f64.INFINITY) == "Infinity"
+    assert bird.lib.jsnum.number_to_string(std.f64.NEG_INFINITY) == "-Infinity"
+    assert bird.lib.jsnum.number_to_string(std.f64.NAN) == "NaN"
 }
 
 test "jsnum: number_to_string matches JS exponent thresholds and formatting" {
-    assert bloodybird.lib.jsnum.number_to_string(1e21) == "1e+21"
-    assert bloodybird.lib.jsnum.number_to_string(1.2345678901234568e+21) == "1.2345678901234568e+21"
-    assert bloodybird.lib.jsnum.number_to_string(1e20) == "100000000000000000000"
-    assert bloodybird.lib.jsnum.number_to_string(123456789012345678901.0) == "123456789012345680000"
-    assert bloodybird.lib.jsnum.number_to_string(1.5e20) == "150000000000000000000"
-    assert bloodybird.lib.jsnum.number_to_string(1e-6) == "0.000001"
-    assert bloodybird.lib.jsnum.number_to_string(1.23e-6) == "0.00000123"
-    assert bloodybird.lib.jsnum.number_to_string(1e-7) == "1e-7"
-    assert bloodybird.lib.jsnum.number_to_string(1.5e-7) == "1.5e-7"
-    assert bloodybird.lib.jsnum.number_to_string(-1e21) == "-1e+21"
-    assert bloodybird.lib.jsnum.number_to_string(-1e-6) == "-0.000001"
-    assert bloodybird.lib.jsnum.number_to_string(1.7976931348623157e308) == "1.7976931348623157e+308"
-    assert bloodybird.lib.jsnum.number_to_string(5e-324) == "5e-324"
+    assert bird.lib.jsnum.number_to_string(1e21) == "1e+21"
+    assert bird.lib.jsnum.number_to_string(1.2345678901234568e+21) == "1.2345678901234568e+21"
+    assert bird.lib.jsnum.number_to_string(1e20) == "100000000000000000000"
+    assert bird.lib.jsnum.number_to_string(123456789012345678901.0) == "123456789012345680000"
+    assert bird.lib.jsnum.number_to_string(1.5e20) == "150000000000000000000"
+    assert bird.lib.jsnum.number_to_string(1e-6) == "0.000001"
+    assert bird.lib.jsnum.number_to_string(1.23e-6) == "0.00000123"
+    assert bird.lib.jsnum.number_to_string(1e-7) == "1e-7"
+    assert bird.lib.jsnum.number_to_string(1.5e-7) == "1.5e-7"
+    assert bird.lib.jsnum.number_to_string(-1e21) == "-1e+21"
+    assert bird.lib.jsnum.number_to_string(-1e-6) == "-0.000001"
+    assert bird.lib.jsnum.number_to_string(1.7976931348623157e308) == "1.7976931348623157e+308"
+    assert bird.lib.jsnum.number_to_string(5e-324) == "5e-324"
 }
 
 @budget(max_heap_allocs: 0)
 priv fn check_zero_alloc_parse_int() -> bool {
-    bloodybird.lib.jsnum.parse_int_prefix("  -42x") == .Some(-42) && bloodybird.lib.jsnum.parse_int_prefix("nope") == .None && bloodybird.lib.jsnum.parse_int_prefix("999999999999999999999999") == .Some(std.i64.MAX)
+    bird.lib.jsnum.parse_int_prefix("  -42x") == .Some(-42) && bird.lib.jsnum.parse_int_prefix("nope") == .None && bird.lib.jsnum.parse_int_prefix("999999999999999999999999") == .Some(std.i64.MAX)
 }
 
 test "jsnum: parse_int_prefix allocates nothing" {

@@ -1,11 +1,11 @@
-namespace bloodybird.cli.colors_tests
+namespace bird.cli.colors_tests
 
-priv fn cfg(plain: bool, emoji: bool, color: bool, hyperlinks: bool) -> bloodybird.lib.output.OutputConfig {
-    bloodybird.lib.output.OutputConfig { plain, emoji, color, hyperlinks }
+priv fn cfg(plain: bool, emoji: bool, color: bool, hyperlinks: bool) -> bird.lib.output.OutputConfig {
+    bird.lib.output.OutputConfig { plain, emoji, color, hyperlinks }
 }
 
 test "colors: disabled returns text unchanged" {
-    let c = bloodybird.cli.colors.CliColors { enabled: false }
+    let c = bird.cli.colors.CliColors { enabled: false }
     assert c.banner("bird") == "bird"
     assert c.muted("x") == "x"
     assert c.command("read") == "read"
@@ -14,7 +14,7 @@ test "colors: disabled returns text unchanged" {
 }
 
 test "colors: enabled wraps with ANSI codes" {
-    let c = bloodybird.cli.colors.CliColors { enabled: true }
+    let c = bird.cli.colors.CliColors { enabled: true }
     assert c.banner("bird") == "\x1b[1m\x1b[34mbird\x1b[22m\x1b[39m"
     assert c.muted("x") == "\x1b[90mx\x1b[39m"
     assert c.accent("ok") == "\x1b[32mok\x1b[39m"
@@ -22,14 +22,14 @@ test "colors: enabled wraps with ANSI codes" {
 
 test "colors: status and label prefixes respect plain/color" {
     let plain = cfg(true, false, false, false)
-    assert bloodybird.cli.colors.status_prefix_colored(bloodybird.lib.output.StatusKind.Ok, plain) == "[ok] "
-    assert bloodybird.cli.colors.label_prefix_colored(bloodybird.lib.output.LabelKind.Url, plain) == "url: "
+    assert bird.cli.colors.status_prefix_colored(bird.lib.output.StatusKind.Ok, plain) == "[ok] "
+    assert bird.cli.colors.label_prefix_colored(bird.lib.output.LabelKind.Url, plain) == "url: "
 
     let no_color = cfg(false, true, false, false)
-    assert bloodybird.cli.colors.status_prefix_colored(bloodybird.lib.output.StatusKind.Ok, no_color) == "✅ "
+    assert bird.cli.colors.status_prefix_colored(bird.lib.output.StatusKind.Ok, no_color) == "✅ "
 
     let color = cfg(false, true, true, false)
-    assert bloodybird.cli.colors.status_prefix_colored(bloodybird.lib.output.StatusKind.Ok, color) == "\x1b[32m✅ \x1b[39m"
-    assert bloodybird.cli.colors.status_prefix_colored(bloodybird.lib.output.StatusKind.Err, color) == "\x1b[31m❌ \x1b[39m"
-    assert bloodybird.cli.colors.label_prefix_colored(bloodybird.lib.output.LabelKind.Url, color) == "\x1b[36m🔗 \x1b[39m"
+    assert bird.cli.colors.status_prefix_colored(bird.lib.output.StatusKind.Ok, color) == "\x1b[32m✅ \x1b[39m"
+    assert bird.cli.colors.status_prefix_colored(bird.lib.output.StatusKind.Err, color) == "\x1b[31m❌ \x1b[39m"
+    assert bird.cli.colors.label_prefix_colored(bird.lib.output.LabelKind.Url, color) == "\x1b[36m🔗 \x1b[39m"
 }

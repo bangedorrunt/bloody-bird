@@ -1,4 +1,4 @@
-namespace bloodybird.data.query_ids
+namespace bird.data.query_ids
 
 /// Number of baked GraphQL query IDs (matches src/lib/query-ids.json).
 pub const QUERY_ID_COUNT: u64 = 18

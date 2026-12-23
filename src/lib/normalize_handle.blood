@@ -1,4 +1,4 @@
-namespace bloodybird.lib.normalize_handle
+namespace bird.lib.normalize_handle
 
 /// Normalizes an X/Twitter handle: trims, strips one leading `@`, validates
 /// `[A-Za-z0-9_]{1,15}`. Returns None for empty or invalid input.
@@ -21,7 +21,7 @@ pub fn normalize_handle(input: Option<str>) -> Option<str> {
         return .None
     }
     for i in 0..handle.len() {
-        if !bloodybird.lib.ascii.is_word(handle.byte(i)) {
+        if !bird.lib.ascii.is_word(handle.byte(i)) {
             return .None
         }
     }

@@ -1,4 +1,4 @@
-namespace bloodybird.lib.twitter_client_read
+namespace bird.lib.twitter_client_read
 
 // Shared read-side helpers for the GraphQL GET/POST operation modules: JSON navigation,
 // URL encoding, HTTP over the Transport seam, 404-refresh retry, and cursor pagination.
@@ -421,10 +421,10 @@ pub fn is_ok(status: u16) -> bool {
 }
 
 pub fn prefix_200(text: str) -> str {
-    if bloodybird.lib.jsstr.utf16_len(text.clone()) <= 200 {
+    if bird.lib.jsstr.utf16_len(text.clone()) <= 200 {
         return text.clone()
     }
-    bloodybird.lib.jsstr.utf16_prefix(text, 200)
+    bird.lib.jsstr.utf16_prefix(text, 200)
 }
 
 pub fn http_error_message(status: u16, body: str) -> str {
@@ -464,43 +464,43 @@ pub fn set_header(headers: Vec<(str, str)>, name: str, value: str) -> Vec<(str, 
     out
 }
 
-pub fn http_send(client: bloodybird.lib.twitter_client_base.TwitterClient, req: bloodybird.lib.transport.TransportRequest) -> HttpOutcome needs { bloodybird.lib.transport.Transport } {
-    let response: bloodybird.lib.transport.TransportResponse = try {
-        bloodybird.lib.twitter_client_base.fetch_with_timeout(client, req)?
+pub fn http_send(client: bird.lib.twitter_client_base.TwitterClient, req: bird.lib.transport.TransportRequest) -> HttpOutcome needs { bird.lib.transport.Transport } {
+    let response: bird.lib.transport.TransportResponse = try {
+        bird.lib.twitter_client_base.fetch_with_timeout(client, req)?
     } catch {
-        e => return HttpOutcome.Err { message: bloodybird.lib.twitter_client_base.transport_error_message(e) },
+        e => return HttpOutcome.Err { message: bird.lib.twitter_client_base.transport_error_message(e) },
     }
     HttpOutcome.Ok { status: response.status, body: response.body, headers: response.headers }
 }
 
-pub fn http_get(client: bloodybird.lib.twitter_client_base.TwitterClient, url: str) -> HttpOutcome needs { bloodybird.lib.transport.Transport, std.sys.Random } {
-    let headers: Vec<(str, str)> = bloodybird.lib.twitter_client_base.get_headers(client.clone())
-    let req: bloodybird.lib.transport.TransportRequest = bloodybird.lib.transport.TransportRequest {
+pub fn http_get(client: bird.lib.twitter_client_base.TwitterClient, url: str) -> HttpOutcome needs { bird.lib.transport.Transport, std.sys.Random } {
+    let headers: Vec<(str, str)> = bird.lib.twitter_client_base.get_headers(client.clone())
+    let req: bird.lib.transport.TransportRequest = bird.lib.transport.TransportRequest {
         method: "GET",
         url: url.clone(),
         headers,
-        body: bloodybird.lib.transport.TransportBody.Empty,
+        body: bird.lib.transport.TransportBody.Empty,
         timeout_ms: .None,
     }
     http_send(client, req)
 }
 
 pub fn http_post_json(
-    client: bloodybird.lib.twitter_client_base.TwitterClient,
+    client: bird.lib.twitter_client_base.TwitterClient,
     url: str,
     body: str,
     extra_headers: Vec<(str, str)>,
-) -> HttpOutcome needs { bloodybird.lib.transport.Transport, std.sys.Random } {
-    let headers: Vec<(str, str)> = bloodybird.lib.twitter_client_base.get_headers(client.clone())
+) -> HttpOutcome needs { bird.lib.transport.Transport, std.sys.Random } {
+    let headers: Vec<(str, str)> = bird.lib.twitter_client_base.get_headers(client.clone())
     let mut_headers: Vec<(str, str)> = headers
     for i in 0..extra_headers.len() {
         mut_headers = set_header(mut_headers, extra_headers[i].0.clone(), extra_headers[i].1.clone())
     }
-    let req: bloodybird.lib.transport.TransportRequest = bloodybird.lib.transport.TransportRequest {
+    let req: bird.lib.transport.TransportRequest = bird.lib.transport.TransportRequest {
         method: "POST",
         url: url.clone(),
         headers: mut_headers,
-        body: bloodybird.lib.transport.TransportBody.Json(body.clone()),
+        body: bird.lib.transport.TransportBody.Json(body.clone()),
         timeout_ms: .None,
     }
     http_send(client, req)
@@ -532,9 +532,9 @@ fn is_retryable_status(status: u16) -> bool {
 /// Mirrors `fetchWithRetry`: up to 2 retries on 429/500/502/503/504 with Retry-After
 /// delta-seconds or exponential backoff plus jitter.
 pub fn fetch_with_retry(
-    client: bloodybird.lib.twitter_client_base.TwitterClient,
-    req: bloodybird.lib.transport.TransportRequest,
-) -> HttpOutcome needs { bloodybird.lib.transport.Transport, std.sys.Clock, std.sys.Random } {
+    client: bird.lib.twitter_client_base.TwitterClient,
+    req: bird.lib.transport.TransportRequest,
+) -> HttpOutcome needs { bird.lib.transport.Transport, std.sys.Clock, std.sys.Random } {
     let attempt: u64 = 0
     while attempt <= 2 {
         let outcome: HttpOutcome = http_send(client, req)
@@ -546,7 +546,7 @@ pub fn fetch_with_retry(
                 }
                 let retry_after: Option<str> = header_value(headers, "retry-after")
                 let delay_ms: u64 = match retry_after {
-                    .Some(raw) => match bloodybird.lib.jsnum.parse_int_prefix(raw) {
+                    .Some(raw) => match bird.lib.jsnum.parse_int_prefix(raw) {
                         .Some(v) => {
                             if v <= 0 || v > 2147483 {
                                 1
@@ -577,11 +577,11 @@ fn backoff_ms(attempt: u64) -> u64 needs { std.sys.Random } {
 // ---------------------------------------------------------------------------
 
 pub fn get_query_ids(
-    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    mut client: bird.lib.twitter_client_base.TwitterClient,
     operation: str,
     fallbacks: Vec<str>,
 ) -> Vec<str> needs { std.sys.Fs, std.sys.Clock } {
-    let primary: str = bloodybird.lib.twitter_client_base.get_query_id(mut client, operation) ?? ""
+    let primary: str = bird.lib.twitter_client_base.get_query_id(mut client, operation) ?? ""
     let all: Vec<str> = []
     if primary.len() > 0 {
         all.push(primary)
@@ -591,27 +591,27 @@ pub fn get_query_ids(
             all.push(fallbacks[i].clone())
         }
     }
-    bloodybird.lib.twitter_client_utils.unique_ordered(all)
+    bird.lib.twitter_client_utils.unique_ordered(all)
 }
 
 pub fn graphql_get(
-    client: bloodybird.lib.twitter_client_base.TwitterClient,
+    client: bird.lib.twitter_client_base.TwitterClient,
     query_id: str,
     operation: str,
     params: Vec<(str, str)>,
-) -> HttpOutcome needs { bloodybird.lib.transport.Transport, std.sys.Random } {
-    let url: str = "${bloodybird.lib.twitter_client_constants.TWITTER_API_BASE}/${query_id}/${operation}?${build_query(params)}"
+) -> HttpOutcome needs { bird.lib.transport.Transport, std.sys.Random } {
+    let url: str = "${bird.lib.twitter_client_constants.TWITTER_API_BASE}/${query_id}/${operation}?${build_query(params)}"
     http_get(client, url)
 }
 
 pub fn graphql_post(
-    client: bloodybird.lib.twitter_client_base.TwitterClient,
+    client: bird.lib.twitter_client_base.TwitterClient,
     query_id: str,
     operation: str,
     params: Vec<(str, str)>,
     body: str,
-) -> HttpOutcome needs { bloodybird.lib.transport.Transport, std.sys.Random } {
-    let url: str = "${bloodybird.lib.twitter_client_constants.TWITTER_API_BASE}/${query_id}/${operation}?${build_query(params)}"
+) -> HttpOutcome needs { bird.lib.transport.Transport, std.sys.Random } {
+    let url: str = "${bird.lib.twitter_client_constants.TWITTER_API_BASE}/${query_id}/${operation}?${build_query(params)}"
     http_post_json(client, url, body, [])
 }
 
@@ -623,12 +623,12 @@ pub fn graphql_post(
 @derive(Eq)
 pub struct PageFetch {
     pub success: bool
-    pub tweets: Vec<bloodybird.types.tweet.Tweet> = []
+    pub tweets: Vec<bird.types.tweet.Tweet> = []
     pub cursor: Option<str> = .None
     pub error: Option<str> = .None
 }
 
-pub fn page_ok(tweets: Vec<bloodybird.types.tweet.Tweet>, cursor: Option<str>) -> PageFetch {
+pub fn page_ok(tweets: Vec<bird.types.tweet.Tweet>, cursor: Option<str>) -> PageFetch {
     PageFetch { success: true, tweets: tweets.clone(), cursor: cursor.clone(), error: .None }
 }
 
@@ -645,10 +645,10 @@ pub fn paginate_tweets_with_sleep(
     page_delay_ms: u64,
     fetch_page: (u64, Option<str>) -> PageFetch,
     sleep_ms: (u64) -> (),
-) -> bloodybird.lib.twitter_client_types.SearchResult {
+) -> bird.lib.twitter_client_types.SearchResult {
     let page_size: u64 = 20
     let seen: Map<str, bool> = Map.new()
-    let tweets: Vec<bloodybird.types.tweet.Tweet> = []
+    let tweets: Vec<bird.types.tweet.Tweet> = []
     let cursor: Option<str> = start_cursor.clone()
     let next_cursor: Option<str> = .None
     let pages_fetched: u64 = 0
@@ -672,7 +672,7 @@ pub fn paginate_tweets_with_sleep(
         }
         let page: PageFetch = fetch_page(page_count, cursor.clone())
         if !page.success {
-            return bloodybird.lib.twitter_client_types.SearchResult {
+            return bird.lib.twitter_client_types.SearchResult {
                 success: false,
                 tweets: [],
                 next_cursor: .None,
@@ -682,7 +682,7 @@ pub fn paginate_tweets_with_sleep(
         pages_fetched += 1
         let added: u64 = 0
         for i in 0..page.tweets.len() {
-            let tweet: bloodybird.types.tweet.Tweet = page.tweets[i].clone()
+            let tweet: bird.types.tweet.Tweet = page.tweets[i].clone()
             if seen.contains(tweet.id.clone()) {
                 continue
             }
@@ -725,7 +725,7 @@ pub fn paginate_tweets_with_sleep(
         cursor = page_cursor.clone()
         next_cursor = page_cursor
     }
-    bloodybird.lib.twitter_client_types.SearchResult {
+    bird.lib.twitter_client_types.SearchResult {
         success: true,
         tweets,
         next_cursor,
@@ -740,7 +740,7 @@ pub fn paginate_tweets(
     start_cursor: Option<str>,
     page_delay_ms: u64,
     fetch_page: (u64, Option<str>) -> PageFetch,
-) -> bloodybird.lib.twitter_client_types.SearchResult needs { std.sys.Clock } {
+) -> bird.lib.twitter_client_types.SearchResult needs { std.sys.Clock } {
     paginate_tweets_with_sleep(limit, max_pages, start_cursor, page_delay_ms, fetch_page, { ms: u64 => std.time.sleep(std.time.millis(ms.to_i64())) })
 }
 
@@ -751,7 +751,7 @@ fn created_at_key(created_at: Option<str>) -> Option<i64> {
             if raw.len() == 0 {
                 .Some(0)
             } else {
-                bloodybird.lib.date.parse_date_ms(raw)
+                bird.lib.date.parse_date_ms(raw)
             }
         },
         .None => .Some(0),
@@ -760,8 +760,8 @@ fn created_at_key(created_at: Option<str>) -> Option<i64> {
 
 /// Stable ascending sort by `createdAt`. Mirrors the JS comparator: missing dates sort as 0,
 /// and a comparison involving an invalid date is NaN (treated as equal, preserving order).
-pub fn sort_tweets_by_created_at(tweets: Vec<bloodybird.types.tweet.Tweet>) -> Vec<bloodybird.types.tweet.Tweet> {
-    let out: Vec<bloodybird.types.tweet.Tweet> = []
+pub fn sort_tweets_by_created_at(tweets: Vec<bird.types.tweet.Tweet>) -> Vec<bird.types.tweet.Tweet> {
+    let out: Vec<bird.types.tweet.Tweet> = []
     let keys: Vec<Option<i64>> = []
     for i in 0..tweets.len() {
         out.push(tweets[i].clone())
@@ -769,7 +769,7 @@ pub fn sort_tweets_by_created_at(tweets: Vec<bloodybird.types.tweet.Tweet>) -> V
     }
     // Insertion sort keeps equal timestamps in their original order (JS Array.sort is stable).
     for i in 1..out.len() {
-        let key: bloodybird.types.tweet.Tweet = out[i].clone()
+        let key: bird.types.tweet.Tweet = out[i].clone()
         let key_ms: Option<i64> = keys[i]
         let mut_j: i64 = i.to_i64()
         while mut_j > 0 {

@@ -1,4 +1,4 @@
-namespace bloodybird.data.features
+namespace bird.data.features
 
 /// Mirrors `FeatureOverrides` from src/lib/runtime-features.ts.
 @derive(Eq)

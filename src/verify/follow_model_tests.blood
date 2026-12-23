@@ -1,4 +1,4 @@
-namespace bloodybird.verify.follow_model
+namespace bird.verify.follow_model
 
 test "follow model: exhaustive exploration and conformance" {
     let model = FollowModel { bug: 0 }

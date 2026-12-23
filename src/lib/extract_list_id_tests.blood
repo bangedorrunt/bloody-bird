@@ -1,48 +1,48 @@
-namespace bloodybird.lib.extract_list_id_tests
+namespace bird.lib.extract_list_id_tests
 
 test "extractListId: x.com list URL" {
     let url = "https://x.com/i/lists/1234567890123456789"
-    assert bloodybird.lib.extract_list_id.extract_list_id(url) == .Some("1234567890123456789")
+    assert bird.lib.extract_list_id.extract_list_id(url) == .Some("1234567890123456789")
 }
 
 test "extractListId: twitter.com list URL" {
     let url = "https://twitter.com/i/lists/1234567890123456789"
-    assert bloodybird.lib.extract_list_id.extract_list_id(url) == .Some("1234567890123456789")
+    assert bird.lib.extract_list_id.extract_list_id(url) == .Some("1234567890123456789")
 }
 
 test "extractListId: URL with query params" {
     let url = "https://x.com/i/lists/1234567890123456789?s=20"
-    assert bloodybird.lib.extract_list_id.extract_list_id(url) == .Some("1234567890123456789")
+    assert bird.lib.extract_list_id.extract_list_id(url) == .Some("1234567890123456789")
 }
 
 test "extractListId: numeric ID as-is" {
     let id = "1234567890123456789"
-    assert bloodybird.lib.extract_list_id.extract_list_id(id) == .Some("1234567890123456789")
+    assert bird.lib.extract_list_id.extract_list_id(id) == .Some("1234567890123456789")
 }
 
 test "extractListId: invalid values" {
-    assert bloodybird.lib.extract_list_id.extract_list_id("not-an-id") == .None
-    assert bloodybird.lib.extract_list_id.extract_list_id("") == .None
-    assert bloodybird.lib.extract_list_id.extract_list_id("   ") == .None
-    assert bloodybird.lib.extract_list_id.extract_list_id("1234") == .None
+    assert bird.lib.extract_list_id.extract_list_id("not-an-id") == .None
+    assert bird.lib.extract_list_id.extract_list_id("") == .None
+    assert bird.lib.extract_list_id.extract_list_id("   ") == .None
+    assert bird.lib.extract_list_id.extract_list_id("1234") == .None
 }
 
 test "extractListId: minimum 5-digit ID" {
-    assert bloodybird.lib.extract_list_id.extract_list_id("12345") == .Some("12345")
+    assert bird.lib.extract_list_id.extract_list_id("12345") == .Some("12345")
 }
 
 test "extractListId: trims whitespace" {
-    assert bloodybird.lib.extract_list_id.extract_list_id("  1234567890123456789  ") == .Some("1234567890123456789")
+    assert bird.lib.extract_list_id.extract_list_id("  1234567890123456789  ") == .Some("1234567890123456789")
 }
 
 test "extractListId: URL with fragment" {
     let url = "https://x.com/i/lists/1234567890123456789#section"
-    assert bloodybird.lib.extract_list_id.extract_list_id(url) == .Some("1234567890123456789")
+    assert bird.lib.extract_list_id.extract_list_id(url) == .Some("1234567890123456789")
 }
 
 test "extractListId: URL branch accepts any digit run" {
     let url = "https://x.com/i/lists/12"
-    assert bloodybird.lib.extract_list_id.extract_list_id(url) == .Some("12")
+    assert bird.lib.extract_list_id.extract_list_id(url) == .Some("12")
 }
 
 test "extractListId property: URL round-trips any digit run" {
@@ -54,7 +54,7 @@ test "extractListId property: URL round-trips any digit run" {
             digits.push("${d}")
         }
         let url: str = "https://x.com/i/lists/${digits}?s=20"
-        bloodybird.lib.extract_list_id.extract_list_id(url) == .Some(digits)
+        bird.lib.extract_list_id.extract_list_id(url) == .Some(digits)
     }
 }
 
@@ -66,7 +66,7 @@ test "extractListId property: 5+ digit IDs round-trip, shorter ones are None" {
             let d: u64 = t.uint_span(0u64, 9u64)
             digits.push("${d}")
         }
-        let got = bloodybird.lib.extract_list_id.extract_list_id(digits)
+        let got = bird.lib.extract_list_id.extract_list_id(digits)
         if n >= 5u64 {
             got == .Some(digits)
         } else {

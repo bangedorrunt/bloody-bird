@@ -1,4 +1,4 @@
-namespace bloodybird.lib.twitter_client_base
+namespace bird.lib.twitter_client_base
 
 test "retry 404 model: exhaustive exploration and conformance" {
     let model = Retry404Model { bug: 0 }

@@ -1,4 +1,4 @@
-namespace bloodybird.bench_tests
+namespace bird.bench_tests
 
 // Benchmarks for the hot pure paths (run with `blood bench`). Inputs are built once
 // outside the timed loop so each benchmark measures the function under test.
@@ -173,7 +173,7 @@ const ARTICLE_JSON: str = r#"{
 }"#
 
 fn parse(s: str) -> std.json.Value {
-    bloodybird.lib.twitter_client_read.parse_json(s) ?? std.json.Value.Null
+    bird.lib.twitter_client_read.parse_json(s) ?? std.json.Value.Null
 }
 
 fn timeline_json() -> str {
@@ -190,17 +190,17 @@ fn timeline_json() -> str {
     out
 }
 
-fn bench_tweet() -> bloodybird.types.tweet.Tweet {
-    let tweet = bloodybird.lib.twitter_client_utils.map_tweet_result(
-        .Some(bloodybird.lib.twitter_client_types.GraphqlTweetResult { raw: parse(TWEET_JSON) }),
-        bloodybird.lib.twitter_client_types.MapTweetOptions { quote_depth: 1, include_raw: false },
+fn bench_tweet() -> bird.types.tweet.Tweet {
+    let tweet = bird.lib.twitter_client_utils.map_tweet_result(
+        .Some(bird.lib.twitter_client_types.GraphqlTweetResult { raw: parse(TWEET_JSON) }),
+        bird.lib.twitter_client_types.MapTweetOptions { quote_depth: 1, include_raw: false },
     )
     match tweet {
         .Some(t) => t,
-        .None => bloodybird.types.tweet.Tweet {
+        .None => bird.types.tweet.Tweet {
             id: "0",
             text: "",
-            author: bloodybird.types.tweet.Author { username: "", name: "" },
+            author: bird.types.tweet.Author { username: "", name: "" },
         },
     }
 }
@@ -208,10 +208,10 @@ fn bench_tweet() -> bloodybird.types.tweet.Tweet {
 pub fn bench_json5_parse(mut b: std.perf.Bencher) -> u64 {
     let acc: u64 = 0
     while b.step() {
-        match bloodybird.lib.json5.parse(CONFIG_JSON5) {
+        match bird.lib.json5.parse(CONFIG_JSON5) {
             .Ok(v) => {
                 match v {
-                    bloodybird.lib.json5.Value.Object(entries) => acc = acc.wrapping_add(entries.len()),
+                    bird.lib.json5.Value.Object(entries) => acc = acc.wrapping_add(entries.len()),
                     _ => acc = acc.wrapping_add(1),
                 }
             },
@@ -238,11 +238,11 @@ pub fn bench_json_parse(mut b: std.perf.Bencher) -> u64 {
 }
 
 pub fn bench_map_tweet_result(mut b: std.perf.Bencher) -> u64 {
-    let opt: Option<bloodybird.lib.twitter_client_types.GraphqlTweetResult> = .Some(bloodybird.lib.twitter_client_types.GraphqlTweetResult { raw: parse(TWEET_JSON) })
-    let options: bloodybird.lib.twitter_client_types.MapTweetOptions = bloodybird.lib.twitter_client_types.MapTweetOptions { quote_depth: 1, include_raw: false }
+    let opt: Option<bird.lib.twitter_client_types.GraphqlTweetResult> = .Some(bird.lib.twitter_client_types.GraphqlTweetResult { raw: parse(TWEET_JSON) })
+    let options: bird.lib.twitter_client_types.MapTweetOptions = bird.lib.twitter_client_types.MapTweetOptions { quote_depth: 1, include_raw: false }
     let acc: u64 = 0
     while b.step() {
-        match bloodybird.lib.twitter_client_utils.map_tweet_result(opt, options) {
+        match bird.lib.twitter_client_utils.map_tweet_result(opt, options) {
             .Some(t) => acc = acc.wrapping_add(t.text.len()).wrapping_add(t.media.len()).wrapping_add(t.id.len()),
             .None => acc = acc.wrapping_add(1),
         }
@@ -251,10 +251,10 @@ pub fn bench_map_tweet_result(mut b: std.perf.Bencher) -> u64 {
 }
 
 pub fn bench_extract_article_text(mut b: std.perf.Bencher) -> u64 {
-    let opt: Option<bloodybird.lib.twitter_client_types.GraphqlTweetResult> = .Some(bloodybird.lib.twitter_client_types.GraphqlTweetResult { raw: parse(ARTICLE_JSON) })
+    let opt: Option<bird.lib.twitter_client_types.GraphqlTweetResult> = .Some(bird.lib.twitter_client_types.GraphqlTweetResult { raw: parse(ARTICLE_JSON) })
     let acc: u64 = 0
     while b.step() {
-        match bloodybird.lib.twitter_client_utils.extract_article_text(opt) {
+        match bird.lib.twitter_client_utils.extract_article_text(opt) {
             .Some(text) => acc = acc.wrapping_add(text.len()),
             .None => acc = acc.wrapping_add(1),
         }
@@ -264,11 +264,11 @@ pub fn bench_extract_article_text(mut b: std.perf.Bencher) -> u64 {
 
 pub fn bench_parse_tweets_from_instructions(mut b: std.perf.Bencher) -> u64 {
     let data: std.json.Value = parse(timeline_json())
-    let instructions: Option<std.json.Value> = bloodybird.lib.twitter_client_read.json_get(data, "instructions")
-    let options: bloodybird.lib.twitter_client_types.ParseTweetsOptions = bloodybird.lib.twitter_client_types.ParseTweetsOptions { quote_depth: 1, include_raw: false }
+    let instructions: Option<std.json.Value> = bird.lib.twitter_client_read.json_get(data, "instructions")
+    let options: bird.lib.twitter_client_types.ParseTweetsOptions = bird.lib.twitter_client_types.ParseTweetsOptions { quote_depth: 1, include_raw: false }
     let acc: u64 = 0
     while b.step() {
-        let tweets = bloodybird.lib.twitter_client_utils.parse_tweets_from_instructions(instructions, options)
+        let tweets = bird.lib.twitter_client_utils.parse_tweets_from_instructions(instructions, options)
         acc = acc.wrapping_add(tweets.len())
         for i in 0..tweets.len() {
             acc = acc.wrapping_add(tweets[i].text.len())
@@ -278,10 +278,10 @@ pub fn bench_parse_tweets_from_instructions(mut b: std.perf.Bencher) -> u64 {
 }
 
 pub fn bench_tweet_json(mut b: std.perf.Bencher) -> u64 {
-    let tweet: bloodybird.types.tweet.Tweet = bench_tweet()
+    let tweet: bird.types.tweet.Tweet = bench_tweet()
     let acc: u64 = 0
     while b.step() {
-        acc = acc.wrapping_add(bloodybird.lib.json_out.tweet_json(tweet).len())
+        acc = acc.wrapping_add(bird.lib.json_out.tweet_json(tweet).len())
     }
     acc
 }
@@ -289,7 +289,7 @@ pub fn bench_tweet_json(mut b: std.perf.Bencher) -> u64 {
 pub fn bench_json_string(mut b: std.perf.Bencher) -> u64 {
     let acc: u64 = 0
     while b.step() {
-        acc = acc.wrapping_add(bloodybird.lib.twitter_client_base.json_string(ESCAPE_TEXT).len())
+        acc = acc.wrapping_add(bird.lib.twitter_client_base.json_string(ESCAPE_TEXT).len())
     }
     acc
 }
@@ -297,7 +297,7 @@ pub fn bench_json_string(mut b: std.perf.Bencher) -> u64 {
 pub fn bench_query_id_lookup(mut b: std.perf.Bencher) -> u64 {
     let acc: u64 = 0
     while b.step() {
-        match bloodybird.lib.twitter_client_constants.query_id("SearchTimeline") {
+        match bird.lib.twitter_client_constants.query_id("SearchTimeline") {
             .Some(id) => acc = acc.wrapping_add(id.len()),
             .None => acc = acc.wrapping_add(1),
         }
@@ -308,7 +308,7 @@ pub fn bench_query_id_lookup(mut b: std.perf.Bencher) -> u64 {
 pub fn bench_target_query_id_operations(mut b: std.perf.Bencher) -> u64 {
     let acc: u64 = 0
     while b.step() {
-        let ops = bloodybird.lib.twitter_client_constants.target_query_id_operations()
+        let ops = bird.lib.twitter_client_constants.target_query_id_operations()
         acc = acc.wrapping_add(ops.len())
     }
     acc
@@ -317,7 +317,7 @@ pub fn bench_target_query_id_operations(mut b: std.perf.Bencher) -> u64 {
 pub fn bench_extract_bundle_urls(mut b: std.perf.Bencher) -> u64 {
     let acc: u64 = 0
     while b.step() {
-        let urls = bloodybird.lib.runtime_query_ids.extract_bundle_urls(HTML_BUNDLES)
+        let urls = bird.lib.runtime_query_ids.extract_bundle_urls(HTML_BUNDLES)
         acc = acc.wrapping_add(urls.len())
         for i in 0..urls.len() {
             acc = acc.wrapping_add(urls[i].len())
@@ -332,10 +332,10 @@ pub fn bench_extract_operations(mut b: std.perf.Bencher) -> u64 {
     targets.insert("TweetDetail", true)
     targets.insert("CreateTweet", true)
     targets.insert("GenericTimelineById", true)
-    let empty: Map<str, bloodybird.lib.runtime_query_ids.DiscoveredOp> = Map.new()
+    let empty: Map<str, bird.lib.runtime_query_ids.DiscoveredOp> = Map.new()
     let acc: u64 = 0
     while b.step() {
-        let found = bloodybird.lib.runtime_query_ids.extract_operations(BUNDLE_JS, "main.js", targets, empty)
+        let found = bird.lib.runtime_query_ids.extract_operations(BUNDLE_JS, "main.js", targets, empty)
         acc = acc.wrapping_add(found.len())
     }
     acc
@@ -344,9 +344,9 @@ pub fn bench_extract_operations(mut b: std.perf.Bencher) -> u64 {
 pub fn bench_extract_settings(mut b: std.perf.Bencher) -> u64 {
     let acc: u64 = 0
     while b.step() {
-        let a = bloodybird.lib.twitter_client_constants.extract_screen_name(HTML_SETTINGS) ?? ""
-        let c = bloodybird.lib.twitter_client_constants.extract_user_id(HTML_SETTINGS) ?? ""
-        let d = bloodybird.lib.twitter_client_constants.extract_settings_name(HTML_SETTINGS) ?? ""
+        let a = bird.lib.twitter_client_constants.extract_screen_name(HTML_SETTINGS) ?? ""
+        let c = bird.lib.twitter_client_constants.extract_user_id(HTML_SETTINGS) ?? ""
+        let d = bird.lib.twitter_client_constants.extract_settings_name(HTML_SETTINGS) ?? ""
         acc = acc.wrapping_add(a.len()).wrapping_add(c.len()).wrapping_add(d.len())
     }
     acc
@@ -354,14 +354,14 @@ pub fn bench_extract_settings(mut b: std.perf.Bencher) -> u64 {
 
 pub fn bench_aes_decrypt(mut b: std.perf.Bencher) -> u64 {
     let key: [u8; 16] = [1u8, 2u8, 3u8, 4u8, 5u8, 6u8, 7u8, 8u8, 9u8, 10u8, 11u8, 12u8, 13u8, 14u8, 15u8, 16u8]
-    let iv: [u8; 16] = bloodybird.lib.aes_cbc.iv_spaces()
+    let iv: [u8; 16] = bird.lib.aes_cbc.iv_spaces()
     let ciphertext: Vec<u8> = []
     for i in 0..64 {
         ciphertext.push((i * 7 + 3).to_u8())
     }
     let acc: u64 = 0
     while b.step() {
-        match bloodybird.lib.aes_cbc.aes128_cbc_decrypt(ciphertext, key, iv) {
+        match bird.lib.aes_cbc.aes128_cbc_decrypt(ciphertext, key, iv) {
             .Some(out) => acc = acc.wrapping_add(out.len()),
             .None => acc = acc.wrapping_add(1),
         }
@@ -372,7 +372,7 @@ pub fn bench_aes_decrypt(mut b: std.perf.Bencher) -> u64 {
 pub fn bench_parse_post_count(mut b: std.perf.Bencher) -> u64 {
     let acc: u64 = 0
     while b.step() {
-        match bloodybird.lib.twitter_client_news.parse_post_count("1.2K posts") {
+        match bird.lib.twitter_client_news.parse_post_count("1.2K posts") {
             .Some(n) => acc = acc.wrapping_add(n),
             .None => acc = acc.wrapping_add(1),
         }
@@ -381,15 +381,15 @@ pub fn bench_parse_post_count(mut b: std.perf.Bencher) -> u64 {
 }
 
 pub fn bench_pick_cookie_value(mut b: std.perf.Bencher) -> u64 {
-    let cookies: Vec<bloodybird.lib.cookies.BrowserCookie> = [
-        bloodybird.lib.cookies.BrowserCookie { name: "ct0", value: "csrf", domain: .Some(".x.com") },
-        bloodybird.lib.cookies.BrowserCookie { name: "auth_token", value: "old", domain: .Some(".twitter.com") },
-        bloodybird.lib.cookies.BrowserCookie { name: "auth_token", value: "new", domain: .Some(".x.com") },
-        bloodybird.lib.cookies.BrowserCookie { name: "guest_id", value: "g", domain: .Some(".x.com") },
+    let cookies: Vec<bird.lib.cookies.BrowserCookie> = [
+        bird.lib.cookies.BrowserCookie { name: "ct0", value: "csrf", domain: .Some(".x.com") },
+        bird.lib.cookies.BrowserCookie { name: "auth_token", value: "old", domain: .Some(".twitter.com") },
+        bird.lib.cookies.BrowserCookie { name: "auth_token", value: "new", domain: .Some(".x.com") },
+        bird.lib.cookies.BrowserCookie { name: "guest_id", value: "g", domain: .Some(".x.com") },
     ]
     let acc: u64 = 0
     while b.step() {
-        match bloodybird.lib.cookies.pick_cookie_value(cookies, "auth_token") {
+        match bird.lib.cookies.pick_cookie_value(cookies, "auth_token") {
             .Some(v) => acc = acc.wrapping_add(v.len()),
             .None => acc = acc.wrapping_add(1),
         }
@@ -401,7 +401,7 @@ pub fn bench_contains_query_unspecified(mut b: std.perf.Bencher) -> u64 {
     let text: str = "GraphQL error: query:   unspecified operation for SearchTimeline"
     let acc: u64 = 0
     while b.step() {
-        if bloodybird.lib.twitter_client_read.contains_query_unspecified(text) {
+        if bird.lib.twitter_client_read.contains_query_unspecified(text) {
             acc = acc.wrapping_add(1)
         }
     }

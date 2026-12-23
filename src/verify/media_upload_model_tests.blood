@@ -1,4 +1,4 @@
-namespace bloodybird.verify.media_upload_model
+namespace bird.verify.media_upload_model
 
 test "media upload model: exhaustive exploration and conformance" {
     let model = MediaUploadModel { bug: 0 }

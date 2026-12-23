@@ -1,4 +1,4 @@
-namespace bloodybird.lib.twitter_client_base
+namespace bird.lib.twitter_client_base
 
 /// Abstract state of the GraphQL 404-refresh-retry protocol (`retry_on_404_pure` and
 /// `retry_404_finish` in `lib/twitter_client_base.blood`).

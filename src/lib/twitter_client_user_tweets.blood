@@ -1,85 +1,85 @@
-namespace bloodybird.lib.twitter_client_user_tweets
+namespace bird.lib.twitter_client_user_tweets
 
 // Mirrors src/lib/twitter-client-user-tweets.ts: UserTweets timeline with a hard 10-page cap.
 
 @derive(Eq)
 pub struct UserTweetsPageResult {
     pub success: bool
-    pub tweets: Vec<bloodybird.types.tweet.Tweet> = []
+    pub tweets: Vec<bird.types.tweet.Tweet> = []
     pub cursor: Option<str> = .None
     pub error: Option<str> = .None
     pub had404: bool = false
 }
 
-fn user_tweets_query_ids(mut client: bloodybird.lib.twitter_client_base.TwitterClient) -> Vec<str> needs { std.sys.Fs, std.sys.Clock } {
-    bloodybird.lib.twitter_client_read.get_query_ids(mut client, "UserTweets", ["Wms1GvIiHXAPBaCr9KblaA"])
+fn user_tweets_query_ids(mut client: bird.lib.twitter_client_base.TwitterClient) -> Vec<str> needs { std.sys.Fs, std.sys.Clock } {
+    bird.lib.twitter_client_read.get_query_ids(mut client, "UserTweets", ["Wms1GvIiHXAPBaCr9KblaA"])
 }
 
 fn user_tweets_variables(user_id: str, page_count: u64, page_cursor: Option<str>) -> str {
     let cursor_part: str = match page_cursor {
         .Some(c) => {
-            if c.len() > 0 { ",\"cursor\":${bloodybird.lib.twitter_client_base.json_string(c)}" } else { "" }
+            if c.len() > 0 { ",\"cursor\":${bird.lib.twitter_client_base.json_string(c)}" } else { "" }
         },
         .None => "",
     }
-    "{\"userId\":${bloodybird.lib.twitter_client_base.json_string(user_id)},\"count\":${page_count},\"includePromotedContent\":false,\"withQuickPromoteEligibilityTweetFields\":true,\"withVoice\":true${cursor_part}}"
+    "{\"userId\":${bird.lib.twitter_client_base.json_string(user_id)},\"count\":${page_count},\"includePromotedContent\":false,\"withQuickPromoteEligibilityTweetFields\":true,\"withVoice\":true${cursor_part}}"
 }
 
 fn fetch_user_tweets_page(
-    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    mut client: bird.lib.twitter_client_base.TwitterClient,
     user_id: str,
     page_count: u64,
     page_cursor: Option<str>,
     include_raw: bool,
-) -> UserTweetsPageResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
-    let features: Map<str, bool> = bloodybird.lib.twitter_client_features.build_user_tweets_features(client.feature_overrides.clone())
+) -> UserTweetsPageResult needs { bird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    let features: Map<str, bool> = bird.lib.twitter_client_features.build_user_tweets_features(client.feature_overrides.clone())
     let field_toggles: Map<str, bool> = Map.new()
     field_toggles.insert("withArticlePlainText", false)
     let params: Vec<(str, str)> = [
         ("variables", user_tweets_variables(user_id, page_count, page_cursor.clone())),
-        ("features", bloodybird.lib.twitter_client_base.bool_map_to_json(features)),
-        ("fieldToggles", bloodybird.lib.twitter_client_base.bool_map_to_json(field_toggles)),
+        ("features", bird.lib.twitter_client_base.bool_map_to_json(features)),
+        ("fieldToggles", bird.lib.twitter_client_base.bool_map_to_json(field_toggles)),
     ]
     let query_ids: Vec<str> = user_tweets_query_ids(mut client)
-    let query_suffix: str = bloodybird.lib.twitter_client_read.build_query(params)
-    let client_copy: bloodybird.lib.twitter_client_base.TwitterClient = client.clone()
+    let query_suffix: str = bird.lib.twitter_client_read.build_query(params)
+    let client_copy: bird.lib.twitter_client_base.TwitterClient = client.clone()
     let last_error: Option<str> = .None
     let had404: bool = false
     for i in 0..query_ids.len() {
-        let url: str = "${bloodybird.lib.twitter_client_constants.TWITTER_API_BASE}/${query_ids[i]}/UserTweets?${query_suffix}"
-        let outcome: bloodybird.lib.twitter_client_read.HttpOutcome = bloodybird.lib.twitter_client_read.http_get(client_copy, url)
+        let url: str = "${bird.lib.twitter_client_constants.TWITTER_API_BASE}/${query_ids[i]}/UserTweets?${query_suffix}"
+        let outcome: bird.lib.twitter_client_read.HttpOutcome = bird.lib.twitter_client_read.http_get(client_copy, url)
         match outcome {
-            bloodybird.lib.twitter_client_read.HttpOutcome.Err { message } => {
+            bird.lib.twitter_client_read.HttpOutcome.Err { message } => {
                 last_error = .Some(message)
             },
-            bloodybird.lib.twitter_client_read.HttpOutcome.Ok { status, body, .. } => {
+            bird.lib.twitter_client_read.HttpOutcome.Ok { status, body, .. } => {
                 if status == 404 {
                     had404 = true
                     last_error = .Some("HTTP 404")
                     continue
                 }
-                if !bloodybird.lib.twitter_client_read.is_ok(status) {
+                if !bird.lib.twitter_client_read.is_ok(status) {
                     return UserTweetsPageResult {
                         success: false,
                         tweets: [],
                         cursor: .None,
-                        error: .Some(bloodybird.lib.twitter_client_read.http_error_message(status, body)),
+                        error: .Some(bird.lib.twitter_client_read.http_error_message(status, body)),
                         had404,
                     }
                 }
-                let data: std.json.Value = match bloodybird.lib.twitter_client_read.parse_json(body) {
+                let data: std.json.Value = match bird.lib.twitter_client_read.parse_json(body) {
                     .Some(v) => v,
                     .None => {
                         last_error = .Some("Invalid JSON response")
                         continue
                     },
                 }
-                if bloodybird.lib.twitter_client_read.json_is_null(data) {
+                if bird.lib.twitter_client_read.json_is_null(data) {
                     last_error = .Some("Invalid JSON response")
                     continue
                 }
-                let instructions: Option<std.json.Value> = bloodybird.lib.twitter_client_read.json_nested(data, ["data", "user", "result", "timeline", "timeline", "instructions"])
-                match bloodybird.lib.twitter_client_read.json_errors_joined(data, ", ") {
+                let instructions: Option<std.json.Value> = bird.lib.twitter_client_read.json_nested(data, ["data", "user", "result", "timeline", "timeline", "instructions"])
+                match bird.lib.twitter_client_read.json_errors_joined(data, ", ") {
                     .Some(message) => {
                         if message.contains("User has been suspended") || message.contains("User not found") {
                             return UserTweetsPageResult { success: false, tweets: [], cursor: .None, error: .Some(message), had404 }
@@ -90,11 +90,11 @@ fn fetch_user_tweets_page(
                     },
                     .None => (),
                 }
-                let page_tweets: Vec<bloodybird.types.tweet.Tweet> = bloodybird.lib.twitter_client_utils.parse_tweets_from_instructions(instructions.clone(), bloodybird.lib.twitter_client_types.ParseTweetsOptions {
+                let page_tweets: Vec<bird.types.tweet.Tweet> = bird.lib.twitter_client_utils.parse_tweets_from_instructions(instructions.clone(), bird.lib.twitter_client_types.ParseTweetsOptions {
                     quote_depth: client.quote_depth,
                     include_raw,
                 })
-                let next_cursor: Option<str> = bloodybird.lib.twitter_client_utils.extract_cursor_from_instructions(instructions, "Bottom")
+                let next_cursor: Option<str> = bird.lib.twitter_client_utils.extract_cursor_from_instructions(instructions, "Bottom")
                 return UserTweetsPageResult { success: true, tweets: page_tweets, cursor: next_cursor, error: .None, had404 }
             },
         }
@@ -109,18 +109,18 @@ fn fetch_user_tweets_page(
 }
 
 fn fetch_user_tweets_with_refresh(
-    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    mut client: bird.lib.twitter_client_base.TwitterClient,
     user_id: str,
     page_count: u64,
     page_cursor: Option<str>,
     include_raw: bool,
-) -> UserTweetsPageResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+) -> UserTweetsPageResult needs { bird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
     let first: UserTweetsPageResult = fetch_user_tweets_page(mut client, user_id.clone(), page_count, page_cursor.clone(), include_raw)
     if first.success {
         return first
     }
     if first.had404 {
-        let _ = bloodybird.lib.twitter_client_base.refresh_query_ids(mut client)
+        let _ = bird.lib.twitter_client_base.refresh_query_ids(mut client)
         let second: UserTweetsPageResult = fetch_user_tweets_page(mut client, user_id, page_count, page_cursor, include_raw)
         if second.success {
             return second
@@ -132,13 +132,13 @@ fn fetch_user_tweets_with_refresh(
 
 /// Mirrors `getUserTweetsPaged`.
 pub fn get_user_tweets_paged(
-    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    mut client: bird.lib.twitter_client_base.TwitterClient,
     user_id: str,
     limit: u64,
-    options: bloodybird.lib.twitter_client_types.UserTweetsPaginationOptions,
-) -> bloodybird.lib.twitter_client_types.SearchResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    options: bird.lib.twitter_client_types.UserTweetsPaginationOptions,
+) -> bird.lib.twitter_client_types.SearchResult needs { bird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
     if limit == 0 {
-        return bloodybird.lib.twitter_client_types.SearchResult {
+        return bird.lib.twitter_client_types.SearchResult {
             success: false,
             tweets: [],
             next_cursor: .None,
@@ -166,7 +166,7 @@ pub fn get_user_tweets_paged(
         },
     }
     let include_raw: bool = options.include_raw
-    bloodybird.lib.twitter_client_read.paginate_tweets(
+    bird.lib.twitter_client_read.paginate_tweets(
         .Some(limit),
         .Some(effective_max_pages),
         options.cursor.clone(),
@@ -174,9 +174,9 @@ pub fn get_user_tweets_paged(
         { page_count: u64, page_cursor: Option<str> => {
             let page: UserTweetsPageResult = fetch_user_tweets_with_refresh(mut client, user_id.clone(), page_count, page_cursor, include_raw)
             if page.success {
-                bloodybird.lib.twitter_client_read.page_ok(page.tweets, page.cursor)
+                bird.lib.twitter_client_read.page_ok(page.tweets, page.cursor)
             } else {
-                bloodybird.lib.twitter_client_read.page_err(page.error ?? "Unknown error fetching user tweets")
+                bird.lib.twitter_client_read.page_err(page.error ?? "Unknown error fetching user tweets")
             }
         } },
     )
@@ -184,12 +184,12 @@ pub fn get_user_tweets_paged(
 
 /// Mirrors `getUserTweets`.
 priv fn get_user_tweets(
-    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    mut client: bird.lib.twitter_client_base.TwitterClient,
     user_id: str,
     count: u64,
-    options: bloodybird.lib.twitter_client_types.UserTweetsFetchOptions,
-) -> bloodybird.lib.twitter_client_types.SearchResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
-    get_user_tweets_paged(mut client, user_id, count, bloodybird.lib.twitter_client_types.UserTweetsPaginationOptions {
+    options: bird.lib.twitter_client_types.UserTweetsFetchOptions,
+) -> bird.lib.twitter_client_types.SearchResult needs { bird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    get_user_tweets_paged(mut client, user_id, count, bird.lib.twitter_client_types.UserTweetsPaginationOptions {
         include_raw: options.include_raw,
         max_pages: .None,
         cursor: .None,

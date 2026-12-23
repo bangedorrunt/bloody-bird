@@ -1,4 +1,4 @@
-namespace bloodybird.lib.date
+namespace bird.lib.date
 
 /// Days since 1970-01-01 for a proleptic Gregorian civil date (Howard Hinnant's algorithm).
 pub fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
@@ -18,7 +18,7 @@ fn parse_fixed(s: str, at: u64, width: u64) -> Option<i64> {
     let v: i64 = 0
     for i in 0..width {
         let b: u8 = s.byte(at + i)
-        if !bloodybird.lib.ascii.is_digit(b) {
+        if !bird.lib.ascii.is_digit(b) {
             return .None
         }
         v = v * 10 + (b - '0').to_i64()
@@ -116,7 +116,7 @@ pub fn parse_date_ms(raw: str) -> Option<i64> {
         let millis: i64 = if at < s.len() && s.byte(at) == '.' {
             at += 1
             let start: u64 = at
-            while at < s.len() && bloodybird.lib.ascii.is_digit(s.byte(at)) {
+            while at < s.len() && bird.lib.ascii.is_digit(s.byte(at)) {
                 at += 1
             }
             let digits: u64 = at - start
@@ -154,16 +154,16 @@ pub fn parse_date_ms(raw: str) -> Option<i64> {
         return .None
     }
     let mon: i64 = match month_from_name(fields[1]) { .Some(v) => v, .None => return .None }
-    let day: i64 = match bloodybird.lib.jsnum.parse_int_prefix(fields[2]) { .Some(v) => v, .None => return .None }
+    let day: i64 = match bird.lib.jsnum.parse_int_prefix(fields[2]) { .Some(v) => v, .None => return .None }
     let time_parts: Vec<str> = fields[3].split(":")
     if time_parts.len() != 3 {
         return .None
     }
-    let hh: i64 = match bloodybird.lib.jsnum.parse_int_prefix(time_parts[0]) { .Some(v) => v, .None => return .None }
-    let mm: i64 = match bloodybird.lib.jsnum.parse_int_prefix(time_parts[1]) { .Some(v) => v, .None => return .None }
-    let ss: i64 = match bloodybird.lib.jsnum.parse_int_prefix(time_parts[2]) { .Some(v) => v, .None => return .None }
+    let hh: i64 = match bird.lib.jsnum.parse_int_prefix(time_parts[0]) { .Some(v) => v, .None => return .None }
+    let mm: i64 = match bird.lib.jsnum.parse_int_prefix(time_parts[1]) { .Some(v) => v, .None => return .None }
+    let ss: i64 = match bird.lib.jsnum.parse_int_prefix(time_parts[2]) { .Some(v) => v, .None => return .None }
     let off_raw: str = fields[4]
     let offset: i64 = match parse_offset(off_raw, 0) { .Some(v) => v, .None => return .None }
-    let year: i64 = match bloodybird.lib.jsnum.parse_int_prefix(fields[5]) { .Some(v) => v, .None => return .None }
+    let year: i64 = match bird.lib.jsnum.parse_int_prefix(fields[5]) { .Some(v) => v, .None => return .None }
     build_ms(year, mon, day, hh, mm, ss, 0, offset)
 }

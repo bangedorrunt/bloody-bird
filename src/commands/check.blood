@@ -1,68 +1,68 @@
-namespace bloodybird.commands.check
+namespace bird.commands.check
 
 // Mirrors src/commands/check.ts.
 
 pub fn run_check(
-    parsed: bloodybird.cli.program.ParsedCommand,
-    ctx: bloodybird.cli.shared.CliContext,
-    mut sink: bloodybird.cli.shared.CliSink,
-) -> u8 needs { std.sys.Env, bloodybird.lib.cookies.BrowserCookieProvider } {
-    let opts: bloodybird.lib.config.CredentialsOptions = bloodybird.cli.shared.credentials_options_from_parsed(parsed)
-    let resolved: bloodybird.lib.cookies.CookieExtractionResult = match ctx.resolve_credentials_from_options(opts) {
+    parsed: bird.cli.program.ParsedCommand,
+    ctx: bird.cli.shared.CliContext,
+    mut sink: bird.cli.shared.CliSink,
+) -> u8 needs { std.sys.Env, bird.lib.cookies.BrowserCookieProvider } {
+    let opts: bird.lib.config.CredentialsOptions = bird.cli.shared.credentials_options_from_parsed(parsed)
+    let resolved: bird.lib.cookies.CookieExtractionResult = match ctx.resolve_credentials_from_options(opts) {
         .Ok(found) => found,
         .Err(e) => {
             sink.err_line("Error: ${e}")
             return 1
         },
     }
-    let cookies: bloodybird.lib.cookies.TwitterCookies = resolved.cookies
+    let cookies: bird.lib.cookies.TwitterCookies = resolved.cookies
     let warnings: Vec<str> = resolved.warnings
-    sink.out_line("${ctx.p(bloodybird.lib.output.StatusKind.Info)}Credential check")
+    sink.out_line("${ctx.p(bird.lib.output.StatusKind.Info)}Credential check")
     sink.out_line("────────────────────────────────────────")
     match cookies.auth_token.clone() {
         .Some(token) => {
             if token.len() > 0 {
-                let prefix: str = bloodybird.lib.jsstr.utf16_prefix(token.clone(), 10)
-                sink.out_line("${ctx.p(bloodybird.lib.output.StatusKind.Ok)}auth_token: ${prefix}...")
+                let prefix: str = bird.lib.jsstr.utf16_prefix(token.clone(), 10)
+                sink.out_line("${ctx.p(bird.lib.output.StatusKind.Ok)}auth_token: ${prefix}...")
             } else {
-                sink.out_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}auth_token: not found")
+                sink.out_line("${ctx.p(bird.lib.output.StatusKind.Err)}auth_token: not found")
             }
         },
-        .None => sink.out_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}auth_token: not found"),
+        .None => sink.out_line("${ctx.p(bird.lib.output.StatusKind.Err)}auth_token: not found"),
     }
     match cookies.ct0.clone() {
         .Some(token) => {
             if token.len() > 0 {
-                let prefix: str = bloodybird.lib.jsstr.utf16_prefix(token.clone(), 10)
-                sink.out_line("${ctx.p(bloodybird.lib.output.StatusKind.Ok)}ct0: ${prefix}...")
+                let prefix: str = bird.lib.jsstr.utf16_prefix(token.clone(), 10)
+                sink.out_line("${ctx.p(bird.lib.output.StatusKind.Ok)}ct0: ${prefix}...")
             } else {
-                sink.out_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}ct0: not found")
+                sink.out_line("${ctx.p(bird.lib.output.StatusKind.Err)}ct0: not found")
             }
         },
-        .None => sink.out_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}ct0: not found"),
+        .None => sink.out_line("${ctx.p(bird.lib.output.StatusKind.Err)}ct0: not found"),
     }
     match cookies.source.clone() {
         .Some(source) => {
             if source.len() > 0 {
-                sink.out_line("${ctx.l(bloodybird.lib.output.LabelKind.Source)}${source}")
+                sink.out_line("${ctx.l(bird.lib.output.LabelKind.Source)}${source}")
             }
         },
         .None => (),
     }
     if warnings.len() > 0 {
         sink.out_line("")
-        sink.out_line("${ctx.p(bloodybird.lib.output.StatusKind.Warn)}Warnings:")
+        sink.out_line("${ctx.p(bird.lib.output.StatusKind.Warn)}Warnings:")
         for i in 0..warnings.len() {
             sink.out_line("   - ${warnings[i]}")
         }
     }
-    if bloodybird.cli.shared.cookies_complete(cookies.clone()) {
+    if bird.cli.shared.cookies_complete(cookies.clone()) {
         sink.out_line("")
-        sink.out_line("${ctx.p(bloodybird.lib.output.StatusKind.Ok)}Ready to tweet!")
+        sink.out_line("${ctx.p(bird.lib.output.StatusKind.Ok)}Ready to tweet!")
         0
     } else {
         sink.out_line("")
-        sink.out_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}Missing credentials. Options:")
+        sink.out_line("${ctx.p(bird.lib.output.StatusKind.Err)}Missing credentials. Options:")
         sink.out_line("   1. Login to x.com in Safari/Chrome/Firefox")
         sink.out_line("   2. Set AUTH_TOKEN and CT0 environment variables")
         sink.out_line("   3. Use --auth-token and --ct0 flags")

@@ -1,4 +1,4 @@
-namespace bloodybird
+namespace bird
 
 // CLI entry: wires all 24 commands (read side from Phase 3a, write side from Phase 3b).
 
@@ -20,82 +20,82 @@ fn write_stderr(text: str) needs { std.sys.Stdio } {
 }
 
 fn dispatch(
-    parsed: bloodybird.cli.program.ParsedCommand,
-    ctx: bloodybird.cli.shared.CliContext,
-    mut sink: bloodybird.cli.shared.CliSink,
-) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random, bloodybird.lib.transport.Transport, bloodybird.lib.cookies.BrowserCookieProvider } {
+    parsed: bird.cli.program.ParsedCommand,
+    ctx: bird.cli.shared.CliContext,
+    mut sink: bird.cli.shared.CliSink,
+) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random, bird.lib.transport.Transport, bird.lib.cookies.BrowserCookieProvider } {
     let name: str = parsed.command.clone()
     if name == "read" {
-        return bloodybird.commands.read.run_read(parsed.clone(), ctx.clone(), mut sink)
+        return bird.commands.read.run_read(parsed.clone(), ctx.clone(), mut sink)
     }
     if name == "replies" {
-        return bloodybird.commands.read.run_replies(parsed.clone(), ctx.clone(), mut sink)
+        return bird.commands.read.run_replies(parsed.clone(), ctx.clone(), mut sink)
     }
     if name == "thread" {
-        return bloodybird.commands.read.run_thread(parsed.clone(), ctx.clone(), mut sink)
+        return bird.commands.read.run_thread(parsed.clone(), ctx.clone(), mut sink)
     }
     if name == "search" {
-        return bloodybird.commands.search.run_search(parsed.clone(), ctx.clone(), mut sink)
+        return bird.commands.search.run_search(parsed.clone(), ctx.clone(), mut sink)
     }
     if name == "mentions" {
-        return bloodybird.commands.search.run_mentions(parsed.clone(), ctx.clone(), mut sink)
+        return bird.commands.search.run_mentions(parsed.clone(), ctx.clone(), mut sink)
     }
     if name == "home" {
-        return bloodybird.commands.home.run_home(parsed.clone(), ctx.clone(), mut sink)
+        return bird.commands.home.run_home(parsed.clone(), ctx.clone(), mut sink)
     }
     if name == "user-tweets" {
-        return bloodybird.commands.user_tweets.run_user_tweets(parsed.clone(), ctx.clone(), mut sink)
+        return bird.commands.user_tweets.run_user_tweets(parsed.clone(), ctx.clone(), mut sink)
     }
     if name == "following" {
-        return bloodybird.commands.users.run_following(parsed.clone(), ctx.clone(), mut sink)
+        return bird.commands.users.run_following(parsed.clone(), ctx.clone(), mut sink)
     }
     if name == "followers" {
-        return bloodybird.commands.users.run_followers(parsed.clone(), ctx.clone(), mut sink)
+        return bird.commands.users.run_followers(parsed.clone(), ctx.clone(), mut sink)
     }
     if name == "likes" {
-        return bloodybird.commands.users.run_likes(parsed.clone(), ctx.clone(), mut sink)
+        return bird.commands.users.run_likes(parsed.clone(), ctx.clone(), mut sink)
     }
     if name == "whoami" {
-        return bloodybird.commands.users.run_whoami(parsed.clone(), ctx.clone(), mut sink)
+        return bird.commands.users.run_whoami(parsed.clone(), ctx.clone(), mut sink)
     }
     if name == "about" {
-        return bloodybird.commands.users.run_about(parsed.clone(), ctx.clone(), mut sink)
+        return bird.commands.users.run_about(parsed.clone(), ctx.clone(), mut sink)
     }
     if name == "lists" {
-        return bloodybird.commands.lists.run_lists(parsed.clone(), ctx.clone(), mut sink)
+        return bird.commands.lists.run_lists(parsed.clone(), ctx.clone(), mut sink)
     }
     if name == "list-timeline" {
-        return bloodybird.commands.lists.run_list_timeline(parsed.clone(), ctx.clone(), mut sink)
+        return bird.commands.lists.run_list_timeline(parsed.clone(), ctx.clone(), mut sink)
     }
     if name == "bookmarks" {
-        return bloodybird.commands.bookmarks.run_bookmarks(parsed.clone(), ctx.clone(), mut sink)
+        return bird.commands.bookmarks.run_bookmarks(parsed.clone(), ctx.clone(), mut sink)
     }
     if name == "news" {
-        return bloodybird.commands.news.run_news(parsed.clone(), ctx.clone(), mut sink)
+        return bird.commands.news.run_news(parsed.clone(), ctx.clone(), mut sink)
     }
     if name == "check" {
-        return bloodybird.commands.check.run_check(parsed.clone(), ctx.clone(), mut sink)
+        return bird.commands.check.run_check(parsed.clone(), ctx.clone(), mut sink)
     }
     if name == "help" {
-        return bloodybird.commands.help.run_help(parsed.clone(), ctx.clone(), mut sink)
+        return bird.commands.help.run_help(parsed.clone(), ctx.clone(), mut sink)
     }
     if name == "query-ids" {
-        return bloodybird.commands.query_ids.run_query_ids(parsed.clone(), ctx.clone(), mut sink)
+        return bird.commands.query_ids.run_query_ids(parsed.clone(), ctx.clone(), mut sink)
     }
     if name == "tweet" {
-        return bloodybird.commands.post.run_tweet(parsed.clone(), ctx.clone(), mut sink)
+        return bird.commands.post.run_tweet(parsed.clone(), ctx.clone(), mut sink)
     }
     if name == "reply" {
-        return bloodybird.commands.post.run_reply(parsed.clone(), ctx.clone(), mut sink)
+        return bird.commands.post.run_reply(parsed.clone(), ctx.clone(), mut sink)
     }
     if name == "unbookmark" {
-        return bloodybird.commands.unbookmark.run_unbookmark(parsed.clone(), ctx.clone(), mut sink)
+        return bird.commands.unbookmark.run_unbookmark(parsed.clone(), ctx.clone(), mut sink)
     }
     if name == "follow" {
-        return bloodybird.commands.follow.run_follow(parsed.clone(), ctx.clone(), mut sink)
+        return bird.commands.follow.run_follow(parsed.clone(), ctx.clone(), mut sink)
     }
     if name == "unfollow" {
-        return bloodybird.commands.follow.run_unfollow(parsed.clone(), ctx.clone(), mut sink)
+        return bird.commands.follow.run_unfollow(parsed.clone(), ctx.clone(), mut sink)
     }
     sink.err_line("error: unknown command '${name}'")
     2
@@ -110,8 +110,8 @@ pub struct Invocation {
     pub version: str
 }
 
-fn run() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Clock, std.sys.Random, bloodybird.lib.transport.Transport, bloodybird.lib.cookies.BrowserCookieProvider } {
-    let version: str = bloodybird.lib.version.get_cli_version(
+fn run() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Clock, std.sys.Random, bird.lib.transport.Transport, bird.lib.cookies.BrowserCookieProvider } {
+    let version: str = bird.lib.version.get_cli_version(
         std.sys.Env.var_non_empty("BIRD_VERSION"),
         std.sys.Env.var_non_empty("BIRD_GIT_SHA"),
     )
@@ -126,7 +126,7 @@ fn run() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Clock, st
         std.sys.IoError { .. } => ".",
     }
     let invocation: Invocation = Invocation { args: std.os.args(), env, cwd, is_tty: std.sys.Stdio.is_tty(1), version }
-    let sink: bloodybird.cli.shared.CliSink = bloodybird.cli.shared.CliSink {}
+    let sink: bird.cli.shared.CliSink = bird.cli.shared.CliSink {}
     let code: u8 = run_cli(invocation, mut sink)
     for i in 0..sink.chunks.len() {
         if sink.chunks[i].is_err {
@@ -139,7 +139,7 @@ fn run() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Clock, st
 }
 
 /// Runs one invocation against the provided effects and collects its output in `sink`.
-pub fn run_cli(invocation: Invocation, mut sink: bloodybird.cli.shared.CliSink) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random, bloodybird.lib.transport.Transport, bloodybird.lib.cookies.BrowserCookieProvider } {
+pub fn run_cli(invocation: Invocation, mut sink: bird.cli.shared.CliSink) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random, bird.lib.transport.Transport, bird.lib.cookies.BrowserCookieProvider } {
     let args: Vec<str> = invocation.args.clone()
     let version: str = invocation.version.clone()
     let env: Map<str, str> = invocation.env.clone()
@@ -147,7 +147,7 @@ pub fn run_cli(invocation: Invocation, mut sink: bloodybird.cli.shared.CliSink) 
     let cwd: str = invocation.cwd.clone()
     let is_tty: bool = invocation.is_tty
     env.insert("PWD", cwd.clone())
-    let config_load: bloodybird.lib.config.ConfigLoad = bloodybird.lib.config.load_config_in(home, cwd)
+    let config_load: bird.lib.config.ConfigLoad = bird.lib.config.load_config_in(home, cwd)
     let normalized: Vec<str> = if args.len() > 0 && args[0] == "--" {
         let out: Vec<str> = []
         for i in 1..args.len() {
@@ -157,23 +157,23 @@ pub fn run_cli(invocation: Invocation, mut sink: bloodybird.cli.shared.CliSink) 
     } else {
         args.clone()
     }
-    let raw_output: bloodybird.lib.output.OutputConfig = bloodybird.lib.output.resolve_output_config_from_argv(normalized, env.clone(), is_tty)
-    let raw_colors: bloodybird.cli.colors.CliColors = bloodybird.cli.colors.CliColors { enabled: is_tty && raw_output.color }
+    let raw_output: bird.lib.output.OutputConfig = bird.lib.output.resolve_output_config_from_argv(normalized, env.clone(), is_tty)
+    let raw_colors: bird.cli.colors.CliColors = bird.cli.colors.CliColors { enabled: is_tty && raw_output.color }
     for i in 0..config_load.warnings.len() {
-        let prefix: str = bloodybird.cli.colors.status_prefix_colored(bloodybird.lib.output.StatusKind.Warn, raw_output)
+        let prefix: str = bird.cli.colors.status_prefix_colored(bird.lib.output.StatusKind.Warn, raw_output)
         let line: str = raw_colors.muted("${prefix}${config_load.warnings[i]}")
         sink.err_line(line)
     }
-    match bloodybird.cli.program.parse_invocation(args) {
+    match bird.cli.program.parse_invocation(args) {
         .Ok(p) => {
             if p.help_error {
-                let text: str = bloodybird.cli.program.render_root_help(version, raw_colors)
-                sink.chunks.push(bloodybird.cli.shared.OutputChunk { is_err: true, text })
+                let text: str = bird.cli.program.render_root_help(version, raw_colors)
+                sink.chunks.push(bird.cli.shared.OutputChunk { is_err: true, text })
                 return 1
             }
             if p.help {
                 let target: Option<str> = if p.command.len() > 0 { .Some(p.command.clone()) } else { .None }
-                let text: str = match bloodybird.cli.program.render_help_for(target, version, raw_colors) {
+                let text: str = match bird.cli.program.render_help_for(target, version, raw_colors) {
                     .Ok(t) => t,
                     .Err(e) => "${e}\n",
                 }
@@ -184,7 +184,7 @@ pub fn run_cli(invocation: Invocation, mut sink: bloodybird.cli.shared.CliSink) 
                 sink.out_line(version)
                 return 0
             }
-            let ctx: bloodybird.cli.shared.CliContext = bloodybird.cli.shared.create_cli_context(p.clone(), env, config_load.config.clone(), is_tty)
+            let ctx: bird.cli.shared.CliContext = bird.cli.shared.create_cli_context(p.clone(), env, config_load.config.clone(), is_tty)
             dispatch(p.clone(), ctx, mut sink)
         },
         .Err(e) => {
@@ -199,7 +199,7 @@ pub fn run_cli(invocation: Invocation, mut sink: bloodybird.cli.shared.CliSink) 
 }
 
 pub fn main() -> u8 {
-    provide { http.Client.Host, bloodybird.lib.transport.Transport.Live, bloodybird.lib.cookies.KeychainProvider.Live, bloodybird.lib.cookies.BrowserCookieProvider.Live } {
+    provide { http.Client.Host, bird.lib.transport.Transport.Live, bird.lib.cookies.KeychainProvider.Live, bird.lib.cookies.BrowserCookieProvider.Live } {
         run()
     }
 }

@@ -1,4 +1,4 @@
-namespace bloodybird.lib.version
+namespace bird.lib.version
 
 /// Mirrors `FALLBACK_VERSION` from src/lib/version.ts.
 pub const FALLBACK_VERSION: str = "unknown"
@@ -12,10 +12,10 @@ pub fn truncate_sha(sha: str, length: u64) -> str {
     if trimmed.len() == 0 {
         return ""
     }
-    if bloodybird.lib.jsstr.utf16_len(trimmed.clone()) <= length {
+    if bird.lib.jsstr.utf16_len(trimmed.clone()) <= length {
         return trimmed
     }
-    bloodybird.lib.jsstr.utf16_prefix(trimmed, length)
+    bird.lib.jsstr.utf16_prefix(trimmed, length)
 }
 
 pub fn truncate_sha8(sha: str) -> str {
@@ -24,9 +24,9 @@ pub fn truncate_sha8(sha: str) -> str {
 
 /// Parses `package.json` text and returns a non-empty trimmed `version` string.
 priv fn parse_package_version_json(raw: str) -> Option<str> {
-    match bloodybird.lib.json5.parse(raw) {
-        .Ok(v) => match bloodybird.lib.json5.Value.object_get(v, "version") {
-            .Some(bloodybird.lib.json5.Value.Str(s)) => {
+    match bird.lib.json5.parse(raw) {
+        .Ok(v) => match bird.lib.json5.Value.object_get(v, "version") {
+            .Some(bird.lib.json5.Value.Str(s)) => {
                 let trimmed: str = s.trim()
                 if trimmed.len() > 0 {
                     .Some(trimmed)
@@ -183,7 +183,7 @@ priv fn parse_gitdir_file(text: str) -> Option<str> {
     let lines: Vec<str> = text.split("\n")
     for i in 0..lines.len() {
         let line: str = lines[i].trim()
-        if line.len() >= 7 && bloodybird.lib.ascii.starts_with_ci(line, 0, "gitdir:") {
+        if line.len() >= 7 && bird.lib.ascii.starts_with_ci(line, 0, "gitdir:") {
             let rest: view str = line[7..]
             let value: str = rest.trim()
             if value.len() > 0 {

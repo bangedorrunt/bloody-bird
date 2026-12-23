@@ -1,4 +1,4 @@
-namespace bloodybird.lib.runtime_query_ids
+namespace bird.lib.runtime_query_ids
 
 fn check_conform(disk_mode: u8) needs { std.test.Asserts } {
     let model = QueryIdCacheModel { disk_mode, bug: 0 }

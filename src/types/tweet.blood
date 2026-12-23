@@ -1,4 +1,4 @@
-namespace bloodybird.types.tweet
+namespace bird.types.tweet
 
 /// Core tweet author shape used by filters and output.
 @derive(Eq)

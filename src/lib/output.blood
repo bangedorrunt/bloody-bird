@@ -1,4 +1,4 @@
-namespace bloodybird.lib.output
+namespace bird.lib.output
 
 /// Mirrors `OutputConfig` from src/lib/output.ts.
 @derive(Copy, Eq)

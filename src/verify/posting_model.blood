@@ -1,4 +1,4 @@
-namespace bloodybird.verify.posting_model
+namespace bird.verify.posting_model
 
 /// Abstract state of the CreateTweet flow (`tweet` / `reply` in
 /// `lib/twitter_client_posting.blood`): first attempt, 404 refresh/retry, bare GraphQL
@@ -341,16 +341,16 @@ priv fn new_sut() -> PostingSut {
     PostingSut { state: initial_state(), variables_json: "" }
 }
 
-priv fn outcome_to_state(base: PostState, status: u8, body: u8, outcome: bloodybird.lib.twitter_client_posting.CreateOutcome) -> PostState {
+priv fn outcome_to_state(base: PostState, status: u8, body: u8, outcome: bird.lib.twitter_client_posting.CreateOutcome) -> PostState {
     match outcome {
-        bloodybird.lib.twitter_client_posting.CreateOutcome.Success { .. } => finish_success(base, true),
-        bloodybird.lib.twitter_client_posting.CreateOutcome.Failure { .. } => {
+        bird.lib.twitter_client_posting.CreateOutcome.Success { .. } => finish_success(base, true),
+        bird.lib.twitter_client_posting.CreateOutcome.Failure { .. } => {
             finish_failure(base, failure_error_kind(status, body))
         },
-        bloodybird.lib.twitter_client_posting.CreateOutcome.Retry404 => {
+        bird.lib.twitter_client_posting.CreateOutcome.Retry404 => {
             PostState { phase: 1, first_404: true, ..base }
         },
-        bloodybird.lib.twitter_client_posting.CreateOutcome.StatusFallback { .. } => {
+        bird.lib.twitter_client_posting.CreateOutcome.StatusFallback { .. } => {
             PostState { phase: 4, saw_226: true, ..base }
         },
     }
@@ -368,9 +368,9 @@ impl verify.Sut<PostState, PostAct> for PostingSut {
                 if sut.state.phase != 0u8 { fail verify.Refused {} }
                 let media_ids: Vec<str> = if media { ["111", "222"] } else { [] }
                 let variables: str = if reply {
-                    bloodybird.lib.twitter_client_posting.reply_variables_json("hi", "55", media_ids)
+                    bird.lib.twitter_client_posting.reply_variables_json("hi", "55", media_ids)
                 } else {
-                    bloodybird.lib.twitter_client_posting.tweet_variables_json("hi", media_ids)
+                    bird.lib.twitter_client_posting.tweet_variables_json("hi", media_ids)
                 }
                 let variables_media_ok: bool = if media { variables.contains("media_id") } else { false }
                 let reply_ok: bool = if reply { variables.contains("in_reply_to_tweet_id") } else { false }
@@ -385,7 +385,7 @@ impl verify.Sut<PostState, PostAct> for PostingSut {
             },
             PostAct.First { status, body } => {
                 if sut.state.phase != 0u8 { fail verify.Refused {} }
-                let outcome = bloodybird.lib.twitter_client_posting.create_tweet_outcome(status_code(status), create_body_for_kind(body))
+                let outcome = bird.lib.twitter_client_posting.create_tweet_outcome(status_code(status), create_body_for_kind(body))
                 let base: PostState = PostState { attempts: 1, ..sut.state }
                 sut.state = outcome_to_state(base, status, body, outcome)
             },
@@ -396,35 +396,35 @@ impl verify.Sut<PostState, PostAct> for PostingSut {
             },
             PostAct.Second { status, body } => {
                 if sut.state.phase != 2u8 { fail verify.Refused {} }
-                let outcome = bloodybird.lib.twitter_client_posting.create_tweet_outcome(status_code(status), create_body_for_kind(body))
+                let outcome = bird.lib.twitter_client_posting.create_tweet_outcome(status_code(status), create_body_for_kind(body))
                 let base: PostState = PostState { attempts: 2, ..sut.state }
                 let next: PostState = outcome_to_state(base, status, body, outcome)
                 sut.state = if next.phase == 1u8 { PostState { phase: 3, second_404: true, ..next } } else { next }
             },
             PostAct.Bare { status, body } => {
                 if sut.state.phase != 3u8 { fail verify.Refused {} }
-                let outcome = bloodybird.lib.twitter_client_posting.create_tweet_outcome(status_code(status), create_body_for_kind(body))
+                let outcome = bird.lib.twitter_client_posting.create_tweet_outcome(status_code(status), create_body_for_kind(body))
                 let base: PostState = PostState { attempts: 3, used_bare: true, ..sut.state }
                 let next: PostState = outcome_to_state(base, status, body, outcome)
                 sut.state = if next.phase == 1u8 { finish_failure(next, 1) } else { next }
             },
             PostAct.StatusFallback { status, body } => {
                 if sut.state.phase != 4u8 { fail verify.Refused {} }
-                let input = bloodybird.lib.twitter_client_posting.status_update_input_from_variables(sut.variables_json.clone())
+                let input = bird.lib.twitter_client_posting.status_update_input_from_variables(sut.variables_json.clone())
                 let form_media_ok: bool = match input.clone() {
                     .Some(i) => {
-                        let form: str = bloodybird.lib.twitter_client_posting.status_update_form(i)
+                        let form: str = bird.lib.twitter_client_posting.status_update_form(i)
                         if sut.state.media { form.contains("media_ids") } else { false }
                     },
                     .None => false,
                 }
                 let base: PostState = PostState { used_status_fallback: true, form_media_ok, ..sut.state }
-                let response = bloodybird.lib.twitter_client_posting.parse_status_update_response(status_code(status), status_body_for_kind(body))
+                let response = bird.lib.twitter_client_posting.parse_status_update_response(status_code(status), status_body_for_kind(body))
                 match response {
-                    bloodybird.lib.twitter_client_types.TweetResult.Success { .. } => {
+                    bird.lib.twitter_client_types.TweetResult.Success { .. } => {
                         sut.state = finish_success(base, true)
                     },
-                    bloodybird.lib.twitter_client_types.TweetResult.Failure { .. } => {
+                    bird.lib.twitter_client_types.TweetResult.Failure { .. } => {
                         sut.state = finish_failure(base, 5)
                     },
                 }

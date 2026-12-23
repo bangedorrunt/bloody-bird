@@ -1,4 +1,4 @@
-namespace bloodybird.lib.ascii
+namespace bird.lib.ascii
 
 /// ASCII helpers shared by the hand-written parsers (no regex dependency).
 pub fn is_digit(b: u8) -> bool {

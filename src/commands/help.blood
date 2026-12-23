@@ -1,36 +1,36 @@
-namespace bloodybird.commands.help
+namespace bird.commands.help
 
 // Mirrors src/commands/help.ts.
 
 pub fn run_help(
-    parsed: bloodybird.cli.program.ParsedCommand,
-    ctx: bloodybird.cli.shared.CliContext,
-    mut sink: bloodybird.cli.shared.CliSink,
+    parsed: bird.cli.program.ParsedCommand,
+    ctx: bird.cli.shared.CliContext,
+    mut sink: bird.cli.shared.CliSink,
 ) -> u8 needs { std.sys.Env } {
-    let version: str = bloodybird.lib.version.get_cli_version(
+    let version: str = bird.lib.version.get_cli_version(
         std.sys.Env.var_non_empty("BIRD_VERSION"),
         std.sys.Env.var_non_empty("BIRD_GIT_SHA"),
     )
     match parsed.positional(0) {
         .None => {
-            let text: str = bloodybird.cli.program.render_root_help(version, ctx.colors)
+            let text: str = bird.cli.program.render_root_help(version, ctx.colors)
             sink.out_raw(text)
             0
         },
         .Some(name) => {
             if name.len() == 0 {
-                let text: str = bloodybird.cli.program.render_root_help(version, ctx.colors)
+                let text: str = bird.cli.program.render_root_help(version, ctx.colors)
                 sink.out_raw(text)
                 return 0
             }
-            match bloodybird.cli.program.find_command_canonical(name.clone()) {
+            match bird.cli.program.find_command_canonical(name.clone()) {
                 .Some(cmd) => {
-                    let text: str = bloodybird.cli.program.render_command_help(cmd, version, ctx.colors)
+                    let text: str = bird.cli.program.render_command_help(cmd, version, ctx.colors)
                     sink.out_raw(text)
                     0
                 },
                 .None => {
-                    sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}Unknown command: ${name}")
+                    sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}Unknown command: ${name}")
                     2
                 },
             }

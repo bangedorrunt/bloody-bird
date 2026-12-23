@@ -1,41 +1,41 @@
-namespace bloodybird.lib.twitter_client_constants_tests
+namespace bird.lib.twitter_client_constants_tests
 
 test "constants: URLs match the TypeScript client" {
-    assert bloodybird.lib.twitter_client_constants.TWITTER_API_BASE == "https://x.com/i/api/graphql"
-    assert bloodybird.lib.twitter_client_constants.TWITTER_GRAPHQL_POST_URL == "https://x.com/i/api/graphql"
-    assert bloodybird.lib.twitter_client_constants.TWITTER_UPLOAD_URL == "https://upload.twitter.com/i/media/upload.json"
-    assert bloodybird.lib.twitter_client_constants.TWITTER_MEDIA_METADATA_URL == "https://x.com/i/api/1.1/media/metadata/create.json"
-    assert bloodybird.lib.twitter_client_constants.TWITTER_STATUS_UPDATE_URL == "https://x.com/i/api/1.1/statuses/update.json"
+    assert bird.lib.twitter_client_constants.TWITTER_API_BASE == "https://x.com/i/api/graphql"
+    assert bird.lib.twitter_client_constants.TWITTER_GRAPHQL_POST_URL == "https://x.com/i/api/graphql"
+    assert bird.lib.twitter_client_constants.TWITTER_UPLOAD_URL == "https://upload.twitter.com/i/media/upload.json"
+    assert bird.lib.twitter_client_constants.TWITTER_MEDIA_METADATA_URL == "https://x.com/i/api/1.1/media/metadata/create.json"
+    assert bird.lib.twitter_client_constants.TWITTER_STATUS_UPDATE_URL == "https://x.com/i/api/1.1/statuses/update.json"
 }
 
 test "constants: settings regex extraction" {
     let html = "{\"screen_name\":\"alice\",\"user_id\" : \"12345\",\"name\":\"Al \\\"The\\\" Ice\"}"
-    assert bloodybird.lib.twitter_client_constants.extract_screen_name(html) == .Some("alice")
-    assert bloodybird.lib.twitter_client_constants.extract_user_id(html) == .Some("12345")
-    assert bloodybird.lib.twitter_client_constants.extract_settings_name(html) == .Some("Al \"The\" Ice")
-    assert bloodybird.lib.twitter_client_constants.extract_screen_name("no match") == .None
-    assert bloodybird.lib.twitter_client_constants.extract_user_id("\"user_id\":\"abc\"") == .None
-    assert bloodybird.lib.twitter_client_constants.extract_user_id("\"user_id\":123") == .None
-    assert bloodybird.lib.twitter_client_constants.extract_settings_name("\"name\":\"unterminated") == .None
-    assert bloodybird.lib.twitter_client_constants.extract_settings_name("\"name\":\"trailing\\") == .None
+    assert bird.lib.twitter_client_constants.extract_screen_name(html) == .Some("alice")
+    assert bird.lib.twitter_client_constants.extract_user_id(html) == .Some("12345")
+    assert bird.lib.twitter_client_constants.extract_settings_name(html) == .Some("Al \"The\" Ice")
+    assert bird.lib.twitter_client_constants.extract_screen_name("no match") == .None
+    assert bird.lib.twitter_client_constants.extract_user_id("\"user_id\":\"abc\"") == .None
+    assert bird.lib.twitter_client_constants.extract_user_id("\"user_id\":123") == .None
+    assert bird.lib.twitter_client_constants.extract_settings_name("\"name\":\"unterminated") == .None
+    assert bird.lib.twitter_client_constants.extract_settings_name("\"name\":\"trailing\\") == .None
 }
 
 test "constants: fallback query ids and baked overlay" {
-    let fallback = bloodybird.lib.twitter_client_constants.fallback_query_ids()
+    let fallback = bird.lib.twitter_client_constants.fallback_query_ids()
     assert fallback.len() == 29
     assert fallback.get_cloned("CreateTweet") == .Some("TAJw1rBsjAtdNgTdlo2oeg")
     assert fallback.get_cloned("AboutAccountQuery") == .Some("zs_jFPFT78rBpXv9Z3U2YQ")
-    let ids = bloodybird.lib.twitter_client_constants.query_ids()
+    let ids = bird.lib.twitter_client_constants.query_ids()
     assert ids.len() == 29
     assert ids.get_cloned("CreateTweet") == .Some("nmdAQXJDxw6-0KKF2on7eA")
     assert ids.get_cloned("TweetDetail") == .Some("_NvJCnIjOW__EP5-RF197A")
     assert ids.get_cloned("UserTweets") == .Some("Wms1GvIiHXAPBaCr9KblaA")
-    assert bloodybird.lib.twitter_client_constants.query_id("SearchTimeline") == .Some("6AAys3t42mosm_yTI_QENg")
-    assert bloodybird.lib.twitter_client_constants.query_id("Nope") == .None
+    assert bird.lib.twitter_client_constants.query_id("SearchTimeline") == .Some("6AAys3t42mosm_yTI_QENg")
+    assert bird.lib.twitter_client_constants.query_id("Nope") == .None
 }
 
 test "constants: target operations preserve fallback source order" {
-    let ops = bloodybird.lib.twitter_client_constants.target_query_id_operations()
+    let ops = bird.lib.twitter_client_constants.target_query_id_operations()
     assert ops.len() == 29
     assert ops[0] == "CreateTweet"
     assert ops[1] == "CreateRetweet"
@@ -55,19 +55,19 @@ fn bytes_to_str(bs: Vec<u8>) -> str {
 }
 
 test "constants: extractors backtrack to later candidates" {
-    assert bloodybird.lib.twitter_client_constants.extract_screen_name(r#""screen_name":"" "screen_name":"bob""#) == .Some("bob")
-    assert bloodybird.lib.twitter_client_constants.extract_screen_name(r#""screen_name":"unterminated"#) == .None
-    assert bloodybird.lib.twitter_client_constants.extract_user_id(r#""user_id":"abc" "user_id" : "123""#) == .Some("123")
-    assert bloodybird.lib.twitter_client_constants.extract_user_id(r#""user_id": 12x "user_id": "45""#) == .Some("45")
-    assert bloodybird.lib.twitter_client_constants.extract_settings_name(r#""name":"bad\ "name":"good""#) == .Some("bad\\ ")
+    assert bird.lib.twitter_client_constants.extract_screen_name(r#""screen_name":"" "screen_name":"bob""#) == .Some("bob")
+    assert bird.lib.twitter_client_constants.extract_screen_name(r#""screen_name":"unterminated"#) == .None
+    assert bird.lib.twitter_client_constants.extract_user_id(r#""user_id":"abc" "user_id" : "123""#) == .Some("123")
+    assert bird.lib.twitter_client_constants.extract_user_id(r#""user_id": 12x "user_id": "45""#) == .Some("45")
+    assert bird.lib.twitter_client_constants.extract_settings_name(r#""name":"bad\ "name":"good""#) == .Some("bad\\ ")
 }
 
 test "constants: extract_user_id accepts JS whitespace" {
     let nbsp: str = bytes_to_str([0xC2u8, 0xA0u8])
     let bom: str = bytes_to_str([0xEFu8, 0xBBu8, 0xBFu8])
     let ideo: str = bytes_to_str([0xE3u8, 0x80u8, 0x80u8])
-    assert bloodybird.lib.twitter_client_constants.extract_user_id("\"user_id\"${nbsp}:${nbsp}\"42\"") == .Some("42")
-    assert bloodybird.lib.twitter_client_constants.extract_user_id("\"user_id\"${bom}:${ideo}\"7\"") == .Some("7")
+    assert bird.lib.twitter_client_constants.extract_user_id("\"user_id\"${nbsp}:${nbsp}\"42\"") == .Some("42")
+    assert bird.lib.twitter_client_constants.extract_user_id("\"user_id\"${bom}:${ideo}\"7\"") == .Some("7")
 }
 
 test "constants: extract_name_raw follows JS dot line-terminator rules" {
@@ -75,28 +75,28 @@ test "constants: extract_name_raw follows JS dot line-terminator rules" {
     let cr: str = bytes_to_str([0x0Du8])
     let ls: str = bytes_to_str([0xE2u8, 0x80u8, 0xA8u8])
     let ps: str = bytes_to_str([0xE2u8, 0x80u8, 0xA9u8])
-    assert bloodybird.lib.twitter_client_constants.extract_name_raw("\"name\":\"bad\\${nl}name\",\"name\":\"good\"") == .Some("good")
-    assert bloodybird.lib.twitter_client_constants.extract_name_raw("\"name\":\"bad\\${cr}name\",\"name\":\"good\"") == .Some("good")
-    assert bloodybird.lib.twitter_client_constants.extract_name_raw("\"name\":\"bad\\${ls}name\",\"name\":\"good\"") == .Some("good")
-    assert bloodybird.lib.twitter_client_constants.extract_name_raw("\"name\":\"bad\\${ps}name\",\"name\":\"good\"") == .Some("good")
-    assert bloodybird.lib.twitter_client_constants.extract_name_raw("\"name\":\"line1${nl}line2\"") == .Some("line1${nl}line2")
-    assert bloodybird.lib.twitter_client_constants.extract_name_raw("\"name\":\"a\\\\\",\"name\":\"b\"") == .Some("a\\\\")
-    assert bloodybird.lib.twitter_client_constants.extract_name_raw("\"name\":\"a\\\"b\"") == .Some("a\\\"b")
+    assert bird.lib.twitter_client_constants.extract_name_raw("\"name\":\"bad\\${nl}name\",\"name\":\"good\"") == .Some("good")
+    assert bird.lib.twitter_client_constants.extract_name_raw("\"name\":\"bad\\${cr}name\",\"name\":\"good\"") == .Some("good")
+    assert bird.lib.twitter_client_constants.extract_name_raw("\"name\":\"bad\\${ls}name\",\"name\":\"good\"") == .Some("good")
+    assert bird.lib.twitter_client_constants.extract_name_raw("\"name\":\"bad\\${ps}name\",\"name\":\"good\"") == .Some("good")
+    assert bird.lib.twitter_client_constants.extract_name_raw("\"name\":\"line1${nl}line2\"") == .Some("line1${nl}line2")
+    assert bird.lib.twitter_client_constants.extract_name_raw("\"name\":\"a\\\\\",\"name\":\"b\"") == .Some("a\\\\")
+    assert bird.lib.twitter_client_constants.extract_name_raw("\"name\":\"a\\\"b\"") == .Some("a\\\"b")
 }
 
 test "constants: unescape_js_string turns escaped JSON back into JSON text" {
-    assert bloodybird.lib.twitter_client_constants.unescape_js_string(r#"{\"screen_name\":\"me\",\"name\":\"Me\"}"#) == r#"{"screen_name":"me","name":"Me"}"#
-    assert bloodybird.lib.twitter_client_constants.unescape_js_string(r#"a\\b\"c"#) == r#"a\b"c"#
-    assert bloodybird.lib.twitter_client_constants.unescape_js_string(r#"keep\nand\/slash"#) == r#"keep\nand\/slash"#
-    assert bloodybird.lib.twitter_client_constants.unescape_js_string("plain") == "plain"
+    assert bird.lib.twitter_client_constants.unescape_js_string(r#"{\"screen_name\":\"me\",\"name\":\"Me\"}"#) == r#"{"screen_name":"me","name":"Me"}"#
+    assert bird.lib.twitter_client_constants.unescape_js_string(r#"a\\b\"c"#) == r#"a\b"c"#
+    assert bird.lib.twitter_client_constants.unescape_js_string(r#"keep\nand\/slash"#) == r#"keep\nand\/slash"#
+    assert bird.lib.twitter_client_constants.unescape_js_string("plain") == "plain"
 }
 
 test "constants: viewer and rest_id extractors" {
     let html = r#"<script>{"viewerId":"282004858","viewerScreenName":"bangedorrunt"}</script>"#
-    assert bloodybird.lib.twitter_client_constants.extract_viewer_id(html) == .Some("282004858")
-    assert bloodybird.lib.twitter_client_constants.extract_viewer_screen_name(html) == .Some("bangedorrunt")
-    assert bloodybird.lib.twitter_client_constants.extract_viewer_id(r#""viewerId":"abc""#) == .None
-    assert bloodybird.lib.twitter_client_constants.extract_viewer_screen_name(r#""viewerScreenName":"""#) == .None
-    assert bloodybird.lib.twitter_client_constants.extract_rest_id(r#""rest_id":"282004858""#) == .Some("282004858")
-    assert bloodybird.lib.twitter_client_constants.extract_rest_id(r#""rest_id":282004858"#) == .None
+    assert bird.lib.twitter_client_constants.extract_viewer_id(html) == .Some("282004858")
+    assert bird.lib.twitter_client_constants.extract_viewer_screen_name(html) == .Some("bangedorrunt")
+    assert bird.lib.twitter_client_constants.extract_viewer_id(r#""viewerId":"abc""#) == .None
+    assert bird.lib.twitter_client_constants.extract_viewer_screen_name(r#""viewerScreenName":"""#) == .None
+    assert bird.lib.twitter_client_constants.extract_rest_id(r#""rest_id":"282004858""#) == .Some("282004858")
+    assert bird.lib.twitter_client_constants.extract_rest_id(r#""rest_id":282004858"#) == .None
 }

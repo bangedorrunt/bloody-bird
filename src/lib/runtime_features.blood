@@ -1,10 +1,10 @@
-namespace bloodybird.lib.runtime_features
+namespace bird.lib.runtime_features
 
 /// Snapshot of the feature override cache path and loaded overrides.
 @derive(Eq)
 pub struct FeatureOverridesSnapshot {
     pub cache_path: str
-    pub overrides: bloodybird.data.features.FeatureOverrides
+    pub overrides: bird.data.features.FeatureOverrides
 }
 
 fn json_field(v: std.json.Value, key: str) -> Option<std.json.Value> {
@@ -45,7 +45,7 @@ pub fn normalize_feature_map(value: std.json.Value) -> Map<str, bool> {
 
 /// Mirrors `normalizeOverrides`: `{ global, sets }` with non-boolean entries dropped and
 /// empty sets omitted.
-pub fn normalize_overrides(value: std.json.Value) -> bloodybird.data.features.FeatureOverrides {
+pub fn normalize_overrides(value: std.json.Value) -> bird.data.features.FeatureOverrides {
     let global: Map<str, bool> = Map.new()
     let sets: Map<str, Map<str, bool>> = Map.new()
     match value {
@@ -75,17 +75,17 @@ pub fn normalize_overrides(value: std.json.Value) -> bloodybird.data.features.Fe
         },
         _ => (),
     }
-    bloodybird.data.features.FeatureOverrides { global, sets }
+    bird.data.features.FeatureOverrides { global, sets }
 }
 
 pub fn merge_overrides(
-    base: bloodybird.data.features.FeatureOverrides,
-    next: bloodybird.data.features.FeatureOverrides,
-) -> bloodybird.data.features.FeatureOverrides {
-    bloodybird.data.features.merge_feature_overrides(base, next)
+    base: bird.data.features.FeatureOverrides,
+    next: bird.data.features.FeatureOverrides,
+) -> bird.data.features.FeatureOverrides {
+    bird.data.features.merge_feature_overrides(base, next)
 }
 
-fn parse_overrides(raw: str) -> Option<bloodybird.data.features.FeatureOverrides> {
+fn parse_overrides(raw: str) -> Option<bird.data.features.FeatureOverrides> {
     let v: std.json.Value = try {
         std.json.Value.parse(raw)?
     } catch {
@@ -98,8 +98,8 @@ fn parse_overrides(raw: str) -> Option<bloodybird.data.features.FeatureOverrides
 pub fn load_feature_overrides_pure(
     file_text: Option<str>,
     env_json: Option<str>,
-) -> bloodybird.data.features.FeatureOverrides {
-    let merged: bloodybird.data.features.FeatureOverrides = bloodybird.data.features.default_features()
+) -> bird.data.features.FeatureOverrides {
+    let merged: bird.data.features.FeatureOverrides = bird.data.features.default_features()
     match file_text {
         .Some(raw) => match parse_overrides(raw) {
             .Some(from_file) => { merged = merge_overrides(merged, from_file) },
@@ -209,7 +209,7 @@ fn push_bool_map(mut out: str, m: Map<str, bool>, indent: u64) {
 }
 
 /// Serializes overrides as pretty JSON, omitting empty global/sets (mirrors `toFeatureOverrides`).
-pub fn feature_overrides_to_json(overrides: bloodybird.data.features.FeatureOverrides) -> str {
+pub fn feature_overrides_to_json(overrides: bird.data.features.FeatureOverrides) -> str {
     let has_global: bool = overrides.global.len() > 0
     let all_sets: Vec<(str, Map<str, bool>)> = overrides.sets.entries()
     let set_entries: Vec<(str, Map<str, bool>)> = []
@@ -299,14 +299,14 @@ fn cwd_of() -> str needs { std.sys.Fs } {
 }
 
 /// Loads overrides from the cache file and env JSON using an explicit env map.
-pub fn load_feature_overrides_with(env: Map<str, str>, home: str, cwd: str) -> bloodybird.data.features.FeatureOverrides needs { std.sys.Fs } {
+pub fn load_feature_overrides_with(env: Map<str, str>, home: str, cwd: str) -> bird.data.features.FeatureOverrides needs { std.sys.Fs } {
     let cache_path: str = resolve_features_cache_path(env.clone(), home, cwd)
     let file_text: Option<str> = read_text_if_exists(cache_path)
     let env_json: Option<str> = env.get_cloned("BIRD_FEATURES_JSON")
     load_feature_overrides_pure(file_text, env_json)
 }
 
-pub fn load_feature_overrides() -> bloodybird.data.features.FeatureOverrides needs { std.sys.Env, std.sys.Fs } {
+pub fn load_feature_overrides() -> bird.data.features.FeatureOverrides needs { std.sys.Env, std.sys.Fs } {
     let env: Map<str, str> = env_map()
     let home: str = env.get_cloned("HOME") ?? ""
     let cwd: str = cwd_of()
@@ -318,7 +318,7 @@ pub fn get_feature_overrides_snapshot() -> FeatureOverridesSnapshot needs { std.
     let home: str = env.get_cloned("HOME") ?? ""
     let cwd: str = cwd_of()
     let cache_path: str = resolve_features_cache_path(env.clone(), home, cwd)
-    let overrides: bloodybird.data.features.FeatureOverrides = load_feature_overrides_with(env, home, cwd)
+    let overrides: bird.data.features.FeatureOverrides = load_feature_overrides_with(env, home, cwd)
     FeatureOverridesSnapshot { cache_path, overrides }
 }
 
@@ -328,12 +328,12 @@ pub fn refresh_feature_overrides_cache() -> FeatureOverridesSnapshot needs { std
     let home: str = env.get_cloned("HOME") ?? ""
     let cwd: str = cwd_of()
     let cache_path: str = resolve_features_cache_path(env, home, cwd)
-    let base: bloodybird.data.features.FeatureOverrides = bloodybird.data.features.default_features()
-    let from_file: Option<bloodybird.data.features.FeatureOverrides> = match read_text_if_exists(cache_path.clone()) {
+    let base: bird.data.features.FeatureOverrides = bird.data.features.default_features()
+    let from_file: Option<bird.data.features.FeatureOverrides> = match read_text_if_exists(cache_path.clone()) {
         .Some(raw) => parse_overrides(raw),
         .None => .None,
     }
-    let merged: bloodybird.data.features.FeatureOverrides = match from_file {
+    let merged: bird.data.features.FeatureOverrides = match from_file {
         .Some(f) => merge_overrides(base, f),
         .None => base,
     }
@@ -349,7 +349,7 @@ pub fn clear_feature_overrides_cache() {
 pub fn apply_feature_overrides(
     set_name: str,
     base: Map<str, bool>,
-    overrides: bloodybird.data.features.FeatureOverrides,
+    overrides: bird.data.features.FeatureOverrides,
 ) -> Map<str, bool> {
-    bloodybird.data.features.apply_feature_overrides(set_name, base, overrides)
+    bird.data.features.apply_feature_overrides(set_name, base, overrides)
 }

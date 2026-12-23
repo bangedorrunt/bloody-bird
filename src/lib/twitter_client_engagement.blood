@@ -1,28 +1,28 @@
-namespace bloodybird.lib.twitter_client_engagement
+namespace bird.lib.twitter_client_engagement
 
 // Mirrors src/lib/twitter-client-engagement.ts: like/unlike/retweet/unretweet/bookmark.
 
-priv fn parse_mutation_response(outcome: bloodybird.lib.twitter_client_read.HttpOutcome) -> bloodybird.lib.twitter_client_types.BookmarkMutationResult {
+priv fn parse_mutation_response(outcome: bird.lib.twitter_client_read.HttpOutcome) -> bird.lib.twitter_client_types.BookmarkMutationResult {
     match outcome {
-        bloodybird.lib.twitter_client_read.HttpOutcome.Err { message } => {
-            bloodybird.lib.twitter_client_types.BookmarkMutationResult.Failure { error: message.clone() }
+        bird.lib.twitter_client_read.HttpOutcome.Err { message } => {
+            bird.lib.twitter_client_types.BookmarkMutationResult.Failure { error: message.clone() }
         },
-        bloodybird.lib.twitter_client_read.HttpOutcome.Ok { status, body, .. } => {
-            if !bloodybird.lib.twitter_client_read.is_ok(status) {
-                return bloodybird.lib.twitter_client_types.BookmarkMutationResult.Failure {
-                    error: bloodybird.lib.twitter_client_read.http_error_message(status, body),
+        bird.lib.twitter_client_read.HttpOutcome.Ok { status, body, .. } => {
+            if !bird.lib.twitter_client_read.is_ok(status) {
+                return bird.lib.twitter_client_types.BookmarkMutationResult.Failure {
+                    error: bird.lib.twitter_client_read.http_error_message(status, body),
                 }
             }
-            let data: std.json.Value = match bloodybird.lib.twitter_client_read.parse_json(body) {
+            let data: std.json.Value = match bird.lib.twitter_client_read.parse_json(body) {
                 .Some(v) => v,
-                .None => return bloodybird.lib.twitter_client_types.BookmarkMutationResult.Failure { error: "Invalid JSON response" },
+                .None => return bird.lib.twitter_client_types.BookmarkMutationResult.Failure { error: "Invalid JSON response" },
             }
-            if bloodybird.lib.twitter_client_read.json_is_null(data) {
-                return bloodybird.lib.twitter_client_types.BookmarkMutationResult.Failure { error: "Invalid JSON response" }
+            if bird.lib.twitter_client_read.json_is_null(data) {
+                return bird.lib.twitter_client_types.BookmarkMutationResult.Failure { error: "Invalid JSON response" }
             }
-            match bloodybird.lib.twitter_client_read.json_errors_joined(data, ", ") {
-                .Some(message) => bloodybird.lib.twitter_client_types.BookmarkMutationResult.Failure { error: message },
-                .None => bloodybird.lib.twitter_client_types.BookmarkMutationResult.Success,
+            match bird.lib.twitter_client_read.json_errors_joined(data, ", ") {
+                .Some(message) => bird.lib.twitter_client_types.BookmarkMutationResult.Failure { error: message },
+                .None => bird.lib.twitter_client_types.BookmarkMutationResult.Success,
             }
         },
     }
@@ -30,40 +30,40 @@ priv fn parse_mutation_response(outcome: bloodybird.lib.twitter_client_read.Http
 
 priv fn engagement_variables(operation: str, tweet_id: str) -> str {
     if operation == "DeleteRetweet" {
-        "{\"tweet_id\":${bloodybird.lib.twitter_client_base.json_string(tweet_id)},\"source_tweet_id\":${bloodybird.lib.twitter_client_base.json_string(tweet_id)}}"
+        "{\"tweet_id\":${bird.lib.twitter_client_base.json_string(tweet_id)},\"source_tweet_id\":${bird.lib.twitter_client_base.json_string(tweet_id)}}"
     } else {
-        "{\"tweet_id\":${bloodybird.lib.twitter_client_base.json_string(tweet_id)}}"
+        "{\"tweet_id\":${bird.lib.twitter_client_base.json_string(tweet_id)}}"
     }
 }
 
 priv fn perform_engagement_mutation(
-    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    mut client: bird.lib.twitter_client_base.TwitterClient,
     operation: str,
     tweet_id: str,
-) -> bloodybird.lib.twitter_client_types.BookmarkMutationResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
-    let _ = bloodybird.lib.twitter_client_base.ensure_client_user_id(mut client)
+) -> bird.lib.twitter_client_types.BookmarkMutationResult needs { bird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    let _ = bird.lib.twitter_client_base.ensure_client_user_id(mut client)
     let variables: str = engagement_variables(operation.clone(), tweet_id.clone())
-    let query_id: str = bloodybird.lib.twitter_client_base.get_query_id(mut client, operation.clone()) ?? ""
-    let url_with_operation: str = "${bloodybird.lib.twitter_client_constants.TWITTER_API_BASE}/${query_id}/${operation}"
-    let body: str = "{\"variables\":${variables},\"queryId\":${bloodybird.lib.twitter_client_base.json_string(query_id)}}"
+    let query_id: str = bird.lib.twitter_client_base.get_query_id(mut client, operation.clone()) ?? ""
+    let url_with_operation: str = "${bird.lib.twitter_client_constants.TWITTER_API_BASE}/${query_id}/${operation}"
+    let body: str = "{\"variables\":${variables},\"queryId\":${bird.lib.twitter_client_base.json_string(query_id)}}"
     let extra: Vec<(str, str)> = [("referer", "https://x.com/i/status/${tweet_id}")]
-    let outcome: bloodybird.lib.twitter_client_read.HttpOutcome = bloodybird.lib.twitter_client_read.http_post_json(client.clone(), url_with_operation, body, extra.clone())
+    let outcome: bird.lib.twitter_client_read.HttpOutcome = bird.lib.twitter_client_read.http_post_json(client.clone(), url_with_operation, body, extra.clone())
     match outcome {
-        bloodybird.lib.twitter_client_read.HttpOutcome.Err { .. } => parse_mutation_response(outcome),
-        bloodybird.lib.twitter_client_read.HttpOutcome.Ok { status, .. } => {
+        bird.lib.twitter_client_read.HttpOutcome.Err { .. } => parse_mutation_response(outcome),
+        bird.lib.twitter_client_read.HttpOutcome.Ok { status, .. } => {
             if status == 404 {
-                let _ = bloodybird.lib.twitter_client_base.refresh_query_ids(mut client)
-                let refreshed_id: str = bloodybird.lib.twitter_client_base.get_query_id(mut client, operation.clone()) ?? ""
-                let refreshed_url: str = "${bloodybird.lib.twitter_client_constants.TWITTER_API_BASE}/${refreshed_id}/${operation}"
-                let refreshed_body: str = "{\"variables\":${variables},\"queryId\":${bloodybird.lib.twitter_client_base.json_string(refreshed_id)}}"
-                let retry_outcome: bloodybird.lib.twitter_client_read.HttpOutcome = bloodybird.lib.twitter_client_read.http_post_json(client.clone(), refreshed_url, refreshed_body.clone(), extra.clone())
+                let _ = bird.lib.twitter_client_base.refresh_query_ids(mut client)
+                let refreshed_id: str = bird.lib.twitter_client_base.get_query_id(mut client, operation.clone()) ?? ""
+                let refreshed_url: str = "${bird.lib.twitter_client_constants.TWITTER_API_BASE}/${refreshed_id}/${operation}"
+                let refreshed_body: str = "{\"variables\":${variables},\"queryId\":${bird.lib.twitter_client_base.json_string(refreshed_id)}}"
+                let retry_outcome: bird.lib.twitter_client_read.HttpOutcome = bird.lib.twitter_client_read.http_post_json(client.clone(), refreshed_url, refreshed_body.clone(), extra.clone())
                 match retry_outcome {
-                    bloodybird.lib.twitter_client_read.HttpOutcome.Err { .. } => return parse_mutation_response(retry_outcome),
-                    bloodybird.lib.twitter_client_read.HttpOutcome.Ok { status: retry_status, .. } => {
+                    bird.lib.twitter_client_read.HttpOutcome.Err { .. } => return parse_mutation_response(retry_outcome),
+                    bird.lib.twitter_client_read.HttpOutcome.Ok { status: retry_status, .. } => {
                         if retry_status == 404 {
-                            let fallback: bloodybird.lib.twitter_client_read.HttpOutcome = bloodybird.lib.twitter_client_read.http_post_json(
+                            let fallback: bird.lib.twitter_client_read.HttpOutcome = bird.lib.twitter_client_read.http_post_json(
                                 client.clone(),
-                                bloodybird.lib.twitter_client_constants.TWITTER_GRAPHQL_POST_URL,
+                                bird.lib.twitter_client_constants.TWITTER_GRAPHQL_POST_URL,
                                 refreshed_body,
                                 extra,
                             )
@@ -79,26 +79,26 @@ priv fn perform_engagement_mutation(
 }
 
 /// Mirrors `like`.
-priv fn like(mut client: bloodybird.lib.twitter_client_base.TwitterClient, tweet_id: str) -> bloodybird.lib.twitter_client_types.BookmarkMutationResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+priv fn like(mut client: bird.lib.twitter_client_base.TwitterClient, tweet_id: str) -> bird.lib.twitter_client_types.BookmarkMutationResult needs { bird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
     perform_engagement_mutation(mut client, "FavoriteTweet", tweet_id)
 }
 
 /// Mirrors `unlike`.
-priv fn unlike(mut client: bloodybird.lib.twitter_client_base.TwitterClient, tweet_id: str) -> bloodybird.lib.twitter_client_types.BookmarkMutationResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+priv fn unlike(mut client: bird.lib.twitter_client_base.TwitterClient, tweet_id: str) -> bird.lib.twitter_client_types.BookmarkMutationResult needs { bird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
     perform_engagement_mutation(mut client, "UnfavoriteTweet", tweet_id)
 }
 
 /// Mirrors `retweet`.
-priv fn retweet(mut client: bloodybird.lib.twitter_client_base.TwitterClient, tweet_id: str) -> bloodybird.lib.twitter_client_types.BookmarkMutationResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+priv fn retweet(mut client: bird.lib.twitter_client_base.TwitterClient, tweet_id: str) -> bird.lib.twitter_client_types.BookmarkMutationResult needs { bird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
     perform_engagement_mutation(mut client, "CreateRetweet", tweet_id)
 }
 
 /// Mirrors `unretweet`.
-priv fn unretweet(mut client: bloodybird.lib.twitter_client_base.TwitterClient, tweet_id: str) -> bloodybird.lib.twitter_client_types.BookmarkMutationResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+priv fn unretweet(mut client: bird.lib.twitter_client_base.TwitterClient, tweet_id: str) -> bird.lib.twitter_client_types.BookmarkMutationResult needs { bird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
     perform_engagement_mutation(mut client, "DeleteRetweet", tweet_id)
 }
 
 /// Mirrors `bookmark`.
-priv fn bookmark(mut client: bloodybird.lib.twitter_client_base.TwitterClient, tweet_id: str) -> bloodybird.lib.twitter_client_types.BookmarkMutationResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+priv fn bookmark(mut client: bird.lib.twitter_client_base.TwitterClient, tweet_id: str) -> bird.lib.twitter_client_types.BookmarkMutationResult needs { bird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
     perform_engagement_mutation(mut client, "CreateBookmark", tweet_id)
 }

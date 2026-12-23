@@ -1,4 +1,4 @@
-namespace bloodybird.verify.pagination_model
+namespace bird.verify.pagination_model
 
 /// Abstract state of the cursor pagination protocol over a fixed 4-page script plus a
 /// self-looping cursor. Cursor codes: 0=None, 1=p2, 2=p3, 3=p4, 4=loop.
@@ -306,13 +306,13 @@ impl verify.Model<PagState, PagAct> for PaginationModel {
 
 /// Honest SUT wrapping the real `Paginator` state machine.
 pub struct PaginationSut {
-    pub paginator: bloodybird.lib.paginate_cursor.Paginator<str>
+    pub paginator: bird.lib.paginate_cursor.Paginator<str>
     pub fail_at: u8
 }
 
 impl verify.Sut<PagState, PagAct> for PaginationSut {
     fn reset(mut sut: Self) {
-        sut.paginator = bloodybird.lib.paginate_cursor.Paginator.new(.None, .None, 0)
+        sut.paginator = bird.lib.paginate_cursor.Paginator.new(.None, .None, 0)
     }
 
     fn apply(mut sut: Self, a: PagAct) fails { verify.Refused } {
@@ -340,10 +340,10 @@ impl verify.Sut<PagState, PagAct> for PaginationSut {
                     fail verify.Refused {}
                 }
                 let code: u8 = cursor_from_str(sut.paginator.cursor)
-                let page: bloodybird.lib.paginate_cursor.CursorPage<str> = if page_fails(code, sut.fail_at) {
-                    bloodybird.lib.paginate_cursor.CursorPage.Failed { error: "boom" }
+                let page: bird.lib.paginate_cursor.CursorPage<str> = if page_fails(code, sut.fail_at) {
+                    bird.lib.paginate_cursor.CursorPage.Failed { error: "boom" }
                 } else {
-                    bloodybird.lib.paginate_cursor.CursorPage.Page {
+                    bird.lib.paginate_cursor.CursorPage.Page {
                         items: page_items(code),
                         cursor: cursor_to_str(page_next(code)),
                     }

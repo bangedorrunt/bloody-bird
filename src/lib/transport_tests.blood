@@ -1,4 +1,4 @@
-namespace bloodybird.lib.transport
+namespace bird.lib.transport
 
 fn fake_state(move replies: Vec<FakeReply>) -> std.sync.Shared<std.sync.Mutex<FakeState>> {
     std.sync.Shared.new_mutex<FakeState>(FakeState { replies, index: 0, requests: [] })

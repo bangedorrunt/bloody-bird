@@ -1,28 +1,28 @@
-namespace bloodybird.lib.twitter_client_home
+namespace bird.lib.twitter_client_home
 
 // Mirrors src/lib/twitter-client-home.ts: HomeTimeline / HomeLatestTimeline.
 
 @derive(Eq)
 pub struct HomePageResult {
     pub success: bool
-    pub tweets: Vec<bloodybird.types.tweet.Tweet> = []
+    pub tweets: Vec<bird.types.tweet.Tweet> = []
     pub cursor: Option<str> = .None
     pub error: Option<str> = .None
     pub had404: bool = false
 }
 
-fn home_query_ids(mut client: bloodybird.lib.twitter_client_base.TwitterClient, operation: str) -> Vec<str> needs { std.sys.Fs, std.sys.Clock } {
+fn home_query_ids(mut client: bird.lib.twitter_client_base.TwitterClient, operation: str) -> Vec<str> needs { std.sys.Fs, std.sys.Clock } {
     if operation == "HomeTimeline" {
-        bloodybird.lib.twitter_client_read.get_query_ids(mut client, "HomeTimeline", ["edseUwk9sP5Phz__9TIRnA"])
+        bird.lib.twitter_client_read.get_query_ids(mut client, "HomeTimeline", ["edseUwk9sP5Phz__9TIRnA"])
     } else {
-        bloodybird.lib.twitter_client_read.get_query_ids(mut client, "HomeLatestTimeline", ["iOEZpOdfekFsxSlPQCQtPg"])
+        bird.lib.twitter_client_read.get_query_ids(mut client, "HomeLatestTimeline", ["iOEZpOdfekFsxSlPQCQtPg"])
     }
 }
 
 fn home_variables(page_count: u64, page_cursor: Option<str>) -> str {
     let cursor_part: str = match page_cursor {
         .Some(c) => {
-            if c.len() > 0 { ",\"cursor\":${bloodybird.lib.twitter_client_base.json_string(c)}" } else { "" }
+            if c.len() > 0 { ",\"cursor\":${bird.lib.twitter_client_base.json_string(c)}" } else { "" }
         },
         .None => "",
     }
@@ -30,58 +30,58 @@ fn home_variables(page_count: u64, page_cursor: Option<str>) -> str {
 }
 
 fn fetch_home_page(
-    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    mut client: bird.lib.twitter_client_base.TwitterClient,
     operation: str,
     page_count: u64,
     page_cursor: Option<str>,
     include_raw: bool,
-) -> HomePageResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
-    let features: Map<str, bool> = bloodybird.lib.twitter_client_features.build_home_timeline_features(client.feature_overrides.clone())
+) -> HomePageResult needs { bird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    let features: Map<str, bool> = bird.lib.twitter_client_features.build_home_timeline_features(client.feature_overrides.clone())
     let params: Vec<(str, str)> = [
         ("variables", home_variables(page_count, page_cursor)),
-        ("features", bloodybird.lib.twitter_client_base.bool_map_to_json(features)),
+        ("features", bird.lib.twitter_client_base.bool_map_to_json(features)),
     ]
     let query_ids: Vec<str> = home_query_ids(mut client, operation.clone())
-    let query_suffix: str = bloodybird.lib.twitter_client_read.build_query(params)
-    let client_copy: bloodybird.lib.twitter_client_base.TwitterClient = client.clone()
+    let query_suffix: str = bird.lib.twitter_client_read.build_query(params)
+    let client_copy: bird.lib.twitter_client_base.TwitterClient = client.clone()
     let last_error: Option<str> = .None
     let had404: bool = false
     for i in 0..query_ids.len() {
-        let url: str = "${bloodybird.lib.twitter_client_constants.TWITTER_API_BASE}/${query_ids[i]}/${operation}?${query_suffix}"
-        let outcome: bloodybird.lib.twitter_client_read.HttpOutcome = bloodybird.lib.twitter_client_read.http_get(client_copy, url)
+        let url: str = "${bird.lib.twitter_client_constants.TWITTER_API_BASE}/${query_ids[i]}/${operation}?${query_suffix}"
+        let outcome: bird.lib.twitter_client_read.HttpOutcome = bird.lib.twitter_client_read.http_get(client_copy, url)
         match outcome {
-            bloodybird.lib.twitter_client_read.HttpOutcome.Err { message } => {
+            bird.lib.twitter_client_read.HttpOutcome.Err { message } => {
                 last_error = .Some(message)
             },
-            bloodybird.lib.twitter_client_read.HttpOutcome.Ok { status, body, .. } => {
+            bird.lib.twitter_client_read.HttpOutcome.Ok { status, body, .. } => {
                 if status == 404 {
                     had404 = true
                     last_error = .Some("HTTP 404")
                     continue
                 }
-                if !bloodybird.lib.twitter_client_read.is_ok(status) {
+                if !bird.lib.twitter_client_read.is_ok(status) {
                     return HomePageResult {
                         success: false,
                         tweets: [],
                         cursor: .None,
-                        error: .Some(bloodybird.lib.twitter_client_read.http_error_message(status, body)),
+                        error: .Some(bird.lib.twitter_client_read.http_error_message(status, body)),
                         had404,
                     }
                 }
-                let data: std.json.Value = match bloodybird.lib.twitter_client_read.parse_json(body) {
+                let data: std.json.Value = match bird.lib.twitter_client_read.parse_json(body) {
                     .Some(v) => v,
                     .None => {
                         last_error = .Some("Invalid JSON response")
                         continue
                     },
                 }
-                if bloodybird.lib.twitter_client_read.json_is_null(data) {
+                if bird.lib.twitter_client_read.json_is_null(data) {
                     last_error = .Some("Invalid JSON response")
                     continue
                 }
-                match bloodybird.lib.twitter_client_read.json_errors_joined(data, ", ") {
+                match bird.lib.twitter_client_read.json_errors_joined(data, ", ") {
                     .Some(message) => {
-                        let mismatch: bool = bloodybird.lib.twitter_client_read.json_errors_any_query_unspecified(data)
+                        let mismatch: bool = bird.lib.twitter_client_read.json_errors_any_query_unspecified(data)
                         return HomePageResult {
                             success: false,
                             tweets: [],
@@ -92,12 +92,12 @@ fn fetch_home_page(
                     },
                     .None => (),
                 }
-                let instructions: Option<std.json.Value> = bloodybird.lib.twitter_client_read.json_nested(data, ["data", "home", "home_timeline_urt", "instructions"])
-                let page_tweets: Vec<bloodybird.types.tweet.Tweet> = bloodybird.lib.twitter_client_utils.parse_tweets_from_instructions(instructions.clone(), bloodybird.lib.twitter_client_types.ParseTweetsOptions {
+                let instructions: Option<std.json.Value> = bird.lib.twitter_client_read.json_nested(data, ["data", "home", "home_timeline_urt", "instructions"])
+                let page_tweets: Vec<bird.types.tweet.Tweet> = bird.lib.twitter_client_utils.parse_tweets_from_instructions(instructions.clone(), bird.lib.twitter_client_types.ParseTweetsOptions {
                     quote_depth: client.quote_depth,
                     include_raw,
                 })
-                let next_cursor: Option<str> = bloodybird.lib.twitter_client_utils.extract_cursor_from_instructions(instructions, "Bottom")
+                let next_cursor: Option<str> = bird.lib.twitter_client_utils.extract_cursor_from_instructions(instructions, "Bottom")
                 return HomePageResult { success: true, tweets: page_tweets, cursor: next_cursor, error: .None, had404 }
             },
         }
@@ -112,18 +112,18 @@ fn fetch_home_page(
 }
 
 fn fetch_home_with_refresh(
-    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    mut client: bird.lib.twitter_client_base.TwitterClient,
     operation: str,
     page_count: u64,
     page_cursor: Option<str>,
     include_raw: bool,
-) -> HomePageResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+) -> HomePageResult needs { bird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
     let first: HomePageResult = fetch_home_page(mut client, operation.clone(), page_count, page_cursor.clone(), include_raw)
     if first.success {
         return first
     }
     if first.had404 {
-        let _ = bloodybird.lib.twitter_client_base.refresh_query_ids(mut client)
+        let _ = bird.lib.twitter_client_base.refresh_query_ids(mut client)
         let second: HomePageResult = fetch_home_page(mut client, operation, page_count, page_cursor, include_raw)
         if second.success {
             return second
@@ -134,13 +134,13 @@ fn fetch_home_with_refresh(
 }
 
 fn fetch_home_timeline(
-    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    mut client: bird.lib.twitter_client_base.TwitterClient,
     operation: str,
     count: u64,
-    options: bloodybird.lib.twitter_client_types.HomeTimelineFetchOptions,
-) -> bloodybird.lib.twitter_client_types.SearchResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    options: bird.lib.twitter_client_types.HomeTimelineFetchOptions,
+) -> bird.lib.twitter_client_types.SearchResult needs { bird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
     let include_raw: bool = options.include_raw
-    let result: bloodybird.lib.twitter_client_types.SearchResult = bloodybird.lib.twitter_client_read.paginate_tweets(
+    let result: bird.lib.twitter_client_types.SearchResult = bird.lib.twitter_client_read.paginate_tweets(
         .Some(count),
         .None,
         .None,
@@ -148,14 +148,14 @@ fn fetch_home_timeline(
         { page_count: u64, page_cursor: Option<str> => {
             let page: HomePageResult = fetch_home_with_refresh(mut client, operation.clone(), page_count, page_cursor, include_raw)
             if page.success {
-                bloodybird.lib.twitter_client_read.page_ok(page.tweets, page.cursor)
+                bird.lib.twitter_client_read.page_ok(page.tweets, page.cursor)
             } else {
-                bloodybird.lib.twitter_client_read.page_err(page.error ?? "Unknown error fetching home timeline")
+                bird.lib.twitter_client_read.page_err(page.error ?? "Unknown error fetching home timeline")
             }
         } },
     )
     if result.success {
-        bloodybird.lib.twitter_client_types.SearchResult { success: true, tweets: result.tweets, next_cursor: .None, error: .None }
+        bird.lib.twitter_client_types.SearchResult { success: true, tweets: result.tweets, next_cursor: .None, error: .None }
     } else {
         result
     }
@@ -163,18 +163,18 @@ fn fetch_home_timeline(
 
 /// Mirrors `getHomeTimeline`.
 pub fn get_home_timeline(
-    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    mut client: bird.lib.twitter_client_base.TwitterClient,
     count: u64,
-    options: bloodybird.lib.twitter_client_types.HomeTimelineFetchOptions,
-) -> bloodybird.lib.twitter_client_types.SearchResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    options: bird.lib.twitter_client_types.HomeTimelineFetchOptions,
+) -> bird.lib.twitter_client_types.SearchResult needs { bird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
     fetch_home_timeline(mut client, "HomeTimeline", count, options)
 }
 
 /// Mirrors `getHomeLatestTimeline`.
 pub fn get_home_latest_timeline(
-    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    mut client: bird.lib.twitter_client_base.TwitterClient,
     count: u64,
-    options: bloodybird.lib.twitter_client_types.HomeTimelineFetchOptions,
-) -> bloodybird.lib.twitter_client_types.SearchResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    options: bird.lib.twitter_client_types.HomeTimelineFetchOptions,
+) -> bird.lib.twitter_client_types.SearchResult needs { bird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
     fetch_home_timeline(mut client, "HomeLatestTimeline", count, options)
 }

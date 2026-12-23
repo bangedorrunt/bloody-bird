@@ -1,4 +1,4 @@
-# bloodybird
+# bird
 
 A Blood port of [bird-tweet-cli](https://github.com/BunsDev/bird-tweet-cli) (`@steipete/bird` v0.8.0, MIT).
 
@@ -29,11 +29,11 @@ export PATH="$HOME/.blood/bin:$PATH"
 blood check          # type/ownership/effect check
 blood test           # 700 tests (unit, property, model conformance, mutation, differential)
 blood lint src       # 0 warnings (advice only)
-blood build          # builds ./bloodybird
+blood build          # builds ./bird
 ```
 
 `blood test` exits 2 when no test matches a filter; use `blood test --list` to see
-test names. The binary is ignored by git (`/bloodybird`). The live tests are skipped
+test names. The binary is ignored by git (`/bird`). The live tests are skipped
 unless `BIRD_LIVE=1` is set; see [Live tests](#live-tests).
 
 CI (`.github/workflows/ci.yml`) installs Blood and clang on `ubuntu-latest`, runs
@@ -184,8 +184,8 @@ config parsing, invalid `--cookie-source`, and missing-credential paths.
 
 ## Conventions
 
-- **Namespaces** match the path: `bloodybird.lib.*`, `bloodybird.cli.*`,
-  `bloodybird.data.*`, `bloodybird.types.*`, `bloodybird.verify.*`. Blood has no
+- **Namespaces** match the path: `bird.lib.*`, `bird.cli.*`,
+  `bird.data.*`, `bird.types.*`, `bird.verify.*`. Blood has no
   imports; use qualified paths. Three protocol models (`query_id_cache_model`,
   `retry_404_model`, `browser_cookie_model`) share their module's namespace so they
   can bind private pure helpers directly.
@@ -301,7 +301,7 @@ To add a model for another stateful protocol:
 case in `cases.mjs`, the argv, env, files, replies, exit code, stdout/stderr
 transcript (interleaved in write order), and every request (method, URL, headers,
 body/parts; random client headers ignored). `src/differential_tests.blood` replays
-each recorded case through `bloodybird.run_cli` over `Transport.Fake`, `MemFs`,
+each recorded case through `bird.run_cli` over `Transport.Fake`, `MemFs`,
 `Env.Fixed`, `Clock.Fixed`, `Random.Fixed`, `KeychainProvider.Fake`, and the live
 browser provider, then compares exit code, transcript, and requests.
 
@@ -330,7 +330,7 @@ which were captured from the reference with `NO_COLOR=1` and `BIRD_VERSION` /
 
 The live tests mirror `reference/bird-tweet-cli/tests/live/live.test.ts` and
 `live-all.test.ts`. They are skipped unless `BIRD_LIVE=1` is set, and they invoke the
-built `./bloodybird` binary (or `BIRD_LIVE_CLI_PATH`).
+built `./bird` binary (or `BIRD_LIVE_CLI_PATH`).
 
 ```bash
 export PATH="$HOME/.blood/bin:$PATH"
@@ -343,7 +343,7 @@ Environment variables:
 - `BIRD_LIVE=1` — enable the live tests.
 - `AUTH_TOKEN` / `CT0` (or `TWITTER_AUTH_TOKEN` / `TWITTER_CT0`) — X credentials; when
   unset, the tests fall back to browser cookie extraction (`check`).
-- `BIRD_LIVE_CLI_PATH` — path to the CLI binary (default `./bloodybird`).
+- `BIRD_LIVE_CLI_PATH` — path to the CLI binary (default `./bird`).
 - `BIRD_LIVE_TIMEOUT_MS` — CLI request timeout (default `20000`).
 - `BIRD_LIVE_COOKIE_TIMEOUT_MS` — cookie extraction timeout (default `30000`).
 - `BIRD_LIVE_TWEET_ID` — pin the tweet used by read/replies/thread tests.

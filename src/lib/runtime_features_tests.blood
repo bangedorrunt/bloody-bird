@@ -1,4 +1,4 @@
-namespace bloodybird.lib.runtime_features_tests
+namespace bird.lib.runtime_features_tests
 
 fn env_map(pairs: Vec<(str, str)>) -> Map<str, str> {
     let m: Map<str, str> = Map.new()
@@ -25,15 +25,15 @@ fn json_bool(v: std.json.Value, key: str) -> Option<bool> {
 
 test "runtime features: applies global and set overrides from env json" {
     let env_json = "{\"global\":{\"global_flag\":true,\"ignored\":\"nope\"},\"sets\":{\"search\":{\"global_flag\":false,\"search_only\":true,\"bad\":1},\"likes\":{\"likes_only\":true},\"lists\":{\"responsive_web_text_conversations_enabled\":true}}}"
-    let overrides = bloodybird.lib.runtime_features.load_feature_overrides_pure(.None, .Some(env_json))
-    let search = bloodybird.lib.twitter_client_features.build_search_features(overrides.clone())
+    let overrides = bird.lib.runtime_features.load_feature_overrides_pure(.None, .Some(env_json))
+    let search = bird.lib.twitter_client_features.build_search_features(overrides.clone())
     assert search.get_cloned("global_flag") == .Some(false)
     assert search.get_cloned("search_only") == .Some(true)
     assert search.get_cloned("bad") == .None
-    let likes = bloodybird.lib.twitter_client_features.build_likes_features(overrides.clone())
+    let likes = bird.lib.twitter_client_features.build_likes_features(overrides.clone())
     assert likes.get_cloned("global_flag") == .Some(true)
     assert likes.get_cloned("likes_only") == .Some(true)
-    let lists = bloodybird.lib.twitter_client_features.build_lists_features(overrides)
+    let lists = bird.lib.twitter_client_features.build_lists_features(overrides)
     assert lists.get_cloned("responsive_web_text_conversations_enabled") == .Some(true)
 }
 
@@ -42,7 +42,7 @@ test "runtime features: refresh merges defaults with existing cache" {
     provide { std.sys.Env.Fixed(env), std.sys.MemFs } {
         std.sys.Fs.make_dir_all("/cache")?
         std.sys.write_text("/cache/features.json", "{\"global\":{\"existing_flag\":true},\"sets\":{\"search\":{\"existing_search\":false}}}")?
-        let snap = bloodybird.lib.runtime_features.refresh_feature_overrides_cache()
+        let snap = bird.lib.runtime_features.refresh_feature_overrides_cache()
         assert snap.cache_path == "/cache/features.json"
         let raw = std.sys.Fs.read_text("/cache/features.json")?
         let parsed = std.json.Value.parse(raw)?
@@ -60,16 +60,16 @@ test "runtime features: applies overrides from cache file" {
     provide { std.sys.Env.Fixed(env), std.sys.MemFs } {
         std.sys.Fs.make_dir_all("/cache")?
         std.sys.write_text("/cache/features.json", "{\"global\":{\"file_flag\":true},\"sets\":{\"search\":{\"file_search\":true}}}")?
-        let overrides = bloodybird.lib.runtime_features.load_feature_overrides()
-        let search = bloodybird.lib.twitter_client_features.build_search_features(overrides)
+        let overrides = bird.lib.runtime_features.load_feature_overrides()
+        let search = bird.lib.twitter_client_features.build_search_features(overrides)
         assert search.get_cloned("file_flag") == .Some(true)
         assert search.get_cloned("file_search") == .Some(true)
     }
 }
 
 test "runtime features: includes required lists API feature flags" {
-    let overrides = bloodybird.lib.runtime_features.load_feature_overrides_pure(.None, .None)
-    let features = bloodybird.lib.twitter_client_features.build_lists_features(overrides)
+    let overrides = bird.lib.runtime_features.load_feature_overrides_pure(.None, .None)
+    let features = bird.lib.twitter_client_features.build_lists_features(overrides)
     assert features.get_cloned("responsive_web_graphql_exclude_directive_enabled") == .Some(true)
     assert features.get_cloned("blue_business_profile_image_shape_enabled") == .Some(true)
     assert features.get_cloned("responsive_web_text_conversations_enabled") == .Some(false)
@@ -80,12 +80,12 @@ test "runtime features: includes required lists API feature flags" {
 
 test "runtime features: cache path precedence and JSON serialization" {
     let env = env_map([("BIRD_FEATURES_CACHE", "/a.json"), ("BIRD_FEATURES_PATH", "/b.json")])
-    assert bloodybird.lib.runtime_features.resolve_features_cache_path(env, "/home/u", "/work") == "/a.json"
+    assert bird.lib.runtime_features.resolve_features_cache_path(env, "/home/u", "/work") == "/a.json"
     let env2 = env_map([("BIRD_FEATURES_PATH", "rel.json")])
-    assert bloodybird.lib.runtime_features.resolve_features_cache_path(env2, "/home/u", "/work") == "/work/rel.json"
-    assert bloodybird.lib.runtime_features.resolve_features_cache_path(Map.new(), "/home/u", "/work") == "/home/u/.config/bird/features.json"
-    let overrides = bloodybird.lib.runtime_features.load_feature_overrides_pure(.None, .None)
-    let json = bloodybird.lib.runtime_features.feature_overrides_to_json(overrides)
+    assert bird.lib.runtime_features.resolve_features_cache_path(env2, "/home/u", "/work") == "/work/rel.json"
+    assert bird.lib.runtime_features.resolve_features_cache_path(Map.new(), "/home/u", "/work") == "/home/u/.config/bird/features.json"
+    let overrides = bird.lib.runtime_features.load_feature_overrides_pure(.None, .None)
+    let json = bird.lib.runtime_features.feature_overrides_to_json(overrides)
     let parsed = std.json.Value.parse(json)?
     let global = std.json.Value.get(parsed, "global")?
     assert json_bool(global, "post_ctas_fetch_enabled") == .Some(true)

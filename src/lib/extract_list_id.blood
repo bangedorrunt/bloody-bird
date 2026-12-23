@@ -1,4 +1,4 @@
-namespace bloodybird.lib.extract_list_id
+namespace bird.lib.extract_list_id
 
 /// Extracts a list ID from an X/Twitter list URL or a 5+ digit ID; None otherwise.
 /// Mirrors `/(?:twitter\.com|x\.com)\/i\/lists\/(\d+)/i` and `/^\d{5,}$/`.
@@ -9,11 +9,11 @@ pub fn extract_list_id(input: str) -> Option<str> {
     }
     let i: u64 = 0
     while i < trimmed.len() {
-        match bloodybird.lib.ascii.domain_len_at(trimmed, i) {
+        match bird.lib.ascii.domain_len_at(trimmed, i) {
             .Some(domain_len) => {
                 let after: u64 = i + domain_len
-                if bloodybird.lib.ascii.starts_with_ci(trimmed, after, "/i/lists/") {
-                    match bloodybird.lib.ascii.digits_at(trimmed, after + 9) {
+                if bird.lib.ascii.starts_with_ci(trimmed, after, "/i/lists/") {
+                    match bird.lib.ascii.digits_at(trimmed, after + 9) {
                         .Some(id) => return .Some(id),
                         .None => (),
                     }
@@ -23,7 +23,7 @@ pub fn extract_list_id(input: str) -> Option<str> {
         }
         i += 1
     }
-    if bloodybird.lib.ascii.all_digits_min(trimmed, 5) {
+    if bird.lib.ascii.all_digits_min(trimmed, 5) {
         return .Some(trimmed)
     }
     .None

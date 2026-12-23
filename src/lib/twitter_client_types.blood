@@ -1,7 +1,7 @@
-namespace bloodybird.lib.twitter_client_types
+namespace bird.lib.twitter_client_types
 
 /// Parsed GraphQL tweet result object. The raw JSON tree is kept so optional fields can be
-/// navigated without a huge struct; helpers live in `bloodybird.lib.twitter_client_utils`.
+/// navigated without a huge struct; helpers live in `bird.lib.twitter_client_utils`.
 @derive(Eq)
 pub struct GraphqlTweetResult {
     pub raw: std.json.Value
@@ -58,7 +58,7 @@ pub struct UploadMediaResult {
 @derive(Eq)
 pub struct GetTweetResult {
     pub success: bool
-    pub tweet: Option<bloodybird.types.tweet.Tweet> = .None
+    pub tweet: Option<bird.types.tweet.Tweet> = .None
     pub error: Option<str> = .None
 }
 
@@ -66,7 +66,7 @@ pub struct GetTweetResult {
 @derive(Eq)
 pub struct SearchResult {
     pub success: bool
-    pub tweets: Vec<bloodybird.types.tweet.Tweet> = []
+    pub tweets: Vec<bird.types.tweet.Tweet> = []
     pub next_cursor: Option<str> = .None
     pub error: Option<str> = .None
 }
@@ -131,7 +131,7 @@ pub struct AboutAccountResult {
 /// Mirrors `TwitterClientOptions`.
 @derive(Eq)
 pub struct TwitterClientOptions {
-    pub cookies: bloodybird.lib.cookies.TwitterCookies
+    pub cookies: bird.lib.cookies.TwitterCookies
     pub user_agent: Option<str> = .None
     pub timeout_ms: Option<u64> = .None
     pub quote_depth: Option<f64> = .None
@@ -263,7 +263,7 @@ pub struct NewsItem {
     pub post_count: Option<u64> = .None
     pub description: Option<str> = .None
     pub url: Option<str> = .None
-    pub tweets: Vec<bloodybird.types.tweet.Tweet> = []
+    pub tweets: Vec<bird.types.tweet.Tweet> = []
     pub raw: Option<std.json.Value> = .None
 }
 

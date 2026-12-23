@@ -1,4 +1,4 @@
-namespace bloodybird.verify.read_pagination_model
+namespace bird.verify.read_pagination_model
 
 fn check_conform(fail_at: u8) {
     let model = ReadPaginationModel { fail_at, bug: 0 }

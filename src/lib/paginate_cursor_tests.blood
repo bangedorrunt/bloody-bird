@@ -1,12 +1,12 @@
-namespace bloodybird.lib.paginate_cursor_tests
+namespace bird.lib.paginate_cursor_tests
 
 fn item_key(s: str) -> str { s.clone() }
 
 test "paginateCursor: single page with no cursor" {
-    let result = bloodybird.lib.paginate_cursor.paginate_cursor(
+    let result = bird.lib.paginate_cursor.paginate_cursor(
         .{},
         item_key,
-        { _cursor: Option<str> => bloodybird.lib.paginate_cursor.CursorPage.Page { items: ["a", "b"], cursor: .None } },
+        { _cursor: Option<str> => bird.lib.paginate_cursor.CursorPage.Page { items: ["a", "b"], cursor: .None } },
         { _ms: u64 => () },
     )
     match result {
@@ -19,13 +19,13 @@ test "paginateCursor: single page with no cursor" {
 }
 
 test "paginateCursor: accumulates pages and deduplicates by key" {
-    let result = bloodybird.lib.paginate_cursor.paginate_cursor(
+    let result = bird.lib.paginate_cursor.paginate_cursor(
         .{},
         item_key,
         { cursor: Option<str> => match cursor {
-            .None => bloodybird.lib.paginate_cursor.CursorPage.Page { items: ["a", "b"], cursor: .Some("p2") },
-            .Some(c) if c == "p2" => bloodybird.lib.paginate_cursor.CursorPage.Page { items: ["b", "c"], cursor: .Some("p3") },
-            _ => bloodybird.lib.paginate_cursor.CursorPage.Page { items: ["c", "d"], cursor: .None },
+            .None => bird.lib.paginate_cursor.CursorPage.Page { items: ["a", "b"], cursor: .Some("p2") },
+            .Some(c) if c == "p2" => bird.lib.paginate_cursor.CursorPage.Page { items: ["b", "c"], cursor: .Some("p3") },
+            _ => bird.lib.paginate_cursor.CursorPage.Page { items: ["c", "d"], cursor: .None },
         } },
         { _ms: u64 => () },
     )
@@ -39,13 +39,13 @@ test "paginateCursor: accumulates pages and deduplicates by key" {
 }
 
 test "paginateCursor: maxPages stops and returns next cursor" {
-    let result = bloodybird.lib.paginate_cursor.paginate_cursor(
+    let result = bird.lib.paginate_cursor.paginate_cursor(
         .{ max_pages: .Some(2) },
         item_key,
         { cursor: Option<str> => match cursor {
-            .None => bloodybird.lib.paginate_cursor.CursorPage.Page { items: ["a"], cursor: .Some("p2") },
-            .Some(c) if c == "p2" => bloodybird.lib.paginate_cursor.CursorPage.Page { items: ["b"], cursor: .Some("p3") },
-            _ => bloodybird.lib.paginate_cursor.CursorPage.Page { items: ["c"], cursor: .None },
+            .None => bird.lib.paginate_cursor.CursorPage.Page { items: ["a"], cursor: .Some("p2") },
+            .Some(c) if c == "p2" => bird.lib.paginate_cursor.CursorPage.Page { items: ["b"], cursor: .Some("p3") },
+            _ => bird.lib.paginate_cursor.CursorPage.Page { items: ["c"], cursor: .None },
         } },
         { _ms: u64 => () },
     )
@@ -59,10 +59,10 @@ test "paginateCursor: maxPages stops and returns next cursor" {
 }
 
 test "paginateCursor: same cursor stops" {
-    let result = bloodybird.lib.paginate_cursor.paginate_cursor(
+    let result = bird.lib.paginate_cursor.paginate_cursor(
         .{ cursor: .Some("same") },
         item_key,
-        { _cursor: Option<str> => bloodybird.lib.paginate_cursor.CursorPage.Page { items: ["a"], cursor: .Some("same") } },
+        { _cursor: Option<str> => bird.lib.paginate_cursor.CursorPage.Page { items: ["a"], cursor: .Some("same") } },
         { _ms: u64 => () },
     )
     match result {
@@ -75,10 +75,10 @@ test "paginateCursor: same cursor stops" {
 }
 
 test "paginateCursor: empty cursor string stops" {
-    let result = bloodybird.lib.paginate_cursor.paginate_cursor(
+    let result = bird.lib.paginate_cursor.paginate_cursor(
         .{},
         item_key,
-        { _cursor: Option<str> => bloodybird.lib.paginate_cursor.CursorPage.Page { items: ["a"], cursor: .Some("") } },
+        { _cursor: Option<str> => bird.lib.paginate_cursor.CursorPage.Page { items: ["a"], cursor: .Some("") } },
         { _ms: u64 => () },
     )
     match result {
@@ -91,10 +91,10 @@ test "paginateCursor: empty cursor string stops" {
 }
 
 test "paginateCursor: failure on first page returns error with empty items" {
-    let result = bloodybird.lib.paginate_cursor.paginate_cursor(
+    let result = bird.lib.paginate_cursor.paginate_cursor(
         .{},
         item_key,
-        { _cursor: Option<str> => bloodybird.lib.paginate_cursor.CursorPage.Failed { error: "boom" } },
+        { _cursor: Option<str> => bird.lib.paginate_cursor.CursorPage.Failed { error: "boom" } },
         { _ms: u64 => () },
     )
     match result {
@@ -108,12 +108,12 @@ test "paginateCursor: failure on first page returns error with empty items" {
 }
 
 test "paginateCursor: failure after items keeps items and current cursor" {
-    let result = bloodybird.lib.paginate_cursor.paginate_cursor(
+    let result = bird.lib.paginate_cursor.paginate_cursor(
         .{},
         item_key,
         { cursor: Option<str> => match cursor {
-            .None => bloodybird.lib.paginate_cursor.CursorPage.Page { items: ["a"], cursor: .Some("p2") },
-            _ => bloodybird.lib.paginate_cursor.CursorPage.Failed { error: "boom" },
+            .None => bird.lib.paginate_cursor.CursorPage.Page { items: ["a"], cursor: .Some("p2") },
+            _ => bird.lib.paginate_cursor.CursorPage.Failed { error: "boom" },
         } },
         { _ms: u64 => () },
     )
@@ -129,12 +129,12 @@ test "paginateCursor: failure after items keeps items and current cursor" {
 
 test "paginateCursor: sleeps between pages only when delay is positive" {
     let sleeps: Vec<u64> = []
-    let result = bloodybird.lib.paginate_cursor.paginate_cursor(
+    let result = bird.lib.paginate_cursor.paginate_cursor(
         .{ page_delay_ms: 25 },
         item_key,
         { cursor: Option<str> => match cursor {
-            .None => bloodybird.lib.paginate_cursor.CursorPage.Page { items: ["a"], cursor: .Some("p2") },
-            _ => bloodybird.lib.paginate_cursor.CursorPage.Page { items: ["b"], cursor: .None },
+            .None => bird.lib.paginate_cursor.CursorPage.Page { items: ["a"], cursor: .Some("p2") },
+            _ => bird.lib.paginate_cursor.CursorPage.Page { items: ["b"], cursor: .None },
         } },
         { ms: u64 => sleeps.push(ms) },
     )
@@ -145,12 +145,12 @@ test "paginateCursor: sleeps between pages only when delay is positive" {
     assert sleeps == [25]
 
     let no_sleeps: Vec<u64> = []
-    let zero = bloodybird.lib.paginate_cursor.paginate_cursor(
+    let zero = bird.lib.paginate_cursor.paginate_cursor(
         .{ page_delay_ms: 0 },
         item_key,
         { cursor: Option<str> => match cursor {
-            .None => bloodybird.lib.paginate_cursor.CursorPage.Page { items: ["a"], cursor: .Some("p2") },
-            _ => bloodybird.lib.paginate_cursor.CursorPage.Page { items: ["b"], cursor: .None },
+            .None => bird.lib.paginate_cursor.CursorPage.Page { items: ["a"], cursor: .Some("p2") },
+            _ => bird.lib.paginate_cursor.CursorPage.Page { items: ["b"], cursor: .None },
         } },
         { ms: u64 => no_sleeps.push(ms) },
     )
@@ -174,7 +174,7 @@ test "paginateCursor property: result keys are unique and preserve first-seen or
             }
             pages.push(page)
         }
-        let result = bloodybird.lib.paginate_cursor.paginate_cursor(
+        let result = bird.lib.paginate_cursor.paginate_cursor(
             .{},
             item_key,
             { cursor: Option<str> => {
@@ -186,10 +186,10 @@ test "paginateCursor property: result keys are unique and preserve first-seen or
                     },
                 }
                 if idx >= pages.len() {
-                    bloodybird.lib.paginate_cursor.CursorPage.Page { items: [], cursor: .None }
+                    bird.lib.paginate_cursor.CursorPage.Page { items: [], cursor: .None }
                 } else {
                     let next: Option<str> = if idx + 1u64 < pages.len() { .Some("${idx + 1u64}") } else { .None }
-                    bloodybird.lib.paginate_cursor.CursorPage.Page { items: pages[idx].clone(), cursor: next }
+                    bird.lib.paginate_cursor.CursorPage.Page { items: pages[idx].clone(), cursor: next }
                 }
             } },
             { _ms: u64 => () },

@@ -1,4 +1,4 @@
-namespace bloodybird.cli.pagination
+namespace bird.cli.pagination
 
 /// Mirrors `PaginationCmdOpts` from src/cli/pagination.ts.
 pub struct PaginationCmdOpts {
@@ -30,7 +30,7 @@ pub struct PaginationFlags {
 pub fn parse_positive_int_flag(raw: Option<str>, flag_name: str) -> Result<Option<u64>, str> {
     match raw {
         .None => .Ok(.None),
-        .Some(text) => match bloodybird.lib.jsnum.parse_int_prefix(text) {
+        .Some(text) => match bird.lib.jsnum.parse_int_prefix(text) {
             .Some(v) if v > 0 => .Ok(.Some(v.to_u64())),
             _ => .Err("Invalid ${flag_name}. Expected a positive integer."),
         },
@@ -44,7 +44,7 @@ pub fn parse_non_negative_int_flag(raw: Option<str>, flag_name: str, default_val
         .Some(s) => s,
         .None => "${default_value}",
     }
-    match bloodybird.lib.jsnum.parse_int_prefix(text) {
+    match bird.lib.jsnum.parse_int_prefix(text) {
         .Some(v) if v >= 0 => .Ok(v.to_u64()),
         _ => .Err("Invalid ${flag_name}. Expected a non-negative integer."),
     }

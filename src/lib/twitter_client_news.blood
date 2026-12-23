@@ -1,4 +1,4 @@
-namespace bloodybird.lib.twitter_client_news
+namespace bird.lib.twitter_client_news
 
 // Mirrors src/lib/twitter-client-news.ts: Explore tab timelines, news item parsing,
 // cross-tab headline dedup, and optional related-tweet enrichment.
@@ -9,23 +9,23 @@ pub const TIMELINE_NEWS: str = "VGltZWxpbmU6DAC2CwABAAAABG5ld3MAAA=="
 pub const TIMELINE_SPORTS: str = "VGltZWxpbmU6DAC2CwABAAAABnNwb3J0cwAA"
 pub const TIMELINE_ENTERTAINMENT: str = "VGltZWxpbmU6DAC2CwABAAAADWVudGVydGFpbm1lbnQAAA=="
 
-pub fn timeline_id(tab: bloodybird.lib.twitter_client_types.ExploreTab) -> str {
+pub fn timeline_id(tab: bird.lib.twitter_client_types.ExploreTab) -> str {
     match tab {
-        bloodybird.lib.twitter_client_types.ExploreTab.ForYou => TIMELINE_FOR_YOU.clone(),
-        bloodybird.lib.twitter_client_types.ExploreTab.Trending => TIMELINE_TRENDING.clone(),
-        bloodybird.lib.twitter_client_types.ExploreTab.News => TIMELINE_NEWS.clone(),
-        bloodybird.lib.twitter_client_types.ExploreTab.Sports => TIMELINE_SPORTS.clone(),
-        bloodybird.lib.twitter_client_types.ExploreTab.Entertainment => TIMELINE_ENTERTAINMENT.clone(),
+        bird.lib.twitter_client_types.ExploreTab.ForYou => TIMELINE_FOR_YOU.clone(),
+        bird.lib.twitter_client_types.ExploreTab.Trending => TIMELINE_TRENDING.clone(),
+        bird.lib.twitter_client_types.ExploreTab.News => TIMELINE_NEWS.clone(),
+        bird.lib.twitter_client_types.ExploreTab.Sports => TIMELINE_SPORTS.clone(),
+        bird.lib.twitter_client_types.ExploreTab.Entertainment => TIMELINE_ENTERTAINMENT.clone(),
     }
 }
 
-fn tab_name(tab: bloodybird.lib.twitter_client_types.ExploreTab) -> str {
+fn tab_name(tab: bird.lib.twitter_client_types.ExploreTab) -> str {
     match tab {
-        bloodybird.lib.twitter_client_types.ExploreTab.ForYou => "forYou",
-        bloodybird.lib.twitter_client_types.ExploreTab.Trending => "trending",
-        bloodybird.lib.twitter_client_types.ExploreTab.News => "news",
-        bloodybird.lib.twitter_client_types.ExploreTab.Sports => "sports",
-        bloodybird.lib.twitter_client_types.ExploreTab.Entertainment => "entertainment",
+        bird.lib.twitter_client_types.ExploreTab.ForYou => "forYou",
+        bird.lib.twitter_client_types.ExploreTab.Trending => "trending",
+        bird.lib.twitter_client_types.ExploreTab.News => "news",
+        bird.lib.twitter_client_types.ExploreTab.Sports => "sports",
+        bird.lib.twitter_client_types.ExploreTab.Entertainment => "entertainment",
     }
 }
 
@@ -94,7 +94,7 @@ fn js_trim(s: str) -> str {
     let b: [u8] = s
     let start: u64 = 0
     while start < b.len() {
-        let ws: u64 = bloodybird.lib.twitter_client_read.js_ws_len(s, start)
+        let ws: u64 = bird.lib.twitter_client_read.js_ws_len(s, start)
         if ws == 0 {
             break
         }
@@ -103,7 +103,7 @@ fn js_trim(s: str) -> str {
     let mut_i: u64 = start
     let last_end: u64 = start
     while mut_i < b.len() {
-        let ws: u64 = bloodybird.lib.twitter_client_read.js_ws_len(s, mut_i)
+        let ws: u64 = bird.lib.twitter_client_read.js_ws_len(s, mut_i)
         if ws > 0 {
             mut_i += ws
         } else {
@@ -157,7 +157,7 @@ pub fn parse_post_count(text: str) -> Option<u64> {
                 }
             }
             while mut_k < b.len() {
-                let ws: u64 = bloodybird.lib.twitter_client_read.js_ws_len(text, mut_k)
+                let ws: u64 = bird.lib.twitter_client_read.js_ws_len(text, mut_k)
                 if ws == 0 {
                     break
                 }
@@ -228,12 +228,12 @@ fn parse_news_item_from_content(
     mut seen_headlines: Set<str>,
     ai_only: bool,
     include_raw: bool,
-) -> Option<bloodybird.lib.twitter_client_types.NewsItem> {
-    let headline: Option<str> = match bloodybird.lib.twitter_client_read.json_get_str(item_content, "name") {
+) -> Option<bird.lib.twitter_client_types.NewsItem> {
+    let headline: Option<str> = match bird.lib.twitter_client_read.json_get_str(item_content, "name") {
         .Some(v) => {
             if v.len() > 0 { .Some(v) } else { .None }
         },
-        .None => match bloodybird.lib.twitter_client_read.json_get_str(item_content, "title") {
+        .None => match bird.lib.twitter_client_read.json_get_str(item_content, "title") {
             .Some(v) => {
                 if v.len() > 0 { .Some(v) } else { .None }
             },
@@ -244,25 +244,25 @@ fn parse_news_item_from_content(
         .Some(h) => h,
         .None => return .None,
     }
-    let trend_metadata: Option<view std.json.Value> = bloodybird.lib.twitter_client_read.json_get_view(item_content, "trend_metadata")
+    let trend_metadata: Option<view std.json.Value> = bird.lib.twitter_client_read.json_get_view(item_content, "trend_metadata")
     let trend_url_fallback: Option<str> = match trend_metadata {
-        .Some(tm) => bloodybird.lib.twitter_client_read.json_nested_str(tm, ["url", "url"]),
+        .Some(tm) => bird.lib.twitter_client_read.json_nested_str(tm, ["url", "url"]),
         .None => .None,
     }
-    let trend_url: Option<str> = match bloodybird.lib.twitter_client_read.json_nested_str(item_content, ["trend_url", "url"]) {
+    let trend_url: Option<str> = match bird.lib.twitter_client_read.json_nested_str(item_content, ["trend_url", "url"]) {
         .Some(u) => {
             if u.len() > 0 { .Some(u) } else { trend_url_fallback }
         },
         .None => trend_url_fallback,
     }
-    let social_context: Option<view std.json.Value> = bloodybird.lib.twitter_client_read.json_get_view(item_content, "social_context")
+    let social_context: Option<view std.json.Value> = bird.lib.twitter_client_read.json_get_view(item_content, "social_context")
     let social_context_text: str = match social_context {
-        .Some(sc) => bloodybird.lib.twitter_client_read.json_get_str(sc, "text") ?? "",
+        .Some(sc) => bird.lib.twitter_client_read.json_get_str(sc, "text") ?? "",
         .None => "",
     }
     let has_news_category: bool = social_context_text.contains("News") || social_context_text.contains("hours ago")
     let is_full_sentence: bool = split_space_count(headline_str) >= 5
-    let is_explicitly_ai_trend: bool = bloodybird.lib.twitter_client_read.json_get_bool(item_content, "is_ai_trend") == .Some(true)
+    let is_explicitly_ai_trend: bool = bird.lib.twitter_client_read.json_get_bool(item_content, "is_ai_trend") == .Some(true)
     let is_ai_news: bool = is_explicitly_ai_trend || (is_full_sentence && has_news_category)
     if ai_only && !is_ai_news {
         return .None
@@ -278,7 +278,7 @@ fn parse_news_item_from_content(
 
     match social_context {
         .Some(sc) => {
-            match bloodybird.lib.twitter_client_read.json_get_str(sc, "text") {
+            match bird.lib.twitter_client_read.json_get_str(sc, "text") {
                 .Some(text) => {
                     if text.len() > 0 {
                         let parts: Vec<str> = text.split("·")
@@ -303,7 +303,7 @@ fn parse_news_item_from_content(
 
     match trend_metadata {
         .Some(tm) => {
-            match bloodybird.lib.twitter_client_read.json_get_str(tm, "meta_description") {
+            match bird.lib.twitter_client_read.json_get_str(tm, "meta_description") {
                 .Some(meta_desc) => {
                     match parse_post_count(meta_desc) {
                         .Some(n) => post_count = .Some(n),
@@ -312,7 +312,7 @@ fn parse_news_item_from_content(
                 },
                 .None => (),
             }
-            match bloodybird.lib.twitter_client_read.json_get_str(tm, "domain_context") {
+            match bird.lib.twitter_client_read.json_get_str(tm, "domain_context") {
                 .Some(domain) => {
                     if domain.len() > 0 && (category == "Trending" || category == "News") {
                         category = domain
@@ -335,8 +335,8 @@ fn parse_news_item_from_content(
         },
     }
     let final_category: str = if is_ai_news { "AI · ${category}" } else { category }
-    let description: Option<str> = bloodybird.lib.twitter_client_read.json_get_str(item_content, "description")
-    .Some(bloodybird.lib.twitter_client_types.NewsItem {
+    let description: Option<str> = bird.lib.twitter_client_read.json_get_str(item_content, "description")
+    .Some(bird.lib.twitter_client_types.NewsItem {
         id,
         headline: headline_str,
         category: .Some(final_category),
@@ -356,14 +356,14 @@ fn parse_entry_into(
     ai_only: bool,
     include_raw: bool,
     mut seen_headlines: Set<str>,
-    mut items: Vec<bloodybird.lib.twitter_client_types.NewsItem>,
+    mut items: Vec<bird.lib.twitter_client_types.NewsItem>,
 ) {
-    let content: view std.json.Value = match bloodybird.lib.twitter_client_read.json_get_view(entry, "content") {
+    let content: view std.json.Value = match bird.lib.twitter_client_read.json_get_view(entry, "content") {
         .Some(v) => v,
         .None => return,
     }
-    let entry_id: str = bloodybird.lib.twitter_client_read.json_get_str(entry, "entryId") ?? ""
-    match bloodybird.lib.twitter_client_read.json_get_view(content, "itemContent") {
+    let entry_id: str = bird.lib.twitter_client_read.json_get_str(entry, "entryId") ?? ""
+    match bird.lib.twitter_client_read.json_get_view(content, "itemContent") {
         .Some(item_content) => {
             match parse_news_item_from_content(item_content, entry_id, source, mut seen_headlines, ai_only, include_raw) {
                 .Some(item) => items.push(item),
@@ -372,7 +372,7 @@ fn parse_entry_into(
         },
         .None => (),
     }
-    match bloodybird.lib.twitter_client_read.json_get_view(content, "items") {
+    match bird.lib.twitter_client_read.json_get_view(content, "items") {
         .Some(items_view) => {
             let item_count: u64 = match items_view {
                 std.json.Value.List { items } => std.buf.len(items),
@@ -386,15 +386,15 @@ fn parse_entry_into(
                     .Some(v) => v,
                     .None => continue,
                 }
-                let item_content: Option<view std.json.Value> = match bloodybird.lib.twitter_client_read.json_get_view(data_item, "itemContent") {
+                let item_content: Option<view std.json.Value> = match bird.lib.twitter_client_read.json_get_view(data_item, "itemContent") {
                     .Some(v) => {
                         if truthy(v) {
                             .Some(v)
                         } else {
-                            bloodybird.lib.twitter_client_read.json_nested_view(data_item, ["item", "itemContent"])
+                            bird.lib.twitter_client_read.json_nested_view(data_item, ["item", "itemContent"])
                         }
                     },
-                    .None => bloodybird.lib.twitter_client_read.json_nested_view(data_item, ["item", "itemContent"]),
+                    .None => bird.lib.twitter_client_read.json_nested_view(data_item, ["item", "itemContent"]),
                 }
                 match item_content {
                     .Some(ic) => {
@@ -417,14 +417,14 @@ fn parse_timeline_tab_items(
     max_count: u64,
     ai_only: bool,
     include_raw: bool,
-) -> Vec<bloodybird.lib.twitter_client_types.NewsItem> {
-    let items: Vec<bloodybird.lib.twitter_client_types.NewsItem> = []
+) -> Vec<bird.lib.twitter_client_types.NewsItem> {
+    let items: Vec<bird.lib.twitter_client_types.NewsItem> = []
     let seen_headlines: Set<str> = Set.new()
-    let timeline: view std.json.Value = match bloodybird.lib.twitter_client_read.json_nested_view(data, ["data", "timeline", "timeline"]) {
+    let timeline: view std.json.Value = match bird.lib.twitter_client_read.json_nested_view(data, ["data", "timeline", "timeline"]) {
         .Some(v) => v,
         .None => return items,
     }
-    let instructions_view: view std.json.Value = match bloodybird.lib.twitter_client_read.json_get_view(timeline, "instructions") {
+    let instructions_view: view std.json.Value = match bird.lib.twitter_client_read.json_get_view(timeline, "instructions") {
         .Some(v) => v,
         .None => return items,
     }
@@ -437,10 +437,10 @@ fn parse_timeline_tab_items(
             .Some(v) => v,
             .None => continue,
         }
-        match bloodybird.lib.twitter_client_read.json_get_view(instruction, "entries") {
+        match bird.lib.twitter_client_read.json_get_view(instruction, "entries") {
             .Some(ev) => match ev {
                 std.json.Value.Null => {
-                    match bloodybird.lib.twitter_client_read.json_get_view(instruction, "entry") {
+                    match bird.lib.twitter_client_read.json_get_view(instruction, "entry") {
                         .Some(entry) => parse_entry_into(entry, source, max_count, ai_only, include_raw, mut seen_headlines, mut items),
                         .None => (),
                     }
@@ -463,7 +463,7 @@ fn parse_timeline_tab_items(
                 _ => (),
             },
             .None => {
-                match bloodybird.lib.twitter_client_read.json_get_view(instruction, "entry") {
+                match bird.lib.twitter_client_read.json_get_view(instruction, "entry") {
                     .Some(entry) => parse_entry_into(entry, source, max_count, ai_only, include_raw, mut seen_headlines, mut items),
                     .None => (),
                 }
@@ -474,36 +474,36 @@ fn parse_timeline_tab_items(
 }
 
 fn fetch_timeline_tab(
-    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
-    tab: bloodybird.lib.twitter_client_types.ExploreTab,
+    mut client: bird.lib.twitter_client_base.TwitterClient,
+    tab: bird.lib.twitter_client_types.ExploreTab,
     timeline_id: str,
     max_count: u64,
     ai_only: bool,
     include_raw: bool,
-) -> Result<Vec<bloodybird.lib.twitter_client_types.NewsItem>, str> needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
-    let query_id: str = bloodybird.lib.twitter_client_base.get_query_id(mut client, "GenericTimelineById") ?? ""
-    let features: Map<str, bool> = bloodybird.lib.twitter_client_features.build_explore_features(client.feature_overrides.clone())
-    let variables: str = "{\"timelineId\":${bloodybird.lib.twitter_client_base.json_string(timeline_id)},\"count\":${max_count * 2},\"includePromotedContent\":false}"
+) -> Result<Vec<bird.lib.twitter_client_types.NewsItem>, str> needs { bird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    let query_id: str = bird.lib.twitter_client_base.get_query_id(mut client, "GenericTimelineById") ?? ""
+    let features: Map<str, bool> = bird.lib.twitter_client_features.build_explore_features(client.feature_overrides.clone())
+    let variables: str = "{\"timelineId\":${bird.lib.twitter_client_base.json_string(timeline_id)},\"count\":${max_count * 2},\"includePromotedContent\":false}"
     let params: Vec<(str, str)> = [
         ("variables", variables),
-        ("features", bloodybird.lib.twitter_client_base.bool_map_to_json(features)),
+        ("features", bird.lib.twitter_client_base.bool_map_to_json(features)),
     ]
-    let url: str = "${bloodybird.lib.twitter_client_constants.TWITTER_API_BASE}/${query_id}/GenericTimelineById?${bloodybird.lib.twitter_client_read.build_query(params)}"
-    let outcome: bloodybird.lib.twitter_client_read.HttpOutcome = bloodybird.lib.twitter_client_read.http_get(client.clone(), url)
+    let url: str = "${bird.lib.twitter_client_constants.TWITTER_API_BASE}/${query_id}/GenericTimelineById?${bird.lib.twitter_client_read.build_query(params)}"
+    let outcome: bird.lib.twitter_client_read.HttpOutcome = bird.lib.twitter_client_read.http_get(client.clone(), url)
     match outcome {
-        bloodybird.lib.twitter_client_read.HttpOutcome.Err { message } => .Err(message.clone()),
-        bloodybird.lib.twitter_client_read.HttpOutcome.Ok { status, body, .. } => {
-            if !bloodybird.lib.twitter_client_read.is_ok(status) {
-                return .Err(bloodybird.lib.twitter_client_read.http_error_message(status, body))
+        bird.lib.twitter_client_read.HttpOutcome.Err { message } => .Err(message.clone()),
+        bird.lib.twitter_client_read.HttpOutcome.Ok { status, body, .. } => {
+            if !bird.lib.twitter_client_read.is_ok(status) {
+                return .Err(bird.lib.twitter_client_read.http_error_message(status, body))
             }
-            let data: std.json.Value = match bloodybird.lib.twitter_client_read.parse_json(body) {
+            let data: std.json.Value = match bird.lib.twitter_client_read.parse_json(body) {
                 .Some(v) => v,
                 .None => return .Err("Invalid JSON response"),
             }
-            if bloodybird.lib.twitter_client_read.json_is_null(data) {
+            if bird.lib.twitter_client_read.json_is_null(data) {
                 return .Err("Invalid JSON response")
             }
-            match bloodybird.lib.twitter_client_read.json_errors_joined(data, "; ") {
+            match bird.lib.twitter_client_read.json_errors_joined(data, "; ") {
                 .Some(message) => return .Err(message),
                 .None => (),
             }
@@ -513,21 +513,21 @@ fn fetch_timeline_tab(
 }
 
 fn enrich_with_tweets(
-    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
-    mut items: Vec<bloodybird.lib.twitter_client_types.NewsItem>,
+    mut client: bird.lib.twitter_client_base.TwitterClient,
+    mut items: Vec<bird.lib.twitter_client_types.NewsItem>,
     tweets_per_item: u64,
     include_raw: bool,
-) needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+) needs { bird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
     for i in 0..items.len() {
         let search_query: str = items[i].headline.clone()
         if search_query.len() == 0 {
             continue
         }
-        let result: bloodybird.lib.twitter_client_types.SearchResult = bloodybird.lib.twitter_client_search.search(
+        let result: bird.lib.twitter_client_types.SearchResult = bird.lib.twitter_client_search.search(
             mut client,
             search_query,
             tweets_per_item,
-            bloodybird.lib.twitter_client_types.SearchFetchOptions { include_raw },
+            bird.lib.twitter_client_types.SearchFetchOptions { include_raw },
         )
         if result.success {
             items[i].tweets = result.tweets
@@ -540,15 +540,15 @@ fn enrich_with_tweets(
 pub fn merge_news_tabs(
     tab_count: u64,
     count: u64,
-    fetch_tab: (u64) -> Vec<bloodybird.lib.twitter_client_types.NewsItem>,
-) -> Vec<bloodybird.lib.twitter_client_types.NewsItem> {
-    let all_items: Vec<bloodybird.lib.twitter_client_types.NewsItem> = []
+    fetch_tab: (u64) -> Vec<bird.lib.twitter_client_types.NewsItem>,
+) -> Vec<bird.lib.twitter_client_types.NewsItem> {
+    let all_items: Vec<bird.lib.twitter_client_types.NewsItem> = []
     let seen_headlines: Set<str> = Set.new()
     let i: u64 = 0
     while i < tab_count {
-        let tab_items: Vec<bloodybird.lib.twitter_client_types.NewsItem> = fetch_tab(i)
+        let tab_items: Vec<bird.lib.twitter_client_types.NewsItem> = fetch_tab(i)
         for j in 0..tab_items.len() {
-            let item: bloodybird.lib.twitter_client_types.NewsItem = tab_items[j].clone()
+            let item: bird.lib.twitter_client_types.NewsItem = tab_items[j].clone()
             if !seen_headlines.contains(item.headline.clone()) {
                 seen_headlines.insert(item.headline.clone())
                 all_items.push(item)
@@ -559,7 +559,7 @@ pub fn merge_news_tabs(
         }
         i += 1
     }
-    let items: Vec<bloodybird.lib.twitter_client_types.NewsItem> = []
+    let items: Vec<bird.lib.twitter_client_types.NewsItem> = []
     let limit: u64 = if count < all_items.len() { count } else { all_items.len() }
     for k in 0..limit {
         items.push(all_items[k].clone())
@@ -569,25 +569,25 @@ pub fn merge_news_tabs(
 
 /// Mirrors `getNews`.
 pub fn get_news(
-    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    mut client: bird.lib.twitter_client_base.TwitterClient,
     count: u64,
-    options: bloodybird.lib.twitter_client_types.NewsFetchOptions,
-) -> bloodybird.lib.twitter_client_types.NewsResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
-    let tabs: Vec<bloodybird.lib.twitter_client_types.ExploreTab> = match options.tabs.clone() {
+    options: bird.lib.twitter_client_types.NewsFetchOptions,
+) -> bird.lib.twitter_client_types.NewsResult needs { bird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    let tabs: Vec<bird.lib.twitter_client_types.ExploreTab> = match options.tabs.clone() {
         .Some(list) => list,
         .None => [
-            bloodybird.lib.twitter_client_types.ExploreTab.ForYou,
-            bloodybird.lib.twitter_client_types.ExploreTab.News,
-            bloodybird.lib.twitter_client_types.ExploreTab.Sports,
-            bloodybird.lib.twitter_client_types.ExploreTab.Entertainment,
+            bird.lib.twitter_client_types.ExploreTab.ForYou,
+            bird.lib.twitter_client_types.ExploreTab.News,
+            bird.lib.twitter_client_types.ExploreTab.Sports,
+            bird.lib.twitter_client_types.ExploreTab.Entertainment,
         ],
     }
     let ai_only: bool = options.ai_only
     let include_raw: bool = options.include_raw
     let with_tweets: bool = options.with_tweets
     let tweets_per_item: u64 = options.tweets_per_item
-    let items: Vec<bloodybird.lib.twitter_client_types.NewsItem> = merge_news_tabs(tabs.len(), count, { idx: u64 => {
-        let tab: bloodybird.lib.twitter_client_types.ExploreTab = tabs[idx]
+    let items: Vec<bird.lib.twitter_client_types.NewsItem> = merge_news_tabs(tabs.len(), count, { idx: u64 => {
+        let tab: bird.lib.twitter_client_types.ExploreTab = tabs[idx]
         let tid: str = timeline_id(tab)
         if tid.len() == 0 {
             return []
@@ -598,7 +598,7 @@ pub fn get_news(
         }
     } })
     if items.len() == 0 {
-        return bloodybird.lib.twitter_client_types.NewsResult {
+        return bird.lib.twitter_client_types.NewsResult {
             success: false,
             items: [],
             error: .Some("No news items found"),
@@ -607,5 +607,5 @@ pub fn get_news(
     if with_tweets {
         enrich_with_tweets(mut client, mut items, tweets_per_item, include_raw)
     }
-    bloodybird.lib.twitter_client_types.NewsResult { success: true, items, error: .None }
+    bird.lib.twitter_client_types.NewsResult { success: true, items, error: .None }
 }

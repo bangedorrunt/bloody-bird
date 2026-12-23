@@ -1,78 +1,78 @@
-namespace bloodybird.commands.read
+namespace bird.commands.read
 
 // Mirrors src/commands/read.ts: read, replies, thread.
 
 pub fn run_read(
-    parsed: bloodybird.cli.program.ParsedCommand,
-    ctx: bloodybird.cli.shared.CliContext,
-    mut sink: bloodybird.cli.shared.CliSink,
-) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random, bloodybird.lib.transport.Transport, bloodybird.lib.cookies.BrowserCookieProvider } {
+    parsed: bird.cli.program.ParsedCommand,
+    ctx: bird.cli.shared.CliContext,
+    mut sink: bird.cli.shared.CliSink,
+) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random, bird.lib.transport.Transport, bird.lib.cookies.BrowserCookieProvider } {
     let timeout_ms: Option<f64> = ctx.resolve_timeout_from_options(parsed.value("timeout"))
     let quote_depth: Option<i64> = ctx.resolve_quote_depth_from_options(parsed.value("quote_depth"))
-    let tweet_id: str = bloodybird.lib.extract_tweet_id.extract_tweet_id(parsed.positional(0) ?? "")
-    let creds: bloodybird.lib.cookies.CookieExtractionResult = match bloodybird.cli.shared.resolve_credentials_and_warn(parsed.clone(), ctx.clone(), mut sink) {
+    let tweet_id: str = bird.lib.extract_tweet_id.extract_tweet_id(parsed.positional(0) ?? "")
+    let creds: bird.lib.cookies.CookieExtractionResult = match bird.cli.shared.resolve_credentials_and_warn(parsed.clone(), ctx.clone(), mut sink) {
         .Some(found) => found,
         .None => return 1,
     }
-    if !bloodybird.cli.shared.cookies_complete(creds.cookies.clone()) {
-        sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}Missing required credentials")
+    if !bird.cli.shared.cookies_complete(creds.cookies.clone()) {
+        sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}Missing required credentials")
         return 1
     }
-    let client: bloodybird.lib.twitter_client_base.TwitterClient = match ctx.create_client(creds.cookies.clone(), timeout_ms, quote_depth) {
+    let client: bird.lib.twitter_client_base.TwitterClient = match ctx.create_client(creds.cookies.clone(), timeout_ms, quote_depth) {
         .Ok(c) => c,
         .Err(e) => {
-            sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}${e}")
+            sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}${e}")
             return 1
         },
     }
     let include_raw: bool = parsed.flag("json_full")
-    let result: bloodybird.lib.twitter_client_types.GetTweetResult = bloodybird.lib.twitter_client_tweet_detail.get_tweet(mut client, tweet_id, bloodybird.lib.twitter_client_types.TweetFetchOptions { include_raw })
+    let result: bird.lib.twitter_client_types.GetTweetResult = bird.lib.twitter_client_tweet_detail.get_tweet(mut client, tweet_id, bird.lib.twitter_client_types.TweetFetchOptions { include_raw })
     if result.success && result.tweet is .Some(_) {
-        let tweet: bloodybird.types.tweet.Tweet = match result.tweet {
+        let tweet: bird.types.tweet.Tweet = match result.tweet {
             .Some(t) => t,
             .None => return 1,
         }
         if parsed.flag("json") || parsed.flag("json_full") {
-            sink.out_line(bloodybird.lib.json_out.pretty(bloodybird.lib.json_out.tweet_json(tweet)))
+            sink.out_line(bird.lib.json_out.pretty(bird.lib.json_out.tweet_json(tweet)))
         } else {
-            let outs: Vec<bloodybird.lib.json_out.TweetOut> = []
-            outs.push(bloodybird.lib.json_out.TweetOut.plain(tweet.clone()))
-            bloodybird.cli.render.print_tweets(mut sink, outs, ctx.clone(), bloodybird.cli.render.PrintTweetsOptions {
+            let outs: Vec<bird.lib.json_out.TweetOut> = []
+            outs.push(bird.lib.json_out.TweetOut.plain(tweet.clone()))
+            bird.cli.render.print_tweets(mut sink, outs, ctx.clone(), bird.cli.render.PrintTweetsOptions {
                 json: false,
                 empty_message: .None,
                 show_separator: false,
             })
-            let stats: bloodybird.lib.output.TweetStats = bloodybird.lib.output.TweetStats {
+            let stats: bird.lib.output.TweetStats = bird.lib.output.TweetStats {
                 like_count: tweet.like_count,
                 retweet_count: tweet.retweet_count,
                 reply_count: tweet.reply_count,
             }
-            sink.out_line(bloodybird.lib.output.format_stats_line(stats, ctx.output))
+            sink.out_line(bird.lib.output.format_stats_line(stats, ctx.output))
         }
         0
     } else {
-        sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}Failed to read tweet: ${result.error ?? ""}")
+        sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}Failed to read tweet: ${result.error ?? ""}")
         1
     }
 }
 
 fn run_paged_tweet_command(
-    parsed: bloodybird.cli.program.ParsedCommand,
-    ctx: bloodybird.cli.shared.CliContext,
-    mut sink: bloodybird.cli.shared.CliSink,
+    parsed: bird.cli.program.ParsedCommand,
+    ctx: bird.cli.shared.CliContext,
+    mut sink: bird.cli.shared.CliSink,
     is_thread: bool,
-) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random, bloodybird.lib.transport.Transport, bloodybird.lib.cookies.BrowserCookieProvider } {
+) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random, bird.lib.transport.Transport, bird.lib.cookies.BrowserCookieProvider } {
     let timeout_ms: Option<f64> = ctx.resolve_timeout_from_options(parsed.value("timeout"))
     let quote_depth: Option<i64> = ctx.resolve_quote_depth_from_options(parsed.value("quote_depth"))
-    let tweet_id: str = bloodybird.lib.extract_tweet_id.extract_tweet_id(parsed.positional(0) ?? "")
-    let pagination: bloodybird.cli.pagination.PaginationFlags = match bloodybird.cli.pagination.parse_pagination_flags(
-        bloodybird.cli.pagination.PaginationCmdOpts {
+    let tweet_id: str = bird.lib.extract_tweet_id.extract_tweet_id(parsed.positional(0) ?? "")
+    let pagination: bird.cli.pagination.PaginationFlags = match bird.cli.pagination.parse_pagination_flags(
+        bird.cli.pagination.PaginationCmdOpts {
             all: parsed.flag("all"),
             max_pages: parsed.value("max_pages"),
             cursor: parsed.value("cursor"),
             delay: parsed.value("delay"),
         },
-        bloodybird.cli.pagination.PaginationFlagsOptions {
+        bird.cli.pagination.PaginationFlagsOptions {
             max_pages_implies_pagination: true,
             default_delay_ms: 1000,
             include_delay: true,
@@ -80,50 +80,50 @@ fn run_paged_tweet_command(
     ) {
         .Ok(p) => p,
         .Err(e) => {
-            sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}${e}")
+            sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}${e}")
             return 1
         },
     }
-    let creds: bloodybird.lib.cookies.CookieExtractionResult = match bloodybird.cli.shared.resolve_credentials_and_warn(parsed.clone(), ctx.clone(), mut sink) {
+    let creds: bird.lib.cookies.CookieExtractionResult = match bird.cli.shared.resolve_credentials_and_warn(parsed.clone(), ctx.clone(), mut sink) {
         .Some(found) => found,
         .None => return 1,
     }
-    if !bloodybird.cli.shared.cookies_complete(creds.cookies.clone()) {
-        sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}Missing required credentials")
+    if !bird.cli.shared.cookies_complete(creds.cookies.clone()) {
+        sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}Missing required credentials")
         return 1
     }
-    let client: bloodybird.lib.twitter_client_base.TwitterClient = match ctx.create_client(creds.cookies.clone(), timeout_ms, quote_depth) {
+    let client: bird.lib.twitter_client_base.TwitterClient = match ctx.create_client(creds.cookies.clone(), timeout_ms, quote_depth) {
         .Ok(c) => c,
         .Err(e) => {
-            sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}${e}")
+            sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}${e}")
             return 1
         },
     }
     let include_raw: bool = parsed.flag("json_full")
-    let result: bloodybird.lib.twitter_client_types.SearchResult = if pagination.use_pagination {
-        let opts: bloodybird.lib.twitter_client_types.TweetDetailPaginationOptions = bloodybird.lib.twitter_client_types.TweetDetailPaginationOptions {
+    let result: bird.lib.twitter_client_types.SearchResult = if pagination.use_pagination {
+        let opts: bird.lib.twitter_client_types.TweetDetailPaginationOptions = bird.lib.twitter_client_types.TweetDetailPaginationOptions {
             include_raw,
             max_pages: pagination.max_pages,
             cursor: pagination.cursor.clone(),
             page_delay_ms: pagination.page_delay_ms ?? 1000,
         }
         if is_thread {
-            bloodybird.lib.twitter_client_tweet_detail.get_thread_paged(mut client, tweet_id, opts)
+            bird.lib.twitter_client_tweet_detail.get_thread_paged(mut client, tweet_id, opts)
         } else {
-            bloodybird.lib.twitter_client_tweet_detail.get_replies_paged(mut client, tweet_id, opts)
+            bird.lib.twitter_client_tweet_detail.get_replies_paged(mut client, tweet_id, opts)
         }
     } else {
-        let opts: bloodybird.lib.twitter_client_types.TweetFetchOptions = bloodybird.lib.twitter_client_types.TweetFetchOptions { include_raw }
+        let opts: bird.lib.twitter_client_types.TweetFetchOptions = bird.lib.twitter_client_types.TweetFetchOptions { include_raw }
         if is_thread {
-            bloodybird.lib.twitter_client_tweet_detail.get_thread(mut client, tweet_id, opts)
+            bird.lib.twitter_client_tweet_detail.get_thread(mut client, tweet_id, opts)
         } else {
-            bloodybird.lib.twitter_client_tweet_detail.get_replies(mut client, tweet_id, opts)
+            bird.lib.twitter_client_tweet_detail.get_replies(mut client, tweet_id, opts)
         }
     }
     let is_json: bool = parsed.flag("json") || parsed.flag("json_full")
     let empty_message: str = if is_thread { "No thread tweets found." } else { "No replies found." }
     if result.success || result.tweets.len() > 0 {
-        bloodybird.cli.render.print_tweets_result(mut sink, result.clone(), ctx.clone(), bloodybird.cli.render.PrintTweetsResultOptions {
+        bird.cli.render.print_tweets_result(mut sink, result.clone(), ctx.clone(), bird.cli.render.PrintTweetsResultOptions {
             json: is_json,
             use_pagination: pagination.use_pagination,
             empty_message,
@@ -132,9 +132,9 @@ fn run_paged_tweet_command(
             .Some(cursor) => {
                 if !is_json {
                     if is_thread {
-                        sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Info)}More thread tweets available. Use --cursor \"${cursor}\" to continue.")
+                        sink.err_line("${ctx.p(bird.lib.output.StatusKind.Info)}More thread tweets available. Use --cursor \"${cursor}\" to continue.")
                     } else {
-                        sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Info)}More replies available. Use --cursor \"${cursor}\" to continue.")
+                        sink.err_line("${ctx.p(bird.lib.output.StatusKind.Info)}More replies available. Use --cursor \"${cursor}\" to continue.")
                     }
                 }
             },
@@ -143,24 +143,24 @@ fn run_paged_tweet_command(
     }
     if !result.success {
         let label: str = if is_thread { "Failed to fetch thread" } else { "Failed to fetch replies" }
-        sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}${label}: ${result.error ?? ""}")
+        sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}${label}: ${result.error ?? ""}")
         return 1
     }
     0
 }
 
 pub fn run_replies(
-    parsed: bloodybird.cli.program.ParsedCommand,
-    ctx: bloodybird.cli.shared.CliContext,
-    mut sink: bloodybird.cli.shared.CliSink,
-) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random, bloodybird.lib.transport.Transport, bloodybird.lib.cookies.BrowserCookieProvider } {
+    parsed: bird.cli.program.ParsedCommand,
+    ctx: bird.cli.shared.CliContext,
+    mut sink: bird.cli.shared.CliSink,
+) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random, bird.lib.transport.Transport, bird.lib.cookies.BrowserCookieProvider } {
     run_paged_tweet_command(parsed, ctx, mut sink, false)
 }
 
 pub fn run_thread(
-    parsed: bloodybird.cli.program.ParsedCommand,
-    ctx: bloodybird.cli.shared.CliContext,
-    mut sink: bloodybird.cli.shared.CliSink,
-) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random, bloodybird.lib.transport.Transport, bloodybird.lib.cookies.BrowserCookieProvider } {
+    parsed: bird.cli.program.ParsedCommand,
+    ctx: bird.cli.shared.CliContext,
+    mut sink: bird.cli.shared.CliSink,
+) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random, bird.lib.transport.Transport, bird.lib.cookies.BrowserCookieProvider } {
     run_paged_tweet_command(parsed, ctx, mut sink, true)
 }

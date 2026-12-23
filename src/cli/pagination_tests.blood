@@ -1,41 +1,41 @@
-namespace bloodybird.cli.pagination_tests
+namespace bird.cli.pagination_tests
 
 test "parsePositiveIntFlag: undefined passes through" {
-    assert bloodybird.cli.pagination.parse_positive_int_flag(.None, "--max-pages") == .Ok(.None)
+    assert bird.cli.pagination.parse_positive_int_flag(.None, "--max-pages") == .Ok(.None)
 }
 
 test "parsePositiveIntFlag: accepts positive integers with JS parseInt semantics" {
-    assert bloodybird.cli.pagination.parse_positive_int_flag(.Some("5"), "--max-pages") == .Ok(.Some(5))
-    assert bloodybird.cli.pagination.parse_positive_int_flag(.Some(" 5"), "--max-pages") == .Ok(.Some(5))
-    assert bloodybird.cli.pagination.parse_positive_int_flag(.Some("12abc"), "--max-pages") == .Ok(.Some(12))
-    assert bloodybird.cli.pagination.parse_positive_int_flag(.Some("1.9"), "--max-pages") == .Ok(.Some(1))
-    assert bloodybird.cli.pagination.parse_positive_int_flag(.Some("+7"), "--max-pages") == .Ok(.Some(7))
+    assert bird.cli.pagination.parse_positive_int_flag(.Some("5"), "--max-pages") == .Ok(.Some(5))
+    assert bird.cli.pagination.parse_positive_int_flag(.Some(" 5"), "--max-pages") == .Ok(.Some(5))
+    assert bird.cli.pagination.parse_positive_int_flag(.Some("12abc"), "--max-pages") == .Ok(.Some(12))
+    assert bird.cli.pagination.parse_positive_int_flag(.Some("1.9"), "--max-pages") == .Ok(.Some(1))
+    assert bird.cli.pagination.parse_positive_int_flag(.Some("+7"), "--max-pages") == .Ok(.Some(7))
 }
 
 test "parsePositiveIntFlag: rejects zero, negative, empty, and non-numeric" {
     let want = "Invalid --max-pages. Expected a positive integer."
-    assert bloodybird.cli.pagination.parse_positive_int_flag(.Some("0"), "--max-pages") == .Err(want.clone())
-    assert bloodybird.cli.pagination.parse_positive_int_flag(.Some("-1"), "--max-pages") == .Err(want.clone())
-    assert bloodybird.cli.pagination.parse_positive_int_flag(.Some(""), "--max-pages") == .Err(want.clone())
-    assert bloodybird.cli.pagination.parse_positive_int_flag(.Some("abc"), "--max-pages") == .Err(want.clone())
+    assert bird.cli.pagination.parse_positive_int_flag(.Some("0"), "--max-pages") == .Err(want.clone())
+    assert bird.cli.pagination.parse_positive_int_flag(.Some("-1"), "--max-pages") == .Err(want.clone())
+    assert bird.cli.pagination.parse_positive_int_flag(.Some(""), "--max-pages") == .Err(want.clone())
+    assert bird.cli.pagination.parse_positive_int_flag(.Some("abc"), "--max-pages") == .Err(want.clone())
 }
 
 test "parseNonNegativeIntFlag: default and valid values" {
-    assert bloodybird.cli.pagination.parse_non_negative_int_flag(.None, "--delay", 1000) == .Ok(1000)
-    assert bloodybird.cli.pagination.parse_non_negative_int_flag(.Some("0"), "--delay", 1000) == .Ok(0)
-    assert bloodybird.cli.pagination.parse_non_negative_int_flag(.Some("250"), "--delay", 1000) == .Ok(250)
-    assert bloodybird.cli.pagination.parse_non_negative_int_flag(.Some("12abc"), "--delay", 1000) == .Ok(12)
+    assert bird.cli.pagination.parse_non_negative_int_flag(.None, "--delay", 1000) == .Ok(1000)
+    assert bird.cli.pagination.parse_non_negative_int_flag(.Some("0"), "--delay", 1000) == .Ok(0)
+    assert bird.cli.pagination.parse_non_negative_int_flag(.Some("250"), "--delay", 1000) == .Ok(250)
+    assert bird.cli.pagination.parse_non_negative_int_flag(.Some("12abc"), "--delay", 1000) == .Ok(12)
 }
 
 test "parseNonNegativeIntFlag: rejects negative, empty, and non-numeric" {
     let want = "Invalid --delay. Expected a non-negative integer."
-    assert bloodybird.cli.pagination.parse_non_negative_int_flag(.Some("-1"), "--delay", 1000) == .Err(want.clone())
-    assert bloodybird.cli.pagination.parse_non_negative_int_flag(.Some(""), "--delay", 1000) == .Err(want.clone())
-    assert bloodybird.cli.pagination.parse_non_negative_int_flag(.Some("abc"), "--delay", 1000) == .Err(want.clone())
+    assert bird.cli.pagination.parse_non_negative_int_flag(.Some("-1"), "--delay", 1000) == .Err(want.clone())
+    assert bird.cli.pagination.parse_non_negative_int_flag(.Some(""), "--delay", 1000) == .Err(want.clone())
+    assert bird.cli.pagination.parse_non_negative_int_flag(.Some("abc"), "--delay", 1000) == .Err(want.clone())
 }
 
 test "parsePaginationFlags: defaults" {
-    let r = bloodybird.cli.pagination.parse_pagination_flags(.{}, .{})
+    let r = bird.cli.pagination.parse_pagination_flags(.{}, .{})
     if r is .Ok(f) {
         assert !f.use_pagination
         assert f.max_pages == .None
@@ -47,46 +47,46 @@ test "parsePaginationFlags: defaults" {
 }
 
 test "parsePaginationFlags: --all and --cursor enable pagination" {
-    let a = bloodybird.cli.pagination.parse_pagination_flags(.{ all: true }, .{})
+    let a = bird.cli.pagination.parse_pagination_flags(.{ all: true }, .{})
     if a is .Ok(f) { assert f.use_pagination } else { assert false }
-    let c = bloodybird.cli.pagination.parse_pagination_flags(.{ cursor: .Some("abc") }, .{})
+    let c = bird.cli.pagination.parse_pagination_flags(.{ cursor: .Some("abc") }, .{})
     if c is .Ok(f) { assert f.use_pagination && f.cursor == .Some("abc") } else { assert false }
-    let empty = bloodybird.cli.pagination.parse_pagination_flags(.{ cursor: .Some("") }, .{})
+    let empty = bird.cli.pagination.parse_pagination_flags(.{ cursor: .Some("") }, .{})
     if empty is .Ok(f) { assert !f.use_pagination } else { assert false }
 }
 
 test "parsePaginationFlags: max-pages implies pagination only when configured" {
-    let off = bloodybird.cli.pagination.parse_pagination_flags(.{ max_pages: .Some("2") }, .{})
+    let off = bird.cli.pagination.parse_pagination_flags(.{ max_pages: .Some("2") }, .{})
     if off is .Ok(f) { assert !f.use_pagination && f.max_pages == .Some(2) } else { assert false }
-    let on = bloodybird.cli.pagination.parse_pagination_flags(.{ max_pages: .Some("2") }, .{ max_pages_implies_pagination: true })
+    let on = bird.cli.pagination.parse_pagination_flags(.{ max_pages: .Some("2") }, .{ max_pages_implies_pagination: true })
     if on is .Ok(f) { assert f.use_pagination && f.max_pages == .Some(2) } else { assert false }
 }
 
 test "parsePaginationFlags: delay handling" {
-    let d = bloodybird.cli.pagination.parse_pagination_flags(.{ all: true }, .{ include_delay: true })
+    let d = bird.cli.pagination.parse_pagination_flags(.{ all: true }, .{ include_delay: true })
     if d is .Ok(f) { assert f.page_delay_ms == .Some(1000) } else { assert false }
-    let z = bloodybird.cli.pagination.parse_pagination_flags(.{ all: true, delay: .Some("0") }, .{ include_delay: true, default_delay_ms: 50 })
+    let z = bird.cli.pagination.parse_pagination_flags(.{ all: true, delay: .Some("0") }, .{ include_delay: true, default_delay_ms: 50 })
     if z is .Ok(f) { assert f.page_delay_ms == .Some(0) } else { assert false }
-    let bad = bloodybird.cli.pagination.parse_pagination_flags(.{ all: true, delay: .Some("-1") }, .{ include_delay: true })
+    let bad = bird.cli.pagination.parse_pagination_flags(.{ all: true, delay: .Some("-1") }, .{ include_delay: true })
     assert bad == .Err("Invalid --delay. Expected a non-negative integer.")
 }
 
 test "parsePaginationFlags: invalid max-pages propagates error" {
-    let bad = bloodybird.cli.pagination.parse_pagination_flags(.{ max_pages: .Some("0") }, .{})
+    let bad = bird.cli.pagination.parse_pagination_flags(.{ max_pages: .Some("0") }, .{})
     assert bad == .Err("Invalid --max-pages. Expected a positive integer.")
 }
 
 test "parsePositiveIntFlag property: positive integers round-trip" {
     verify.property(.{ seed: 151u64, trials: 200u64, name: "positive_int_roundtrip" }) { mut t =>
         let n: u64 = t.uint_span(1u64, 1_000_000u64)
-        bloodybird.cli.pagination.parse_positive_int_flag(.Some("${n}"), "--max-pages") == .Ok(.Some(n))
+        bird.cli.pagination.parse_positive_int_flag(.Some("${n}"), "--max-pages") == .Ok(.Some(n))
     }
 }
 
 test "parseNonNegativeIntFlag property: non-negative integers round-trip" {
     verify.property(.{ seed: 152u64, trials: 200u64, name: "non_negative_int_roundtrip" }) { mut t =>
         let n: u64 = t.uint_span(0u64, 1_000_000u64)
-        bloodybird.cli.pagination.parse_non_negative_int_flag(.Some("${n}"), "--delay", 1000) == .Ok(n)
+        bird.cli.pagination.parse_non_negative_int_flag(.Some("${n}"), "--delay", 1000) == .Ok(n)
     }
 }
 
@@ -94,6 +94,6 @@ test "parsePositiveIntFlag property: leading zeros and trailing junk keep the pr
     verify.property(.{ seed: 153u64, trials: 200u64, name: "positive_int_prefix" }) { mut t =>
         let n: u64 = t.uint_span(1u64, 9999u64)
         let raw: str = "00${n}xyz"
-        bloodybird.cli.pagination.parse_positive_int_flag(.Some(raw), "--max-pages") == .Ok(.Some(n))
+        bird.cli.pagination.parse_positive_int_flag(.Some(raw), "--max-pages") == .Ok(.Some(n))
     }
 }

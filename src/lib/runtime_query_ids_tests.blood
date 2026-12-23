@@ -1,4 +1,4 @@
-namespace bloodybird.lib.runtime_query_ids
+namespace bird.lib.runtime_query_ids
 
 fn targets(names: Vec<str>) -> Map<str, bool> {
     let m: Map<str, bool> = Map.new()
@@ -8,20 +8,20 @@ fn targets(names: Vec<str>) -> Map<str, bool> {
     m
 }
 
-fn ok_reply(body: str) -> bloodybird.lib.transport.FakeReply {
-    bloodybird.lib.transport.FakeReply.Ok {
-        response: bloodybird.lib.transport.TransportResponse { status: 200, headers: [], body: body.clone() },
+fn ok_reply(body: str) -> bird.lib.transport.FakeReply {
+    bird.lib.transport.FakeReply.Ok {
+        response: bird.lib.transport.TransportResponse { status: 200, headers: [], body: body.clone() },
     }
 }
 
-fn status_reply(status: u16, body: str) -> bloodybird.lib.transport.FakeReply {
-    bloodybird.lib.transport.FakeReply.Ok {
-        response: bloodybird.lib.transport.TransportResponse { status, headers: [], body: body.clone() },
+fn status_reply(status: u16, body: str) -> bird.lib.transport.FakeReply {
+    bird.lib.transport.FakeReply.Ok {
+        response: bird.lib.transport.TransportResponse { status, headers: [], body: body.clone() },
     }
 }
 
-fn fake_state(move replies: Vec<bloodybird.lib.transport.FakeReply>) -> std.sync.Shared<std.sync.Mutex<bloodybird.lib.transport.FakeState>> {
-    std.sync.Shared.new_mutex<bloodybird.lib.transport.FakeState>(bloodybird.lib.transport.FakeState { replies, index: 0, requests: [] })
+fn fake_state(move replies: Vec<bird.lib.transport.FakeReply>) -> std.sync.Shared<std.sync.Mutex<bird.lib.transport.FakeState>> {
+    std.sync.Shared.new_mutex<bird.lib.transport.FakeState>(bird.lib.transport.FakeState { replies, index: 0, requests: [] })
 }
 
 test "query ids: extract_bundle_urls finds client-web and legacy bundles" {
@@ -165,7 +165,7 @@ test "query ids: refresh scans bundles, persists cache and returns IDs" {
     let st = fake_state([ok_reply(html), status_reply(404, "not found"), status_reply(404, "not found"), status_reply(404, "not found"), ok_reply(js)])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    provide { std.sys.MemFs, std.sys.Clock.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, bird.lib.transport.Transport.Fake(st) } {
         let store = QueryIdStore.new("/tmp/bird/query-ids.json", 1000.0)
         let info = QueryIdStore.refresh(mut store, ["CreateTweet", "TweetDetail"], true)?
         let .Some(i) = info else { assert false; return }
@@ -177,7 +177,7 @@ test "query ids: refresh scans bundles, persists cache and returns IDs" {
         let .Some(p) = parsed else { assert false; return }
         assert p.ids.get_cloned("CreateTweet") == .Some("AAA")
     }
-    let count = std.sync.Shared.with_mutex<bloodybird.lib.transport.FakeState, u64>(handle, |mut s: bloodybird.lib.transport.FakeState| -> u64 { s.requests.len() })
+    let count = std.sync.Shared.with_mutex<bird.lib.transport.FakeState, u64>(handle, |mut s: bird.lib.transport.FakeState| -> u64 { s.requests.len() })
     assert count == 5
 }
 
@@ -185,7 +185,7 @@ test "query ids: fresh cache is returned without touching transport" {
     let st = fake_state([])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    provide { std.sys.MemFs, std.sys.Clock.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, bird.lib.transport.Transport.Fake(st) } {
         std.sys.write_text("/cache.json", "{\"fetchedAt\":\"1970-01-01T00:00:00.000Z\",\"ttlMs\":60000,\"ids\":{\"CreateTweet\":\"AAA\"},\"discovery\":{\"pages\":[\"https://x.com/\"],\"bundles\":[\"main.js\"]}}")?
         let store = QueryIdStore.new("/cache.json", 60000.0)
         let info = QueryIdStore.refresh(mut store, ["CreateTweet"], false)?
@@ -193,7 +193,7 @@ test "query ids: fresh cache is returned without touching transport" {
         assert i.snapshot.ids.get_cloned("CreateTweet") == .Some("AAA")
         assert i.is_fresh == true
     }
-    let count = std.sync.Shared.with_mutex<bloodybird.lib.transport.FakeState, u64>(handle, |mut s: bloodybird.lib.transport.FakeState| -> u64 { s.requests.len() })
+    let count = std.sync.Shared.with_mutex<bird.lib.transport.FakeState, u64>(handle, |mut s: bird.lib.transport.FakeState| -> u64 { s.requests.len() })
     assert count == 0
 }
 
@@ -203,7 +203,7 @@ test "query ids: stale refresh with no matching operations keeps current snapsho
     let st = fake_state([ok_reply(html), status_reply(404, "not found"), status_reply(404, "not found"), status_reply(404, "not found"), ok_reply(js)])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    provide { std.sys.MemFs, std.sys.Clock.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, bird.lib.transport.Transport.Fake(st) } {
         std.sys.write_text("/cache.json", "{\"fetchedAt\":\"1969-12-31T23:59:59.000Z\",\"ttlMs\":1,\"ids\":{\"CreateTweet\":\"AAA\"},\"discovery\":{\"pages\":[\"https://x.com/\"],\"bundles\":[\"main.test.js\"]}}")?
         let store = QueryIdStore.new("/cache.json", 1.0)
         let info = QueryIdStore.refresh(mut store, ["CreateTweet"], false)?
@@ -216,7 +216,7 @@ test "query ids: refresh fails when no bundles can be discovered" {
     let st = fake_state([status_reply(500, "nope"), status_reply(500, "nope"), status_reply(500, "nope"), status_reply(500, "nope")])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    provide { std.sys.MemFs, std.sys.Clock.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, bird.lib.transport.Transport.Fake(st) } {
         let store = QueryIdStore.new("/cache.json", 1000.0)
         let outcome = try {
             let _ = QueryIdStore.refresh(mut store, ["CreateTweet"], true)?
@@ -234,7 +234,7 @@ test "query ids: force refresh updates fresh cache and clear_memory reloads from
     let st = fake_state([ok_reply(html), status_reply(404, "not found"), status_reply(404, "not found"), status_reply(404, "not found"), ok_reply(js)])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    provide { std.sys.MemFs, std.sys.Clock.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, bird.lib.transport.Transport.Fake(st) } {
         std.sys.write_text("/cache.json", "{\"fetchedAt\":\"1970-01-01T00:00:00.000Z\",\"ttlMs\":60000,\"ids\":{\"CreateTweet\":\"OLD\"},\"discovery\":{\"pages\":[],\"bundles\":[]}}")?
         let store = QueryIdStore.new("/cache.json", 60000.0)
         let before = QueryIdStore.get_query_id(mut store, "CreateTweet")

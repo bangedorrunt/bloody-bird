@@ -1,4 +1,4 @@
-namespace bloodybird.lib.paginate_cursor
+namespace bird.lib.paginate_cursor
 
 /// One page returned by a cursor-fetching backend. Mirrors `CursorPage<T>`.
 pub enum CursorPage<T> {

@@ -1,33 +1,33 @@
-namespace bloodybird.lib.twitter_client_media_tests
+namespace bird.lib.twitter_client_media_tests
 
 fn bytes4() -> Vec<u8> {
     std.bytes.of_str("abcd")
 }
 
 test "media: uploads an image and sets alt text" {
-    let st = bloodybird.lib.test_support.fake_state([
-        bloodybird.lib.test_support.ok_reply(200, "{\"media_id_string\":\"999\"}"),
-        bloodybird.lib.test_support.ok_reply(200, ""),
-        bloodybird.lib.test_support.ok_reply(200, "{}"),
-        bloodybird.lib.test_support.ok_reply(200, ""),
+    let st = bird.lib.test_support.fake_state([
+        bird.lib.test_support.ok_reply(200, "{\"media_id_string\":\"999\"}"),
+        bird.lib.test_support.ok_reply(200, ""),
+        bird.lib.test_support.ok_reply(200, "{}"),
+        bird.lib.test_support.ok_reply(200, ""),
     ])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
-        let client = bloodybird.lib.test_support.make_client()
-        let result = bloodybird.lib.twitter_client_media.upload_media(mut client, bytes4(), "image/png", .Some("alt text"))
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
+        let client = bird.lib.test_support.make_client()
+        let result = bird.lib.twitter_client_media.upload_media(mut client, bytes4(), "image/png", .Some("alt text"))
         assert result.success == true
         assert result.media_id == .Some("999")
     }
-    assert bloodybird.lib.test_support.request_count(handle) == 4
-    assert bloodybird.lib.test_support.request_url(handle, 0).contains("upload.twitter.com")
-    assert bloodybird.lib.test_support.request_method(handle, 0) == "POST"
-    let init_body = bloodybird.lib.test_support.request_body(handle, 0)
+    assert bird.lib.test_support.request_count(handle) == 4
+    assert bird.lib.test_support.request_url(handle, 0).contains("upload.twitter.com")
+    assert bird.lib.test_support.request_method(handle, 0) == "POST"
+    let init_body = bird.lib.test_support.request_body(handle, 0)
     assert init_body.contains("command=INIT")
     assert init_body.contains("total_bytes=4")
     assert init_body.contains("media_type=image%2Fpng")
     assert init_body.contains("media_category=tweet_image")
-    let form = bloodybird.lib.test_support.request_multipart(handle, 1) ?? bloodybird.lib.transport.MultipartForm.new("")
+    let form = bird.lib.test_support.request_multipart(handle, 1) ?? bird.lib.transport.MultipartForm.new("")
     assert form.parts.len() == 4
     assert form.parts[0].name == "command"
     assert form.parts[0].data == std.bytes.of_str("APPEND")
@@ -39,236 +39,236 @@ test "media: uploads an image and sets alt text" {
     assert form.parts[3].filename == .Some("media")
     assert form.parts[3].content_type == .Some("image/png")
     assert form.parts[3].data == bytes4()
-    let finalize_body = bloodybird.lib.test_support.request_body(handle, 2)
+    let finalize_body = bird.lib.test_support.request_body(handle, 2)
     assert finalize_body.contains("command=FINALIZE")
     assert finalize_body.contains("media_id=999")
-    assert bloodybird.lib.test_support.request_url(handle, 3).contains("/media/metadata/create.json")
-    assert bloodybird.lib.test_support.request_method(handle, 3) == "POST"
-    assert bloodybird.lib.test_support.request_body(handle, 3) == "{\"media_id\":\"999\",\"alt_text\":{\"text\":\"alt text\"}}"
+    assert bird.lib.test_support.request_url(handle, 3).contains("/media/metadata/create.json")
+    assert bird.lib.test_support.request_method(handle, 3) == "POST"
+    assert bird.lib.test_support.request_body(handle, 3) == "{\"media_id\":\"999\",\"alt_text\":{\"text\":\"alt text\"}}"
 }
 
 test "media: uploads a video and polls processing status" {
-    let st = bloodybird.lib.test_support.fake_state([
-        bloodybird.lib.test_support.ok_reply(200, "{\"media_id_string\":\"777\"}"),
-        bloodybird.lib.test_support.ok_reply(200, ""),
-        bloodybird.lib.test_support.ok_reply(200, "{\"processing_info\":{\"state\":\"pending\",\"check_after_secs\":0}}"),
-        bloodybird.lib.test_support.ok_reply(200, "{\"processing_info\":{\"state\":\"succeeded\"}}"),
+    let st = bird.lib.test_support.fake_state([
+        bird.lib.test_support.ok_reply(200, "{\"media_id_string\":\"777\"}"),
+        bird.lib.test_support.ok_reply(200, ""),
+        bird.lib.test_support.ok_reply(200, "{\"processing_info\":{\"state\":\"pending\",\"check_after_secs\":0}}"),
+        bird.lib.test_support.ok_reply(200, "{\"processing_info\":{\"state\":\"succeeded\"}}"),
     ])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
-        let client = bloodybird.lib.test_support.make_client()
-        let result = bloodybird.lib.twitter_client_media.upload_media(mut client, bytes4(), "video/mp4", .Some("ignored"))
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
+        let client = bird.lib.test_support.make_client()
+        let result = bird.lib.twitter_client_media.upload_media(mut client, bytes4(), "video/mp4", .Some("ignored"))
         assert result.success == true
         assert result.media_id == .Some("777")
     }
-    assert bloodybird.lib.test_support.request_count(handle) == 4
-    assert bloodybird.lib.test_support.request_body(handle, 2).contains("command=FINALIZE")
-    let status_url = bloodybird.lib.test_support.request_url(handle, 3)
+    assert bird.lib.test_support.request_count(handle) == 4
+    assert bird.lib.test_support.request_body(handle, 2).contains("command=FINALIZE")
+    let status_url = bird.lib.test_support.request_url(handle, 3)
     assert status_url.contains("command=STATUS")
     assert status_url.contains("media_id=777")
-    assert bloodybird.lib.test_support.request_method(handle, 3) == "GET"
+    assert bird.lib.test_support.request_method(handle, 3) == "GET"
 }
 
 test "media: rejects unsupported media types before transport" {
-    let st = bloodybird.lib.test_support.fake_state([])
+    let st = bird.lib.test_support.fake_state([])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
-        let client = bloodybird.lib.test_support.make_client()
-        let result = bloodybird.lib.twitter_client_media.upload_media(mut client, bytes4(), "application/pdf", .None)
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
+        let client = bird.lib.test_support.make_client()
+        let result = bird.lib.twitter_client_media.upload_media(mut client, bytes4(), "application/pdf", .None)
         assert result.success == false
         assert result.error == .Some("Unsupported media type: application/pdf")
     }
-    assert bloodybird.lib.test_support.request_count(handle) == 0
+    assert bird.lib.test_support.request_count(handle) == 0
 }
 
 test "media: INIT, APPEND and FINALIZE failures" {
-    let st = bloodybird.lib.test_support.fake_state([
-        bloodybird.lib.test_support.ok_reply(500, "nope"),
-        bloodybird.lib.test_support.ok_reply(200, "{\"media_id_string\":\"1\"}"),
-        bloodybird.lib.test_support.ok_reply(500, "nope"),
-        bloodybird.lib.test_support.ok_reply(200, "{\"media_id_string\":\"1\"}"),
-        bloodybird.lib.test_support.ok_reply(200, ""),
-        bloodybird.lib.test_support.ok_reply(500, "nope"),
+    let st = bird.lib.test_support.fake_state([
+        bird.lib.test_support.ok_reply(500, "nope"),
+        bird.lib.test_support.ok_reply(200, "{\"media_id_string\":\"1\"}"),
+        bird.lib.test_support.ok_reply(500, "nope"),
+        bird.lib.test_support.ok_reply(200, "{\"media_id_string\":\"1\"}"),
+        bird.lib.test_support.ok_reply(200, ""),
+        bird.lib.test_support.ok_reply(500, "nope"),
     ])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
-        let client = bloodybird.lib.test_support.make_client()
-        let first = bloodybird.lib.twitter_client_media.upload_media(mut client, bytes4(), "image/png", .None)
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
+        let client = bird.lib.test_support.make_client()
+        let first = bird.lib.twitter_client_media.upload_media(mut client, bytes4(), "image/png", .None)
         assert first.success == false
         assert (first.error ?? "").contains("HTTP 500")
-        let second = bloodybird.lib.twitter_client_media.upload_media(mut client, bytes4(), "image/png", .None)
+        let second = bird.lib.twitter_client_media.upload_media(mut client, bytes4(), "image/png", .None)
         assert second.success == false
         assert (second.error ?? "").contains("HTTP 500")
-        let third = bloodybird.lib.twitter_client_media.upload_media(mut client, bytes4(), "image/png", .None)
+        let third = bird.lib.twitter_client_media.upload_media(mut client, bytes4(), "image/png", .None)
         assert third.success == false
         assert (third.error ?? "").contains("HTTP 500")
     }
 }
 
 test "media: processing failure and STATUS failure" {
-    let st = bloodybird.lib.test_support.fake_state([
-        bloodybird.lib.test_support.ok_reply(200, "{\"media_id_string\":\"1\"}"),
-        bloodybird.lib.test_support.ok_reply(200, ""),
-        bloodybird.lib.test_support.ok_reply(200, "{\"processing_info\":{\"state\":\"failed\",\"error\":{\"message\":\"processing failed\"}}}"),
-        bloodybird.lib.test_support.ok_reply(200, "{\"media_id_string\":\"1\"}"),
-        bloodybird.lib.test_support.ok_reply(200, ""),
-        bloodybird.lib.test_support.ok_reply(200, "{\"processing_info\":{\"state\":\"pending\",\"check_after_secs\":0}}"),
-        bloodybird.lib.test_support.ok_reply(503, "down"),
+    let st = bird.lib.test_support.fake_state([
+        bird.lib.test_support.ok_reply(200, "{\"media_id_string\":\"1\"}"),
+        bird.lib.test_support.ok_reply(200, ""),
+        bird.lib.test_support.ok_reply(200, "{\"processing_info\":{\"state\":\"failed\",\"error\":{\"message\":\"processing failed\"}}}"),
+        bird.lib.test_support.ok_reply(200, "{\"media_id_string\":\"1\"}"),
+        bird.lib.test_support.ok_reply(200, ""),
+        bird.lib.test_support.ok_reply(200, "{\"processing_info\":{\"state\":\"pending\",\"check_after_secs\":0}}"),
+        bird.lib.test_support.ok_reply(503, "down"),
     ])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
-        let client = bloodybird.lib.test_support.make_client()
-        let first = bloodybird.lib.twitter_client_media.upload_media(mut client, bytes4(), "video/mp4", .None)
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
+        let client = bird.lib.test_support.make_client()
+        let first = bird.lib.twitter_client_media.upload_media(mut client, bytes4(), "video/mp4", .None)
         assert first.success == false
         assert first.error == .Some("processing failed")
-        let second = bloodybird.lib.twitter_client_media.upload_media(mut client, bytes4(), "video/mp4", .None)
+        let second = bird.lib.twitter_client_media.upload_media(mut client, bytes4(), "video/mp4", .None)
         assert second.success == false
         assert (second.error ?? "").contains("HTTP 503")
     }
 }
 
 test "media: retries STATUS while pending and succeeds" {
-    let st = bloodybird.lib.test_support.fake_state([
-        bloodybird.lib.test_support.ok_reply(200, "{\"media_id_string\":\"1\"}"),
-        bloodybird.lib.test_support.ok_reply(200, ""),
-        bloodybird.lib.test_support.ok_reply(200, "{\"processing_info\":{\"state\":\"pending\",\"check_after_secs\":0}}"),
-        bloodybird.lib.test_support.ok_reply(200, "{\"processing_info\":{\"state\":\"pending\",\"check_after_secs\":0}}"),
-        bloodybird.lib.test_support.ok_reply(200, "{\"processing_info\":{\"state\":\"succeeded\"}}"),
+    let st = bird.lib.test_support.fake_state([
+        bird.lib.test_support.ok_reply(200, "{\"media_id_string\":\"1\"}"),
+        bird.lib.test_support.ok_reply(200, ""),
+        bird.lib.test_support.ok_reply(200, "{\"processing_info\":{\"state\":\"pending\",\"check_after_secs\":0}}"),
+        bird.lib.test_support.ok_reply(200, "{\"processing_info\":{\"state\":\"pending\",\"check_after_secs\":0}}"),
+        bird.lib.test_support.ok_reply(200, "{\"processing_info\":{\"state\":\"succeeded\"}}"),
     ])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
-        let client = bloodybird.lib.test_support.make_client()
-        let result = bloodybird.lib.twitter_client_media.upload_media(mut client, bytes4(), "video/mp4", .None)
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
+        let client = bird.lib.test_support.make_client()
+        let result = bird.lib.twitter_client_media.upload_media(mut client, bytes4(), "video/mp4", .None)
         assert result.success == true
         assert result.media_id == .Some("1")
     }
-    assert bloodybird.lib.test_support.request_count(handle) == 5
+    assert bird.lib.test_support.request_count(handle) == 5
 }
 
 test "media: metadata failure and network error" {
-    let st = bloodybird.lib.test_support.fake_state([
-        bloodybird.lib.test_support.ok_reply(200, "{\"media_id_string\":\"1\"}"),
-        bloodybird.lib.test_support.ok_reply(200, ""),
-        bloodybird.lib.test_support.ok_reply(200, "{}"),
-        bloodybird.lib.test_support.ok_reply(400, "bad"),
-        bloodybird.lib.test_support.err_reply("boom"),
+    let st = bird.lib.test_support.fake_state([
+        bird.lib.test_support.ok_reply(200, "{\"media_id_string\":\"1\"}"),
+        bird.lib.test_support.ok_reply(200, ""),
+        bird.lib.test_support.ok_reply(200, "{}"),
+        bird.lib.test_support.ok_reply(400, "bad"),
+        bird.lib.test_support.err_reply("boom"),
     ])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
-        let client = bloodybird.lib.test_support.make_client()
-        let first = bloodybird.lib.twitter_client_media.upload_media(mut client, bytes4(), "image/png", .Some("alt"))
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
+        let client = bird.lib.test_support.make_client()
+        let first = bird.lib.twitter_client_media.upload_media(mut client, bytes4(), "image/png", .Some("alt"))
         assert first.success == false
         assert (first.error ?? "").contains("HTTP 400")
-        let second = bloodybird.lib.twitter_client_media.upload_media(mut client, bytes4(), "image/png", .None)
+        let second = bird.lib.twitter_client_media.upload_media(mut client, bytes4(), "image/png", .None)
         assert second.success == false
         assert (second.error ?? "").contains("boom")
     }
 }
 
-fn checked_info(body: str) -> bloodybird.lib.twitter_client_media.ProcessingInfo {
-    match bloodybird.lib.twitter_client_media.parse_processing_info_checked(body) {
+fn checked_info(body: str) -> bird.lib.twitter_client_media.ProcessingInfo {
+    match bird.lib.twitter_client_media.parse_processing_info_checked(body) {
         .Ok(info) => info,
-        .Err(_) => bloodybird.lib.twitter_client_media.ProcessingInfo { present: false },
+        .Err(_) => bird.lib.twitter_client_media.ProcessingInfo { present: false },
     }
 }
 
 test "media: pure category, chunking, forms and processing decisions" {
-    assert bloodybird.lib.twitter_client_media.media_category_for_mime("image/png") == .Some("tweet_image")
-    assert bloodybird.lib.twitter_client_media.media_category_for_mime("image/gif") == .Some("tweet_gif")
-    assert bloodybird.lib.twitter_client_media.media_category_for_mime("video/mp4") == .Some("tweet_video")
-    assert bloodybird.lib.twitter_client_media.media_category_for_mime("application/pdf") == .None
-    assert bloodybird.lib.twitter_client_media.chunk_count(0) == 0
-    assert bloodybird.lib.twitter_client_media.chunk_count(1) == 1
-    assert bloodybird.lib.twitter_client_media.chunk_count(5 * 1024 * 1024) == 1
-    assert bloodybird.lib.twitter_client_media.chunk_count(5 * 1024 * 1024 + 1) == 2
-    assert bloodybird.lib.twitter_client_media.chunk_bounds(5 * 1024 * 1024 + 1, 1) == (5 * 1024 * 1024, 5 * 1024 * 1024 + 1)
-    assert bloodybird.lib.twitter_client_media.parse_media_id("{\"media_id\":123}") == .Some("123")
-    assert bloodybird.lib.twitter_client_media.parse_media_id("{}") == .None
+    assert bird.lib.twitter_client_media.media_category_for_mime("image/png") == .Some("tweet_image")
+    assert bird.lib.twitter_client_media.media_category_for_mime("image/gif") == .Some("tweet_gif")
+    assert bird.lib.twitter_client_media.media_category_for_mime("video/mp4") == .Some("tweet_video")
+    assert bird.lib.twitter_client_media.media_category_for_mime("application/pdf") == .None
+    assert bird.lib.twitter_client_media.chunk_count(0) == 0
+    assert bird.lib.twitter_client_media.chunk_count(1) == 1
+    assert bird.lib.twitter_client_media.chunk_count(5 * 1024 * 1024) == 1
+    assert bird.lib.twitter_client_media.chunk_count(5 * 1024 * 1024 + 1) == 2
+    assert bird.lib.twitter_client_media.chunk_bounds(5 * 1024 * 1024 + 1, 1) == (5 * 1024 * 1024, 5 * 1024 * 1024 + 1)
+    assert bird.lib.twitter_client_media.parse_media_id("{\"media_id\":123}") == .Some("123")
+    assert bird.lib.twitter_client_media.parse_media_id("{}") == .None
     let pending = checked_info("{\"processing_info\":{\"state\":\"pending\",\"check_after_secs\":0}}")
-    assert bloodybird.lib.twitter_client_media.initial_should_poll(pending.clone()) == true
-    assert bloodybird.lib.twitter_client_media.poll_delay_ms(pending.clone()) == 1000
-    assert bloodybird.lib.twitter_client_media.poll_decision(pending.clone(), 0) is bloodybird.lib.twitter_client_media.ProcessingDecision.Sleep { .. }
+    assert bird.lib.twitter_client_media.initial_should_poll(pending.clone()) == true
+    assert bird.lib.twitter_client_media.poll_delay_ms(pending.clone()) == 1000
+    assert bird.lib.twitter_client_media.poll_decision(pending.clone(), 0) is bird.lib.twitter_client_media.ProcessingDecision.Sleep { .. }
     let failed = checked_info("{\"processing_info\":{\"state\":\"failed\",\"error\":{\"name\":\"BadMedia\"}}}")
-    match bloodybird.lib.twitter_client_media.poll_decision(failed, 0) {
-        bloodybird.lib.twitter_client_media.ProcessingDecision.Fail { message } => assert message == "BadMedia",
+    match bird.lib.twitter_client_media.poll_decision(failed, 0) {
+        bird.lib.twitter_client_media.ProcessingDecision.Fail { message } => assert message == "BadMedia",
         _ => assert false,
     }
     let succeeded = checked_info("{\"processing_info\":{\"state\":\"succeeded\"}}")
-    assert bloodybird.lib.twitter_client_media.initial_should_poll(succeeded.clone()) == false
-    assert bloodybird.lib.twitter_client_media.status_should_continue(succeeded) == false
+    assert bird.lib.twitter_client_media.initial_should_poll(succeeded.clone()) == false
+    assert bird.lib.twitter_client_media.status_should_continue(succeeded) == false
 }
 
 test "media: checked processing info distinguishes invalid JSON from falsy values" {
-    match bloodybird.lib.twitter_client_media.parse_processing_info_checked("not json") {
+    match bird.lib.twitter_client_media.parse_processing_info_checked("not json") {
         .Err(e) => assert e == "Invalid JSON response",
         .Ok(_) => assert false,
     }
-    assert bloodybird.lib.twitter_client_media.parse_processing_info_checked("{}") is .Ok(bloodybird.lib.twitter_client_media.ProcessingInfo { present: false, .. })
-    assert bloodybird.lib.twitter_client_media.parse_processing_info_checked("{\"processing_info\":null}") is .Ok(bloodybird.lib.twitter_client_media.ProcessingInfo { present: false, .. })
-    assert bloodybird.lib.twitter_client_media.parse_processing_info_checked("{\"processing_info\":false}") is .Ok(bloodybird.lib.twitter_client_media.ProcessingInfo { present: false, .. })
-    assert bloodybird.lib.twitter_client_media.parse_processing_info_checked("{\"processing_info\":0}") is .Ok(bloodybird.lib.twitter_client_media.ProcessingInfo { present: false, .. })
-    assert bloodybird.lib.twitter_client_media.parse_processing_info_checked("{\"processing_info\":\"\"}") is .Ok(bloodybird.lib.twitter_client_media.ProcessingInfo { present: false, .. })
-    match bloodybird.lib.twitter_client_media.parse_processing_info_checked("{\"processing_info\":{\"state\":\"pending\"}}") {
+    assert bird.lib.twitter_client_media.parse_processing_info_checked("{}") is .Ok(bird.lib.twitter_client_media.ProcessingInfo { present: false, .. })
+    assert bird.lib.twitter_client_media.parse_processing_info_checked("{\"processing_info\":null}") is .Ok(bird.lib.twitter_client_media.ProcessingInfo { present: false, .. })
+    assert bird.lib.twitter_client_media.parse_processing_info_checked("{\"processing_info\":false}") is .Ok(bird.lib.twitter_client_media.ProcessingInfo { present: false, .. })
+    assert bird.lib.twitter_client_media.parse_processing_info_checked("{\"processing_info\":0}") is .Ok(bird.lib.twitter_client_media.ProcessingInfo { present: false, .. })
+    assert bird.lib.twitter_client_media.parse_processing_info_checked("{\"processing_info\":\"\"}") is .Ok(bird.lib.twitter_client_media.ProcessingInfo { present: false, .. })
+    match bird.lib.twitter_client_media.parse_processing_info_checked("{\"processing_info\":{\"state\":\"pending\"}}") {
         .Ok(info) => assert info.present == true && info.state == .Some("pending"),
         .Err(_) => assert false,
     }
 }
 
 test "media: poll_delay_ms clamps huge check_after_secs to 1ms" {
-    let huge = bloodybird.lib.twitter_client_media.ProcessingInfo { present: true, state: .Some("pending"), check_after_secs: .Some(999999999.0), error_message: .None, error_name: .None }
-    assert bloodybird.lib.twitter_client_media.poll_delay_ms(huge) == 1
-    let normal = bloodybird.lib.twitter_client_media.ProcessingInfo { present: true, state: .Some("pending"), check_after_secs: .Some(2.5), error_message: .None, error_name: .None }
-    assert bloodybird.lib.twitter_client_media.poll_delay_ms(normal) == 2500
+    let huge = bird.lib.twitter_client_media.ProcessingInfo { present: true, state: .Some("pending"), check_after_secs: .Some(999999999.0), error_message: .None, error_name: .None }
+    assert bird.lib.twitter_client_media.poll_delay_ms(huge) == 1
+    let normal = bird.lib.twitter_client_media.ProcessingInfo { present: true, state: .Some("pending"), check_after_secs: .Some(2.5), error_message: .None, error_name: .None }
+    assert bird.lib.twitter_client_media.poll_delay_ms(normal) == 2500
 }
 
 test "media: upload fails on invalid JSON from FINALIZE and STATUS" {
-    let st = bloodybird.lib.test_support.fake_state([
-        bloodybird.lib.test_support.ok_reply(200, "{\"media_id_string\":\"1\"}"),
-        bloodybird.lib.test_support.ok_reply(200, ""),
-        bloodybird.lib.test_support.ok_reply(200, "not json"),
-        bloodybird.lib.test_support.ok_reply(200, "{\"media_id_string\":\"2\"}"),
-        bloodybird.lib.test_support.ok_reply(200, ""),
-        bloodybird.lib.test_support.ok_reply(200, "{\"processing_info\":{\"state\":\"pending\",\"check_after_secs\":0}}"),
-        bloodybird.lib.test_support.ok_reply(200, "not json"),
+    let st = bird.lib.test_support.fake_state([
+        bird.lib.test_support.ok_reply(200, "{\"media_id_string\":\"1\"}"),
+        bird.lib.test_support.ok_reply(200, ""),
+        bird.lib.test_support.ok_reply(200, "not json"),
+        bird.lib.test_support.ok_reply(200, "{\"media_id_string\":\"2\"}"),
+        bird.lib.test_support.ok_reply(200, ""),
+        bird.lib.test_support.ok_reply(200, "{\"processing_info\":{\"state\":\"pending\",\"check_after_secs\":0}}"),
+        bird.lib.test_support.ok_reply(200, "not json"),
     ])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
-        let client = bloodybird.lib.test_support.make_client()
-        let first = bloodybird.lib.twitter_client_media.upload_media(mut client, bytes4(), "image/png", .None)
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
+        let client = bird.lib.test_support.make_client()
+        let first = bird.lib.twitter_client_media.upload_media(mut client, bytes4(), "image/png", .None)
         assert first.success == false
         assert first.error == .Some("Invalid JSON response")
-        let second = bloodybird.lib.twitter_client_media.upload_media(mut client, bytes4(), "video/mp4", .None)
+        let second = bird.lib.twitter_client_media.upload_media(mut client, bytes4(), "video/mp4", .None)
         assert second.success == false
         assert second.error == .Some("Invalid JSON response")
     }
-    assert bloodybird.lib.test_support.request_count(handle) == 7
+    assert bird.lib.test_support.request_count(handle) == 7
 }
 
 test "media: rejects JSON null FINALIZE and STATUS bodies" {
-    let st = bloodybird.lib.test_support.fake_state([
-        bloodybird.lib.test_support.ok_reply(200, "{\"media_id_string\":\"1\"}"),
-        bloodybird.lib.test_support.ok_reply(200, ""),
-        bloodybird.lib.test_support.ok_reply(200, "null"),
-        bloodybird.lib.test_support.ok_reply(200, "{\"media_id_string\":\"2\"}"),
-        bloodybird.lib.test_support.ok_reply(200, ""),
-        bloodybird.lib.test_support.ok_reply(200, "{\"processing_info\":{\"state\":\"pending\",\"check_after_secs\":0}}"),
-        bloodybird.lib.test_support.ok_reply(200, "null"),
+    let st = bird.lib.test_support.fake_state([
+        bird.lib.test_support.ok_reply(200, "{\"media_id_string\":\"1\"}"),
+        bird.lib.test_support.ok_reply(200, ""),
+        bird.lib.test_support.ok_reply(200, "null"),
+        bird.lib.test_support.ok_reply(200, "{\"media_id_string\":\"2\"}"),
+        bird.lib.test_support.ok_reply(200, ""),
+        bird.lib.test_support.ok_reply(200, "{\"processing_info\":{\"state\":\"pending\",\"check_after_secs\":0}}"),
+        bird.lib.test_support.ok_reply(200, "null"),
     ])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
-        let client = bloodybird.lib.test_support.make_client()
-        let first = bloodybird.lib.twitter_client_media.upload_media(mut client, bytes4(), "image/png", .None)
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
+        let client = bird.lib.test_support.make_client()
+        let first = bird.lib.twitter_client_media.upload_media(mut client, bytes4(), "image/png", .None)
         assert first.success == false
         assert first.error == .Some("Invalid JSON response")
-        let second = bloodybird.lib.twitter_client_media.upload_media(mut client, bytes4(), "video/mp4", .None)
+        let second = bird.lib.twitter_client_media.upload_media(mut client, bytes4(), "video/mp4", .None)
         assert second.success == false
         assert second.error == .Some("Invalid JSON response")
     }
@@ -276,7 +276,7 @@ test "media: rejects JSON null FINALIZE and STATUS bodies" {
 
 @budget(max_heap_allocs: 0)
 priv fn check_zero_alloc_media_helpers() -> bool {
-    bloodybird.lib.twitter_client_media.media_category_for_mime("image/png") == .Some("tweet_image") && bloodybird.lib.twitter_client_media.media_category_for_mime("video/mp4") == .Some("tweet_video") && bloodybird.lib.twitter_client_media.media_category_for_mime("text/plain") == .None && bloodybird.lib.twitter_client_media.chunk_count(0) == 0 && bloodybird.lib.twitter_client_media.chunk_count(5 * 1024 * 1024 + 1) == 2 && bloodybird.lib.twitter_client_media.chunk_bounds(10, 0) == (0, 10) && bloodybird.lib.twitter_client_media.poll_delay_ms(bloodybird.lib.twitter_client_media.ProcessingInfo {}) == 2000 && !bloodybird.lib.twitter_client_media.initial_should_poll(bloodybird.lib.twitter_client_media.ProcessingInfo {}) && !bloodybird.lib.twitter_client_media.status_should_continue(bloodybird.lib.twitter_client_media.ProcessingInfo {})
+    bird.lib.twitter_client_media.media_category_for_mime("image/png") == .Some("tweet_image") && bird.lib.twitter_client_media.media_category_for_mime("video/mp4") == .Some("tweet_video") && bird.lib.twitter_client_media.media_category_for_mime("text/plain") == .None && bird.lib.twitter_client_media.chunk_count(0) == 0 && bird.lib.twitter_client_media.chunk_count(5 * 1024 * 1024 + 1) == 2 && bird.lib.twitter_client_media.chunk_bounds(10, 0) == (0, 10) && bird.lib.twitter_client_media.poll_delay_ms(bird.lib.twitter_client_media.ProcessingInfo {}) == 2000 && !bird.lib.twitter_client_media.initial_should_poll(bird.lib.twitter_client_media.ProcessingInfo {}) && !bird.lib.twitter_client_media.status_should_continue(bird.lib.twitter_client_media.ProcessingInfo {})
 }
 
 test "media: pure helpers allocate nothing" {

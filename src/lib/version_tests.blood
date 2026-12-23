@@ -1,4 +1,4 @@
-namespace bloodybird.lib.version
+namespace bird.lib.version
 
 test "version: truncateSha trims and slices" {
     assert truncate_sha("  abcdef0123456789  ", 8) == "abcdef01"

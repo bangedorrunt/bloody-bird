@@ -1,4 +1,4 @@
-namespace bloodybird.verify.cookie_model
+namespace bird.verify.cookie_model
 
 /// Abstract state of credential resolution: CLI flags, env vars, one browser script and the
 /// resolved result. Mirrors `resolve_credentials_with` in `lib/cookies.blood`.
@@ -217,19 +217,19 @@ impl verify.Model<CookieState, CookieAct> for CookieModel {
     }
 }
 
-priv fn browser_result_for(mode: u8) -> bloodybird.lib.cookies.BrowserCookieResult {
-    let cookies: Vec<bloodybird.lib.cookies.BrowserCookie> = []
+priv fn browser_result_for(mode: u8) -> bird.lib.cookies.BrowserCookieResult {
+    let cookies: Vec<bird.lib.cookies.BrowserCookie> = []
     let warnings: Vec<str> = []
     if mode == 1u8 || mode == 3u8 || mode == 4u8 {
-        cookies.push(bloodybird.lib.cookies.BrowserCookie { name: "auth_token", value: "browser-auth", domain: .Some(".x.com") })
+        cookies.push(bird.lib.cookies.BrowserCookie { name: "auth_token", value: "browser-auth", domain: .Some(".x.com") })
     }
     if mode == 2u8 || mode == 3u8 || mode == 4u8 {
-        cookies.push(bloodybird.lib.cookies.BrowserCookie { name: "ct0", value: "browser-ct0", domain: .Some(".x.com") })
+        cookies.push(bird.lib.cookies.BrowserCookie { name: "ct0", value: "browser-ct0", domain: .Some(".x.com") })
     }
     if mode == 4u8 {
         warnings.push("Safari keychain warning")
     }
-    bloodybird.lib.cookies.BrowserCookieResult { cookies, warnings }
+    bird.lib.cookies.BrowserCookieResult { cookies, warnings }
 }
 
 /// Honest SUT wrapping `resolve_credentials_with` with a scripted browser lookup.
@@ -239,7 +239,7 @@ pub struct CookieSut {
     pub env_auth: bool,
     pub env_ct0: bool,
     pub browser_mode: u8,
-    pub result: Option<bloodybird.lib.cookies.CookieExtractionResult>,
+    pub result: Option<bird.lib.cookies.CookieExtractionResult>,
 }
 
 priv fn new_sut() -> CookieSut {
@@ -313,10 +313,10 @@ impl verify.Sut<CookieState, CookieAct> for CookieSut {
             },
             CookieAct.Resolve => {
                 if sut.result is .Some(_) { fail verify.Refused {} }
-                let options: bloodybird.lib.cookies.CredentialsOptions = bloodybird.lib.cookies.CredentialsOptions {
+                let options: bird.lib.cookies.CredentialsOptions = bird.lib.cookies.CredentialsOptions {
                     auth_token: if sut.cli_auth { .Some("cli-auth") } else { .None },
                     ct0: if sut.cli_ct0 { .Some("cli-ct0") } else { .None },
-                    cookie_source: .Some([bloodybird.lib.config.CookieSource.Safari]),
+                    cookie_source: .Some([bird.lib.config.CookieSource.Safari]),
                     chrome_profile: .None,
                     firefox_profile: .None,
                     cookie_timeout_ms: .None,
@@ -325,7 +325,7 @@ impl verify.Sut<CookieState, CookieAct> for CookieSut {
                 if sut.env_auth { env.insert("AUTH_TOKEN", "env-auth") }
                 if sut.env_ct0 { env.insert("CT0", "env-ct0") }
                 let mode: u8 = sut.browser_mode
-                let result: bloodybird.lib.cookies.CookieExtractionResult = bloodybird.lib.cookies.resolve_credentials_with(
+                let result: bird.lib.cookies.CookieExtractionResult = bird.lib.cookies.resolve_credentials_with(
                     options,
                     env,
                     false,

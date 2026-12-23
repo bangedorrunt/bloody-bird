@@ -1,4 +1,4 @@
-namespace bloodybird.lib.ascii
+namespace bird.lib.ascii
 
 test "ascii: predicates and lower" {
     assert is_digit('0') && is_digit('9')

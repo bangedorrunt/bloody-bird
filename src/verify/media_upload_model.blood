@@ -1,4 +1,4 @@
-namespace bloodybird.verify.media_upload_model
+namespace bird.verify.media_upload_model
 
 /// Abstract state of the chunked media upload protocol (`upload_media` in
 /// `lib/twitter_client_media.blood`): INIT -> APPEND chunks -> FINALIZE -> STATUS polling ->
@@ -305,7 +305,7 @@ impl verify.Sut<MediaState, MediaAct> for MediaUploadSut {
         match a {
             MediaAct.Configure { mime_kind, chunks, alt } => {
                 if sut.state.phase != 0u8 { fail verify.Refused {} }
-                sut.category = bloodybird.lib.twitter_client_media.media_category_for_mime(mime_for_kind(mime_kind))
+                sut.category = bird.lib.twitter_client_media.media_category_for_mime(mime_for_kind(mime_kind))
                 sut.state = MediaState { mime_kind, chunks, alt, ..sut.state }
             },
             MediaAct.Init { ok } => {
@@ -317,7 +317,7 @@ impl verify.Sut<MediaState, MediaAct> for MediaUploadSut {
                         return
                     },
                 }
-                let form: str = bloodybird.lib.twitter_client_media.init_form(4, mime_for_kind(sut.state.mime_kind), category)
+                let form: str = bird.lib.twitter_client_media.init_form(4, mime_for_kind(sut.state.mime_kind), category)
                 if !form.contains("command=INIT") { fail verify.Refused {} }
                 if !ok {
                     sut.state = finish_failure(sut.state, 2)
@@ -329,7 +329,7 @@ impl verify.Sut<MediaState, MediaAct> for MediaUploadSut {
             MediaAct.Append { ok } => {
                 if sut.state.phase != 2u8 { fail verify.Refused {} }
                 let chunk: Vec<u8> = std.bytes.of_str("abcd")
-                let form = bloodybird.lib.twitter_client_media.append_form("999", sut.state.segment.to_u64(), mime_for_kind(sut.state.mime_kind), chunk)
+                let form = bird.lib.twitter_client_media.append_form("999", sut.state.segment.to_u64(), mime_for_kind(sut.state.mime_kind), chunk)
                 if form.parts.len() != 4 { fail verify.Refused {} }
                 if !ok {
                     sut.state = finish_failure(sut.state, 3)
@@ -341,19 +341,19 @@ impl verify.Sut<MediaState, MediaAct> for MediaUploadSut {
             },
             MediaAct.Finalize { ok, state } => {
                 if sut.state.phase != 3u8 { fail verify.Refused {} }
-                let form: str = bloodybird.lib.twitter_client_media.finalize_form("999")
+                let form: str = bird.lib.twitter_client_media.finalize_form("999")
                 if !form.contains("command=FINALIZE") { fail verify.Refused {} }
                 if !ok {
                     sut.state = finish_failure(sut.state, 4)
                     return
                 }
-                let info = match bloodybird.lib.twitter_client_media.parse_processing_info_checked(processing_body(state)) {
+                let info = match bird.lib.twitter_client_media.parse_processing_info_checked(processing_body(state)) {
                     .Ok(v) => v,
-                    .Err(_) => bloodybird.lib.twitter_client_media.ProcessingInfo { present: false },
+                    .Err(_) => bird.lib.twitter_client_media.ProcessingInfo { present: false },
                 }
-                if bloodybird.lib.twitter_client_media.initial_should_poll(info.clone()) {
-                    match bloodybird.lib.twitter_client_media.poll_decision(info, 0) {
-                        bloodybird.lib.twitter_client_media.ProcessingDecision.Fail { .. } => {
+                if bird.lib.twitter_client_media.initial_should_poll(info.clone()) {
+                    match bird.lib.twitter_client_media.poll_decision(info, 0) {
+                        bird.lib.twitter_client_media.ProcessingDecision.Fail { .. } => {
                             sut.state = finish_failure(MediaState { finalize_ok: true, ..sut.state }, 5)
                         },
                         _ => {
@@ -367,26 +367,26 @@ impl verify.Sut<MediaState, MediaAct> for MediaUploadSut {
             },
             MediaAct.Poll { status_ok, state } => {
                 if sut.state.phase != 4u8 { fail verify.Refused {} }
-                let url: str = bloodybird.lib.twitter_client_media.status_url("999")
+                let url: str = bird.lib.twitter_client_media.status_url("999")
                 if !url.contains("command=STATUS") { fail verify.Refused {} }
                 if !status_ok {
                     sut.state = finish_failure(sut.state, 6)
                     return
                 }
-                let info = match bloodybird.lib.twitter_client_media.parse_processing_info_checked(processing_body(state)) {
+                let info = match bird.lib.twitter_client_media.parse_processing_info_checked(processing_body(state)) {
                     .Ok(v) => v,
-                    .Err(_) => bloodybird.lib.twitter_client_media.ProcessingInfo { present: false },
+                    .Err(_) => bird.lib.twitter_client_media.ProcessingInfo { present: false },
                 }
                 if !info.present {
                     sut.state = after_processing_ok(sut.state)
                     return
                 }
-                if !bloodybird.lib.twitter_client_media.status_should_continue(info.clone()) {
+                if !bird.lib.twitter_client_media.status_should_continue(info.clone()) {
                     sut.state = after_processing_ok(MediaState { poll_state: state, ..sut.state })
                     return
                 }
-                match bloodybird.lib.twitter_client_media.poll_decision(info, sut.state.attempts.to_u64()) {
-                    bloodybird.lib.twitter_client_media.ProcessingDecision.Fail { .. } => {
+                match bird.lib.twitter_client_media.poll_decision(info, sut.state.attempts.to_u64()) {
+                    bird.lib.twitter_client_media.ProcessingDecision.Fail { .. } => {
                         sut.state = finish_failure(MediaState { poll_state: 3, ..sut.state }, 5)
                     },
                     _ => {
@@ -401,7 +401,7 @@ impl verify.Sut<MediaState, MediaAct> for MediaUploadSut {
             },
             MediaAct.Metadata { ok } => {
                 if sut.state.phase != 5u8 { fail verify.Refused {} }
-                let body: str = bloodybird.lib.twitter_client_media.metadata_body("999", "alt")
+                let body: str = bird.lib.twitter_client_media.metadata_body("999", "alt")
                 if !body.contains("alt_text") { fail verify.Refused {} }
                 if !ok {
                     sut.state = finish_failure(sut.state, 7)

@@ -1,4 +1,4 @@
-namespace bloodybird.verify.posting_model
+namespace bird.verify.posting_model
 
 test "posting model: exhaustive exploration and conformance" {
     let model = PostingModel { bug: 0 }

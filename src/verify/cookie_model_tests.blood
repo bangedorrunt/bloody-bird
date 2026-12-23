@@ -1,4 +1,4 @@
-namespace bloodybird.verify.cookie_model
+namespace bird.verify.cookie_model
 
 test "cookie model: exhaustive exploration and conformance" {
     let model = CookieModel { bug: 0 }

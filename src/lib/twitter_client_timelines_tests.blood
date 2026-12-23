@@ -1,81 +1,81 @@
-namespace bloodybird.lib.twitter_client_timelines_tests
+namespace bird.lib.twitter_client_timelines_tests
 
 test "timelines: get_bookmarks returns tweets and next cursor" {
-    let body = bloodybird.lib.test_support.bookmarks_body([
-        bloodybird.lib.test_support.timeline_tweet_entry("1", "first", "alice", "2024-01-01T00:00:00.000Z"),
-        bloodybird.lib.test_support.timeline_tweet_entry("2", "second", "bob", "2024-01-02T00:00:00.000Z"),
+    let body = bird.lib.test_support.bookmarks_body([
+        bird.lib.test_support.timeline_tweet_entry("1", "first", "alice", "2024-01-01T00:00:00.000Z"),
+        bird.lib.test_support.timeline_tweet_entry("2", "second", "bob", "2024-01-02T00:00:00.000Z"),
     ])
-    let st = bloodybird.lib.test_support.fake_state([bloodybird.lib.test_support.ok_reply(200, body)])
+    let st = bird.lib.test_support.fake_state([bird.lib.test_support.ok_reply(200, body)])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
-        bloodybird.lib.test_support.seed_cache()
-        let client = bloodybird.lib.test_support.make_client()
-        let result = bloodybird.lib.twitter_client_timelines.get_bookmarks(mut client, 20, bloodybird.lib.twitter_client_types.TimelineFetchOptions { include_raw: false })
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
+        bird.lib.test_support.seed_cache()
+        let client = bird.lib.test_support.make_client()
+        let result = bird.lib.twitter_client_timelines.get_bookmarks(mut client, 20, bird.lib.twitter_client_types.TimelineFetchOptions { include_raw: false })
         assert result.success == true
         assert result.tweets.len() == 2
         assert result.tweets[0].id == "1"
         assert result.tweets[1].id == "2"
         assert result.next_cursor == .None
     }
-    assert bloodybird.lib.test_support.request_count(handle) == 1
-    let url = bloodybird.lib.test_support.request_url(handle, 0)
+    assert bird.lib.test_support.request_count(handle) == 1
+    let url = bird.lib.test_support.request_url(handle, 0)
     assert url.contains("/Bookmarks?")
     assert url.contains("count%22%3A20")
 }
 
 test "timelines: get_all_bookmarks paginates, dedups and stops at end" {
-    let p1 = bloodybird.lib.test_support.bookmarks_body([
-        bloodybird.lib.test_support.timeline_tweet_entry("1", "a", "alice", "2024-01-01T00:00:00.000Z"),
-        bloodybird.lib.test_support.timeline_tweet_entry("2", "b", "bob", "2024-01-02T00:00:00.000Z"),
-        bloodybird.lib.test_support.bottom_cursor("c2"),
+    let p1 = bird.lib.test_support.bookmarks_body([
+        bird.lib.test_support.timeline_tweet_entry("1", "a", "alice", "2024-01-01T00:00:00.000Z"),
+        bird.lib.test_support.timeline_tweet_entry("2", "b", "bob", "2024-01-02T00:00:00.000Z"),
+        bird.lib.test_support.bottom_cursor("c2"),
     ])
-    let p2 = bloodybird.lib.test_support.bookmarks_body([
-        bloodybird.lib.test_support.timeline_tweet_entry("2", "b", "bob", "2024-01-02T00:00:00.000Z"),
-        bloodybird.lib.test_support.timeline_tweet_entry("3", "c", "carol", "2024-01-03T00:00:00.000Z"),
-        bloodybird.lib.test_support.bottom_cursor("c3"),
+    let p2 = bird.lib.test_support.bookmarks_body([
+        bird.lib.test_support.timeline_tweet_entry("2", "b", "bob", "2024-01-02T00:00:00.000Z"),
+        bird.lib.test_support.timeline_tweet_entry("3", "c", "carol", "2024-01-03T00:00:00.000Z"),
+        bird.lib.test_support.bottom_cursor("c3"),
     ])
-    let p3 = bloodybird.lib.test_support.bookmarks_body([
-        bloodybird.lib.test_support.timeline_tweet_entry("4", "d", "dave", "2024-01-04T00:00:00.000Z"),
+    let p3 = bird.lib.test_support.bookmarks_body([
+        bird.lib.test_support.timeline_tweet_entry("4", "d", "dave", "2024-01-04T00:00:00.000Z"),
     ])
-    let st = bloodybird.lib.test_support.fake_state([
-        bloodybird.lib.test_support.ok_reply(200, p1),
-        bloodybird.lib.test_support.ok_reply(200, p2),
-        bloodybird.lib.test_support.ok_reply(200, p3),
+    let st = bird.lib.test_support.fake_state([
+        bird.lib.test_support.ok_reply(200, p1),
+        bird.lib.test_support.ok_reply(200, p2),
+        bird.lib.test_support.ok_reply(200, p3),
     ])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
-        bloodybird.lib.test_support.seed_cache()
-        let client = bloodybird.lib.test_support.make_client()
-        let result = bloodybird.lib.twitter_client_timelines.get_all_bookmarks(mut client, bloodybird.lib.twitter_client_types.TimelinePaginationOptions { include_raw: false, max_pages: .None, cursor: .None })
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
+        bird.lib.test_support.seed_cache()
+        let client = bird.lib.test_support.make_client()
+        let result = bird.lib.twitter_client_timelines.get_all_bookmarks(mut client, bird.lib.twitter_client_types.TimelinePaginationOptions { include_raw: false, max_pages: .None, cursor: .None })
         assert result.success == true
         assert result.tweets.len() == 4
         assert result.tweets[0].id == "1"
         assert result.tweets[3].id == "4"
         assert result.next_cursor == .None
     }
-    assert bloodybird.lib.test_support.request_count(handle) == 3
-    assert bloodybird.lib.test_support.request_url(handle, 1).contains("c2")
+    assert bird.lib.test_support.request_count(handle) == 3
+    assert bird.lib.test_support.request_url(handle, 1).contains("c2")
 }
 
 test "timelines: get_bookmarks surfaces HTTP and network errors" {
-    let st = bloodybird.lib.test_support.fake_state([
-        bloodybird.lib.test_support.ok_reply(500, "boom"),
-        bloodybird.lib.test_support.ok_reply(500, "boom"),
-        bloodybird.lib.test_support.ok_reply(500, "boom"),
-        bloodybird.lib.test_support.err_reply("offline"),
-        bloodybird.lib.test_support.err_reply("offline"),
+    let st = bird.lib.test_support.fake_state([
+        bird.lib.test_support.ok_reply(500, "boom"),
+        bird.lib.test_support.ok_reply(500, "boom"),
+        bird.lib.test_support.ok_reply(500, "boom"),
+        bird.lib.test_support.err_reply("offline"),
+        bird.lib.test_support.err_reply("offline"),
     ])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
-        bloodybird.lib.test_support.seed_cache()
-        let client = bloodybird.lib.test_support.make_client()
-        let first = bloodybird.lib.twitter_client_timelines.get_bookmarks(mut client, 20, bloodybird.lib.twitter_client_types.TimelineFetchOptions { include_raw: false })
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
+        bird.lib.test_support.seed_cache()
+        let client = bird.lib.test_support.make_client()
+        let first = bird.lib.twitter_client_timelines.get_bookmarks(mut client, 20, bird.lib.twitter_client_types.TimelineFetchOptions { include_raw: false })
         assert first.success == false
         assert (first.error ?? "").contains("HTTP 500")
-        let second = bloodybird.lib.twitter_client_timelines.get_bookmarks(mut client, 20, bloodybird.lib.twitter_client_types.TimelineFetchOptions { include_raw: false })
+        let second = bird.lib.twitter_client_timelines.get_bookmarks(mut client, 20, bird.lib.twitter_client_types.TimelineFetchOptions { include_raw: false })
         assert second.success == false
         assert second.error == .Some("offline")
     }
@@ -83,71 +83,71 @@ test "timelines: get_bookmarks surfaces HTTP and network errors" {
 
 test "timelines: get_likes resolves current user then fetches likes" {
     let user = "{\"user_id\":\"42\",\"screen_name\":\"me\",\"name\":\"Me\"}"
-    let body = bloodybird.lib.test_support.likes_body([
-        bloodybird.lib.test_support.timeline_tweet_entry("10", "liked", "alice", "2024-01-01T00:00:00.000Z"),
+    let body = bird.lib.test_support.likes_body([
+        bird.lib.test_support.timeline_tweet_entry("10", "liked", "alice", "2024-01-01T00:00:00.000Z"),
     ])
-    let st = bloodybird.lib.test_support.fake_state([
-        bloodybird.lib.test_support.ok_reply(200, user),
-        bloodybird.lib.test_support.ok_reply(200, body),
+    let st = bird.lib.test_support.fake_state([
+        bird.lib.test_support.ok_reply(200, user),
+        bird.lib.test_support.ok_reply(200, body),
     ])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
-        bloodybird.lib.test_support.seed_cache()
-        let client = bloodybird.lib.test_support.make_client()
-        let result = bloodybird.lib.twitter_client_timelines.get_likes(mut client, 20, bloodybird.lib.twitter_client_types.TimelineFetchOptions { include_raw: false })
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
+        bird.lib.test_support.seed_cache()
+        let client = bird.lib.test_support.make_client()
+        let result = bird.lib.twitter_client_timelines.get_likes(mut client, 20, bird.lib.twitter_client_types.TimelineFetchOptions { include_raw: false })
         assert result.success == true
         assert result.tweets.len() == 1
         assert result.tweets[0].id == "10"
     }
-    assert bloodybird.lib.test_support.request_count(handle) == 2
-    let url = bloodybird.lib.test_support.request_url(handle, 1)
+    assert bird.lib.test_support.request_count(handle) == 2
+    let url = bird.lib.test_support.request_url(handle, 1)
     assert url.contains("/Likes?")
     assert url.contains("42")
 }
 
 test "timelines: get_likes fails when current user is unavailable" {
-    let st = bloodybird.lib.test_support.fake_state([
-        bloodybird.lib.test_support.ok_reply(401, "Unauthorized"),
-        bloodybird.lib.test_support.ok_reply(401, "Unauthorized"),
-        bloodybird.lib.test_support.ok_reply(401, "Unauthorized"),
-        bloodybird.lib.test_support.ok_reply(401, "Unauthorized"),
-        bloodybird.lib.test_support.ok_reply(401, "Unauthorized"),
-        bloodybird.lib.test_support.ok_reply(401, "Unauthorized"),
+    let st = bird.lib.test_support.fake_state([
+        bird.lib.test_support.ok_reply(401, "Unauthorized"),
+        bird.lib.test_support.ok_reply(401, "Unauthorized"),
+        bird.lib.test_support.ok_reply(401, "Unauthorized"),
+        bird.lib.test_support.ok_reply(401, "Unauthorized"),
+        bird.lib.test_support.ok_reply(401, "Unauthorized"),
+        bird.lib.test_support.ok_reply(401, "Unauthorized"),
     ])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
-        bloodybird.lib.test_support.seed_cache()
-        let client = bloodybird.lib.test_support.make_client()
-        let result = bloodybird.lib.twitter_client_timelines.get_likes(mut client, 20, bloodybird.lib.twitter_client_types.TimelineFetchOptions { include_raw: false })
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
+        bird.lib.test_support.seed_cache()
+        let client = bird.lib.test_support.make_client()
+        let result = bird.lib.twitter_client_timelines.get_likes(mut client, 20, bird.lib.twitter_client_types.TimelineFetchOptions { include_raw: false })
         assert result.success == false
         assert (result.error ?? "").contains("HTTP 401")
     }
 }
 
 test "timelines: bookmark folder timeline fetches and retries without count" {
-    let body = bloodybird.lib.test_support.folder_body([
-        bloodybird.lib.test_support.timeline_tweet_entry("7", "saved", "alice", "2024-01-01T00:00:00.000Z"),
+    let body = bird.lib.test_support.folder_body([
+        bird.lib.test_support.timeline_tweet_entry("7", "saved", "alice", "2024-01-01T00:00:00.000Z"),
     ])
     let no_count = "{\"errors\":[{\"message\":\"Variable \\\"$$count\\\" is not defined\"}]}"
-    let st = bloodybird.lib.test_support.fake_state([
-        bloodybird.lib.test_support.ok_reply(200, no_count),
-        bloodybird.lib.test_support.ok_reply(200, body),
+    let st = bird.lib.test_support.fake_state([
+        bird.lib.test_support.ok_reply(200, no_count),
+        bird.lib.test_support.ok_reply(200, body),
     ])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
-        bloodybird.lib.test_support.seed_cache()
-        let client = bloodybird.lib.test_support.make_client()
-        let result = bloodybird.lib.twitter_client_timelines.get_bookmark_folder_timeline(mut client, "999", 20, bloodybird.lib.twitter_client_types.TimelineFetchOptions { include_raw: false })
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
+        bird.lib.test_support.seed_cache()
+        let client = bird.lib.test_support.make_client()
+        let result = bird.lib.twitter_client_timelines.get_bookmark_folder_timeline(mut client, "999", 20, bird.lib.twitter_client_types.TimelineFetchOptions { include_raw: false })
         assert result.success == true
         assert result.tweets.len() == 1
         assert result.tweets[0].id == "7"
     }
-    assert bloodybird.lib.test_support.request_count(handle) == 2
-    let first_url = bloodybird.lib.test_support.request_url(handle, 0)
-    let second_url = bloodybird.lib.test_support.request_url(handle, 1)
+    assert bird.lib.test_support.request_count(handle) == 2
+    let first_url = bird.lib.test_support.request_url(handle, 0)
+    let second_url = bird.lib.test_support.request_url(handle, 1)
     assert first_url.contains("/BookmarkFolderTimeline?")
     assert first_url.contains("count")
     assert !second_url.contains("count%22%3A20")
@@ -156,30 +156,30 @@ test "timelines: bookmark folder timeline fetches and retries without count" {
 
 test "timelines: bookmark folder rejects cursor pagination" {
     let no_cursor = "{\"errors\":[{\"message\":\"Variable \\\"$$cursor\\\" is not defined\"}]}"
-    let st = bloodybird.lib.test_support.fake_state([bloodybird.lib.test_support.ok_reply(200, no_cursor)])
+    let st = bird.lib.test_support.fake_state([bird.lib.test_support.ok_reply(200, no_cursor)])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
-        bloodybird.lib.test_support.seed_cache()
-        let client = bloodybird.lib.test_support.make_client()
-        let result = bloodybird.lib.twitter_client_timelines.get_all_bookmark_folder_timeline(mut client, "999", bloodybird.lib.twitter_client_types.TimelinePaginationOptions { include_raw: false, max_pages: .None, cursor: .Some("c2") })
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
+        bird.lib.test_support.seed_cache()
+        let client = bird.lib.test_support.make_client()
+        let result = bird.lib.twitter_client_timelines.get_all_bookmark_folder_timeline(mut client, "999", bird.lib.twitter_client_types.TimelinePaginationOptions { include_raw: false, max_pages: .None, cursor: .Some("c2") })
         assert result.success == false
         assert result.error == .Some("Bookmark folder pagination rejected the cursor parameter")
     }
 }
 
 test "timelines: rejects JSON null body" {
-    let st = bloodybird.lib.test_support.fake_state([
-        bloodybird.lib.test_support.ok_reply(200, "null"),
-        bloodybird.lib.test_support.ok_reply(200, "null"),
-        bloodybird.lib.test_support.ok_reply(200, "null"),
+    let st = bird.lib.test_support.fake_state([
+        bird.lib.test_support.ok_reply(200, "null"),
+        bird.lib.test_support.ok_reply(200, "null"),
+        bird.lib.test_support.ok_reply(200, "null"),
     ])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
-        bloodybird.lib.test_support.seed_cache()
-        let client = bloodybird.lib.test_support.make_client()
-        let result = bloodybird.lib.twitter_client_timelines.get_bookmarks(mut client, 20, bloodybird.lib.twitter_client_types.TimelineFetchOptions { include_raw: false })
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
+        bird.lib.test_support.seed_cache()
+        let client = bird.lib.test_support.make_client()
+        let result = bird.lib.twitter_client_timelines.get_bookmarks(mut client, 20, bird.lib.twitter_client_types.TimelineFetchOptions { include_raw: false })
         assert result.success == false
         assert result.error == .Some("Invalid JSON response")
     }

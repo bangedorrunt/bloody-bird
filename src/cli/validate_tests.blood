@@ -1,4 +1,4 @@
-namespace bloodybird.cli.validate
+namespace bird.cli.validate
 
 test "validate: positive count defaults and rejects bad values" {
     assert validate_positive_count(.None, 20) == .Ok(20)
@@ -44,7 +44,7 @@ test "validate: folder id, list id, handle, username, mentions user" {
 
     assert validate_mentions_user(.None) == .Ok(.None)
     assert validate_mentions_user(.Some("@steipete")) == .Ok(.Some("@steipete"))
-    assert validate_mentions_user(.Some("bad-handle")) == .Err(bloodybird.lib.normalize_handle.INVALID_USER_HANDLE_ERROR)
+    assert validate_mentions_user(.Some("bad-handle")) == .Err(bird.lib.normalize_handle.INVALID_USER_HANDLE_ERROR)
 }
 
 test "validate: max-pages requirements" {

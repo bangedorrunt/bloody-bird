@@ -1,7 +1,7 @@
-namespace bloodybird.live
+namespace bird.live
 
 // Opt-in live CLI tests mirroring reference/bird-tweet-cli/tests/live/live.test.ts.
-// Set BIRD_LIVE=1 and build ./bloodybird (blood build) to run them.
+// Set BIRD_LIVE=1 and build ./bird (blood build) to run them.
 
 test "live: requires env credentials + built CLI" {
     provide { std.sys.Host } {

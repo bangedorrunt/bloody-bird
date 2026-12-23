@@ -1,4 +1,4 @@
-namespace bloodybird.cli.program
+namespace bird.cli.program
 
 /// One option in the CLI grammar. `canonical` is the snake_case key used in `ParsedCommand`.
 @derive(Eq)
@@ -593,7 +593,7 @@ priv fn strip_ansi(s: str) -> str {
 }
 
 priv fn display_width(s: str) -> u64 {
-    bloodybird.lib.jsstr.utf16_len(strip_ansi(s))
+    bird.lib.jsstr.utf16_len(strip_ansi(s))
 }
 
 priv fn preformatted(s: str) -> bool {
@@ -701,7 +701,7 @@ priv fn format_item(term_styled: str, term_width: u64, desc_styled: str, pad_wid
     line.replace("\n", "\n${item_indent}")
 }
 
-priv fn style_usage(text: str, colors: bloodybird.cli.colors.CliColors) -> str {
+priv fn style_usage(text: str, colors: bird.cli.colors.CliColors) -> str {
     let words: Vec<str> = text.split(" ")
     let out: Vec<str> = []
     for i in 0..words.len() {
@@ -719,7 +719,7 @@ priv fn style_usage(text: str, colors: bloodybird.cli.colors.CliColors) -> str {
     std.text.join(out, " ")
 }
 
-priv fn style_subcommand_term(text: str, colors: bloodybird.cli.colors.CliColors) -> str {
+priv fn style_subcommand_term(text: str, colors: bird.cli.colors.CliColors) -> str {
     let words: Vec<str> = text.split(" ")
     let out: Vec<str> = []
     for i in 0..words.len() {
@@ -736,7 +736,7 @@ priv fn style_subcommand_term(text: str, colors: bloodybird.cli.colors.CliColors
 }
 
 priv fn option_term_width(spec: OptionSpec) -> u64 {
-    bloodybird.lib.jsstr.utf16_len(flags_string(spec))
+    bird.lib.jsstr.utf16_len(flags_string(spec))
 }
 
 priv fn pad_width_root() -> u64 {
@@ -754,7 +754,7 @@ priv fn pad_width_root() -> u64 {
     }
     let all: Vec<CommandSpec> = commands()
     for i in 0..all.len() {
-        let w: u64 = bloodybird.lib.jsstr.utf16_len(subcommand_term(all[i].clone()))
+        let w: u64 = bird.lib.jsstr.utf16_len(subcommand_term(all[i].clone()))
         if w > max {
             max = w
         }
@@ -783,7 +783,7 @@ priv fn pad_width_command(cmd: CommandSpec) -> u64 {
     }
     if has_visible_arguments(cmd.clone()) {
         for i in 0..cmd.args.len() {
-            let w: u64 = bloodybird.lib.jsstr.utf16_len(cmd.args[i].name.clone())
+            let w: u64 = bird.lib.jsstr.utf16_len(cmd.args[i].name.clone())
             if w > max {
                 max = w
             }
@@ -801,7 +801,7 @@ priv fn has_visible_arguments(cmd: CommandSpec) -> bool {
     false
 }
 
-priv fn format_item_list(heading: str, items: Vec<str>, colors: bloodybird.cli.colors.CliColors) -> Vec<str> {
+priv fn format_item_list(heading: str, items: Vec<str>, colors: bird.cli.colors.CliColors) -> Vec<str> {
     let out: Vec<str> = []
     if items.len() == 0 {
         return out
@@ -814,19 +814,19 @@ priv fn format_item_list(heading: str, items: Vec<str>, colors: bloodybird.cli.c
     out
 }
 
-priv fn format_options_list(specs: Vec<OptionSpec>, pad_width: u64, colors: bloodybird.cli.colors.CliColors) -> Vec<str> {
+priv fn format_options_list(specs: Vec<OptionSpec>, pad_width: u64, colors: bird.cli.colors.CliColors) -> Vec<str> {
     let items: Vec<str> = []
     for i in 0..specs.len() {
         let spec: OptionSpec = specs[i].clone()
         let term: str = flags_string(spec.clone())
         let term_styled: str = colors.option(term.clone())
         let desc_styled: str = colors.muted(option_description(spec))
-        items.push(format_item(term_styled, bloodybird.lib.jsstr.utf16_len(term), desc_styled, pad_width))
+        items.push(format_item(term_styled, bird.lib.jsstr.utf16_len(term), desc_styled, pad_width))
     }
     items
 }
 
-priv fn format_arguments_list(cmd: CommandSpec, pad_width: u64, colors: bloodybird.cli.colors.CliColors) -> Vec<str> {
+priv fn format_arguments_list(cmd: CommandSpec, pad_width: u64, colors: bird.cli.colors.CliColors) -> Vec<str> {
     let items: Vec<str> = []
     if !has_visible_arguments(cmd.clone()) {
         return items
@@ -836,12 +836,12 @@ priv fn format_arguments_list(cmd: CommandSpec, pad_width: u64, colors: bloodybi
         let term: str = arg.name.clone()
         let term_styled: str = colors.argument(term.clone())
         let desc_styled: str = colors.muted(arg.description)
-        items.push(format_item(term_styled, bloodybird.lib.jsstr.utf16_len(term), desc_styled, pad_width))
+        items.push(format_item(term_styled, bird.lib.jsstr.utf16_len(term), desc_styled, pad_width))
     }
     items
 }
 
-priv fn format_commands_list(pad_width: u64, colors: bloodybird.cli.colors.CliColors) -> Vec<str> {
+priv fn format_commands_list(pad_width: u64, colors: bird.cli.colors.CliColors) -> Vec<str> {
     let items: Vec<str> = []
     let all: Vec<CommandSpec> = commands()
     for i in 0..all.len() {
@@ -849,25 +849,25 @@ priv fn format_commands_list(pad_width: u64, colors: bloodybird.cli.colors.CliCo
         let term: str = subcommand_term(c.clone())
         let term_styled: str = style_subcommand_term(term.clone(), colors)
         let desc_styled: str = colors.muted(c.description)
-        items.push(format_item(term_styled, bloodybird.lib.jsstr.utf16_len(term), desc_styled, pad_width))
+        items.push(format_item(term_styled, bird.lib.jsstr.utf16_len(term), desc_styled, pad_width))
     }
     items
 }
 
-priv fn banner_line(version: str, colors: bloodybird.cli.colors.CliColors) -> str {
+priv fn banner_line(version: str, colors: bird.cli.colors.CliColors) -> str {
     let banner: str = colors.banner("bird")
     let muted_version: str = colors.muted(version)
     let subtitle: str = colors.subtitle("— fast X CLI for tweeting, replying, and reading")
     "${banner} ${muted_version} ${subtitle}"
 }
 
-priv fn format_example(command: str, description: str, colors: bloodybird.cli.colors.CliColors) -> str {
+priv fn format_example(command: str, description: str, colors: bird.cli.colors.CliColors) -> str {
     let c: str = colors.command("  ${command}")
     let d: str = colors.muted("    ${description}")
     "${c}\n${d}"
 }
 
-priv fn after_all_text(colors: bloodybird.cli.colors.CliColors) -> str {
+priv fn after_all_text(colors: bird.cli.colors.CliColors) -> str {
     let examples: Vec<str> = []
     examples.push(format_example("bird whoami", "Show the logged-in account via GraphQL cookies", colors))
     examples.push(format_example("bird --firefox-profile default-release whoami", "Use Firefox profile cookies", colors))
@@ -897,7 +897,7 @@ priv fn after_all_text(colors: bloodybird.cli.colors.CliColors) -> str {
 }
 
 /// Mirrors commander's root help output (banner, usage, options, commands, afterAll text).
-pub fn render_root_help(version: str, colors: bloodybird.cli.colors.CliColors) -> str {
+pub fn render_root_help(version: str, colors: bird.cli.colors.CliColors) -> str {
     let pad_width: u64 = pad_width_root()
     let lines: Vec<str> = []
     let usage_title: str = colors.section("Usage:")
@@ -924,7 +924,7 @@ pub fn render_root_help(version: str, colors: bloodybird.cli.colors.CliColors) -
 
 /// Mirrors commander's subcommand help output (banner, usage, arguments, options,
 /// global options, after help, afterAll text).
-pub fn render_command_help(cmd: CommandSpec, version: str, colors: bloodybird.cli.colors.CliColors) -> str {
+pub fn render_command_help(cmd: CommandSpec, version: str, colors: bird.cli.colors.CliColors) -> str {
     let pad_width: u64 = pad_width_command(cmd.clone())
     let lines: Vec<str> = []
     let usage_title: str = colors.section("Usage:")
@@ -967,7 +967,7 @@ pub fn render_command_help(cmd: CommandSpec, version: str, colors: bloodybird.cl
 }
 
 /// Mirrors the `help [command]` handler (canonical command names only).
-pub fn render_help_for(name: Option<str>, version: str, colors: bloodybird.cli.colors.CliColors) -> Result<str, str> {
+pub fn render_help_for(name: Option<str>, version: str, colors: bird.cli.colors.CliColors) -> Result<str, str> {
     match name {
         .None => .Ok(render_root_help(version, colors)),
         .Some(n) => match find_command_canonical(n.clone()) {
@@ -998,11 +998,11 @@ priv struct LayerResult {
     pub version: bool = false
 }
 
-priv fn cookie_source_name(src: bloodybird.lib.config.CookieSource) -> str {
+priv fn cookie_source_name(src: bird.lib.config.CookieSource) -> str {
     match src {
-        bloodybird.lib.config.CookieSource.Safari => "safari",
-        bloodybird.lib.config.CookieSource.Chrome => "chrome",
-        bloodybird.lib.config.CookieSource.Firefox => "firefox",
+        bird.lib.config.CookieSource.Safari => "safari",
+        bird.lib.config.CookieSource.Chrome => "chrome",
+        bird.lib.config.CookieSource.Firefox => "firefox",
     }
 }
 
@@ -1024,7 +1024,7 @@ priv fn apply_option(
                 .None => return .Err(ParseError { message: "option '${flags_string(spec.clone())}' argument missing" }),
             }
             if spec.canonical == "cookie_source" {
-                match bloodybird.lib.config.parse_cookie_source(v.clone()) {
+                match bird.lib.config.parse_cookie_source(v.clone()) {
                     .Ok(src) => {
                         let list: Vec<str> = repeated.get_cloned("cookie_source") ?? []
                         list.push(cookie_source_name(src))
@@ -1620,7 +1620,7 @@ pub fn parse_invocation(raw_args: Vec<str>) -> Result<ParsedCommand, ParseError>
     } else {
         raw_args.clone()
     }
-    let inv = bloodybird.lib.cli_args.resolve_cli_invocation(normalized.clone(), known_commands())
+    let inv = bird.lib.cli_args.resolve_cli_invocation(normalized.clone(), known_commands())
     if inv.show_help {
         return .Ok(ParsedCommand {
             command: "",

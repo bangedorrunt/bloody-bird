@@ -1,4 +1,4 @@
-namespace bloodybird.lib.twitter_client_constants
+namespace bird.lib.twitter_client_constants
 
 pub const TWITTER_API_BASE: str = "https://x.com/i/api/graphql"
 pub const TWITTER_GRAPHQL_POST_URL: str = "https://x.com/i/api/graphql"
@@ -76,7 +76,7 @@ pub fn extract_user_id(html: str) -> Option<str> {
         }
         let p: u64 = at + needle.len()
         while p < b.len() {
-            let ws: u64 = bloodybird.lib.twitter_client_read.js_ws_len(html, p)
+            let ws: u64 = bird.lib.twitter_client_read.js_ws_len(html, p)
             if ws == 0 {
                 break
             }
@@ -85,7 +85,7 @@ pub fn extract_user_id(html: str) -> Option<str> {
         if p < b.len() && b[p] == ':' {
             p += 1
             while p < b.len() {
-                let ws: u64 = bloodybird.lib.twitter_client_read.js_ws_len(html, p)
+                let ws: u64 = bird.lib.twitter_client_read.js_ws_len(html, p)
                 if ws == 0 {
                     break
                 }
@@ -274,7 +274,7 @@ pub fn fallback_query_ids() -> Map<str, str> {
 /// Mirrors `QUERY_IDS`: fallback IDs overlaid with the baked query-ids.json values.
 pub fn query_ids() -> Map<str, str> {
     let m: Map<str, str> = fallback_query_ids()
-    let baked: Map<str, str> = bloodybird.data.query_ids.default_query_ids()
+    let baked: Map<str, str> = bird.data.query_ids.default_query_ids()
     let entries: Vec<(str, str)> = baked.entries()
     for i in 0..entries.len() {
         m.insert(entries[i].0.clone(), entries[i].1.clone())
@@ -283,7 +283,7 @@ pub fn query_ids() -> Map<str, str> {
 }
 
 pub fn query_id(operation: str) -> Option<str> {
-    match bloodybird.data.query_ids.query_id(operation) {
+    match bird.data.query_ids.query_id(operation) {
         .Some(id) => .Some(id),
         .None => {
             for i in 0..FALLBACK_IDS.len() {

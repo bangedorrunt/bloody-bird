@@ -1,4 +1,4 @@
-namespace bloodybird.lib.jsstr
+namespace bird.lib.jsstr
 
 // JavaScript string semantics: `.length` and `.slice` count UTF-16 code units.
 // A slice that splits a surrogate pair yields U+FFFD, matching Node's UTF-8 encoding

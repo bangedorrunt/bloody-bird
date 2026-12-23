@@ -1,40 +1,40 @@
-namespace bloodybird.commands.unbookmark
+namespace bird.commands.unbookmark
 
 // Mirrors src/commands/unbookmark.ts: remove bookmarks for one or more IDs/URLs.
 
 pub fn run_unbookmark(
-    parsed: bloodybird.cli.program.ParsedCommand,
-    ctx: bloodybird.cli.shared.CliContext,
-    mut sink: bloodybird.cli.shared.CliSink,
-) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random, bloodybird.lib.transport.Transport, bloodybird.lib.cookies.BrowserCookieProvider } {
+    parsed: bird.cli.program.ParsedCommand,
+    ctx: bird.cli.shared.CliContext,
+    mut sink: bird.cli.shared.CliSink,
+) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random, bird.lib.transport.Transport, bird.lib.cookies.BrowserCookieProvider } {
     let timeout_ms: Option<f64> = ctx.resolve_timeout_from_options(parsed.value("timeout"))
-    let creds: bloodybird.lib.cookies.CookieExtractionResult = match bloodybird.cli.shared.resolve_credentials_and_warn(parsed.clone(), ctx.clone(), mut sink) {
+    let creds: bird.lib.cookies.CookieExtractionResult = match bird.cli.shared.resolve_credentials_and_warn(parsed.clone(), ctx.clone(), mut sink) {
         .Some(found) => found,
         .None => return 1,
     }
-    if !bloodybird.cli.shared.cookies_complete(creds.cookies.clone()) {
-        sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}Missing required credentials")
+    if !bird.cli.shared.cookies_complete(creds.cookies.clone()) {
+        sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}Missing required credentials")
         return 1
     }
-    let client: bloodybird.lib.twitter_client_base.TwitterClient = match ctx.create_client(creds.cookies.clone(), timeout_ms, .None) {
+    let client: bird.lib.twitter_client_base.TwitterClient = match ctx.create_client(creds.cookies.clone(), timeout_ms, .None) {
         .Ok(c) => c,
         .Err(e) => {
-            sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}${e}")
+            sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}${e}")
             return 1
         },
     }
     let failures: u64 = 0
     for i in 0..parsed.positionals.len() {
         let input: str = parsed.positionals[i].clone()
-        let tweet_id: str = bloodybird.lib.extract_tweet_id.extract_tweet_id(input)
-        let result: bloodybird.lib.twitter_client_types.BookmarkMutationResult = bloodybird.lib.twitter_client_bookmarks.unbookmark(mut client, tweet_id.clone())
+        let tweet_id: str = bird.lib.extract_tweet_id.extract_tweet_id(input)
+        let result: bird.lib.twitter_client_types.BookmarkMutationResult = bird.lib.twitter_client_bookmarks.unbookmark(mut client, tweet_id.clone())
         match result {
-            bloodybird.lib.twitter_client_types.BookmarkMutationResult.Success => {
-                sink.out_line("${ctx.p(bloodybird.lib.output.StatusKind.Ok)}Removed bookmark for ${tweet_id}")
+            bird.lib.twitter_client_types.BookmarkMutationResult.Success => {
+                sink.out_line("${ctx.p(bird.lib.output.StatusKind.Ok)}Removed bookmark for ${tweet_id}")
             },
-            bloodybird.lib.twitter_client_types.BookmarkMutationResult.Failure { error } => {
+            bird.lib.twitter_client_types.BookmarkMutationResult.Failure { error } => {
                 failures += 1
-                sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}Failed to remove bookmark for ${tweet_id}: ${error}")
+                sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}Failed to remove bookmark for ${tweet_id}: ${error}")
             },
         }
     }

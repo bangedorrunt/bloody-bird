@@ -1,4 +1,4 @@
-namespace bloodybird.verify.follow_model
+namespace bird.verify.follow_model
 
 /// Abstract state of the follow/unfollow protocol (`follow` / `unfollow` in
 /// `lib/twitter_client_follow.blood`): REST friendships create/destroy across two hosts,
@@ -308,13 +308,13 @@ priv fn new_sut() -> FollowSut {
     FollowSut { state: initial_state() }
 }
 
-priv fn rest_outcome_to_state(base: FollowState, outcome: bloodybird.lib.twitter_client_follow.FollowRestOutcome) -> FollowState {
+priv fn rest_outcome_to_state(base: FollowState, outcome: bird.lib.twitter_client_follow.FollowRestOutcome) -> FollowState {
     match outcome {
-        bloodybird.lib.twitter_client_follow.FollowRestOutcome.Success { .. } => finish_success(base, false),
-        bloodybird.lib.twitter_client_follow.FollowRestOutcome.Failure { .. } => {
+        bird.lib.twitter_client_follow.FollowRestOutcome.Success { .. } => finish_success(base, false),
+        bird.lib.twitter_client_follow.FollowRestOutcome.Failure { .. } => {
             FollowState { rest_failed: true, rest_terminal_failure: true, ..base }
         },
-        bloodybird.lib.twitter_client_follow.FollowRestOutcome.Retry { .. } => {
+        bird.lib.twitter_client_follow.FollowRestOutcome.Retry { .. } => {
             FollowState { rest_failed: true, ..base }
         },
     }
@@ -336,9 +336,9 @@ impl verify.Sut<FollowState, FollowAct> for FollowSut {
                 if host == 1u8 && sut.state.phase != 1u8 { fail verify.Refused {} }
                 if host > 1u8 { fail verify.Refused {} }
                 let action: str = if sut.state.follow { "create" } else { "destroy" }
-                let urls: Vec<str> = bloodybird.lib.twitter_client_follow.follow_rest_urls(action.clone())
+                let urls: Vec<str> = bird.lib.twitter_client_follow.follow_rest_urls(action.clone())
                 let rest_url_ok: bool = urls.len() == 2 && urls[host.to_u64()].contains(action.clone())
-                let form: str = bloodybird.lib.twitter_client_follow.follow_rest_form("123")
+                let form: str = bird.lib.twitter_client_follow.follow_rest_form("123")
                 let rest_form_ok: bool = form.contains("user_id=123") && form.contains("skip_status=true")
                 let base: FollowState = FollowState {
                     rest_hosts_tried: sut.state.rest_hosts_tried + 1,
@@ -346,7 +346,7 @@ impl verify.Sut<FollowState, FollowAct> for FollowSut {
                     rest_form_ok,
                     ..sut.state
                 }
-                let parsed = bloodybird.lib.twitter_client_follow.parse_follow_rest_response(
+                let parsed = bird.lib.twitter_client_follow.parse_follow_rest_response(
                     rest_status_for_outcome(outcome),
                     rest_body_for_outcome(outcome),
                 )
@@ -367,13 +367,13 @@ impl verify.Sut<FollowState, FollowAct> for FollowSut {
                 if sut.state.phase != 2u8 && sut.state.phase != 4u8 { fail verify.Refused {} }
                 if query_index != sut.state.query_index { fail verify.Refused {} }
                 let round: u8 = if sut.state.phase == 2u8 { 1 } else { 2 }
-                let operation: str = bloodybird.lib.twitter_client_follow.follow_graphql_operation(sut.state.follow)
+                let operation: str = bird.lib.twitter_client_follow.follow_graphql_operation(sut.state.follow)
                 let expected: str = if sut.state.follow { "CreateFriendship" } else { "DestroyFriendship" }
                 let operation_ok: bool = operation == expected
                 let primary: str = if sut.state.follow { "8h9JVdV8dlSyqyRDJEPCsA" } else { "ppXWuagMNXgvzx6WoXBW0Q" }
-                let ids: Vec<str> = bloodybird.lib.twitter_client_follow.follow_query_ids(primary, sut.state.follow)
+                let ids: Vec<str> = bird.lib.twitter_client_follow.follow_query_ids(primary, sut.state.follow)
                 let query_ids_ok: bool = ids.len() == 2
-                let body: str = bloodybird.lib.twitter_client_follow.follow_graphql_body(ids[query_index.to_u64()], "123")
+                let body: str = bird.lib.twitter_client_follow.follow_graphql_body(ids[query_index.to_u64()], "123")
                 if !body.contains("\"user_id\":\"123\"") { fail verify.Refused {} }
                 let base: FollowState = FollowState {
                     used_graphql: true,
@@ -382,15 +382,15 @@ impl verify.Sut<FollowState, FollowAct> for FollowSut {
                     query_ids_ok,
                     ..sut.state
                 }
-                let parsed = bloodybird.lib.twitter_client_follow.parse_follow_graphql_response(
+                let parsed = bird.lib.twitter_client_follow.parse_follow_graphql_response(
                     graphql_status_for_outcome(outcome),
                     graphql_body_for_outcome(outcome),
                 )
                 match parsed {
-                    bloodybird.lib.twitter_client_follow.FollowGraphqlOutcome.Success { .. } => {
+                    bird.lib.twitter_client_follow.FollowGraphqlOutcome.Success { .. } => {
                         sut.state = finish_success(base, true)
                     },
-                    bloodybird.lib.twitter_client_follow.FollowGraphqlOutcome.Retry { had404, .. } => {
+                    bird.lib.twitter_client_follow.FollowGraphqlOutcome.Retry { had404, .. } => {
                         let errored: FollowState = FollowState {
                             graphql_error: true,
                             had404: sut.state.had404 || had404,

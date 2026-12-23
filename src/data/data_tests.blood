@@ -1,4 +1,4 @@
-namespace bloodybird.data.query_ids
+namespace bird.data.query_ids
 
 test "query ids: all 18 baked entries match query-ids.json" {
     let m = default_query_ids()
@@ -33,7 +33,7 @@ test "query ids: operation names preserve source order" {
 }
 
 test "features: baked global and lists set match features.json" {
-    let f = bloodybird.data.features.default_features()
+    let f = bird.data.features.default_features()
     assert f.global.len() == 3
     assert f.global.get_cloned("responsive_web_grok_annotations_enabled") == .Some(false)
     assert f.global.get_cloned("post_ctas_fetch_enabled") == .Some(true)
@@ -53,7 +53,7 @@ test "features: applyFeatureOverrides merges global then set" {
     let base: Map<str, bool> = Map.new()
     base.insert("base_flag", true)
     base.insert("global_flag", true)
-    let overrides = bloodybird.data.features.FeatureOverrides {
+    let overrides = bird.data.features.FeatureOverrides {
         global: {
             let g: Map<str, bool> = Map.new()
             g.insert("global_flag", false)
@@ -69,7 +69,7 @@ test "features: applyFeatureOverrides merges global then set" {
             s
         },
     }
-    let out = bloodybird.data.features.apply_feature_overrides("search", base, overrides)
+    let out = bird.data.features.apply_feature_overrides("search", base, overrides)
     assert out.get_cloned("base_flag") == .Some(true)
     assert out.get_cloned("global_flag") == .Some(true)
     assert out.get_cloned("global_only") == .Some(true)
@@ -77,8 +77,8 @@ test "features: applyFeatureOverrides merges global then set" {
 }
 
 test "features: mergeFeatureOverrides merges sets per name" {
-    let base = bloodybird.data.features.default_features()
-    let next = bloodybird.data.features.FeatureOverrides {
+    let base = bird.data.features.default_features()
+    let next = bird.data.features.FeatureOverrides {
         global: {
             let g: Map<str, bool> = Map.new()
             g.insert("post_ctas_fetch_enabled", false)
@@ -93,7 +93,7 @@ test "features: mergeFeatureOverrides merges sets per name" {
             s
         },
     }
-    let merged = bloodybird.data.features.merge_feature_overrides(base, next)
+    let merged = bird.data.features.merge_feature_overrides(base, next)
     assert merged.global.get_cloned("post_ctas_fetch_enabled") == .Some(false)
     assert merged.global.get_cloned("responsive_web_grok_annotations_enabled") == .Some(false)
     let lists = merged.sets.get_cloned("lists") ?? Map.new()
@@ -113,8 +113,8 @@ test "features property: apply overrides preserves base keys and applies overrid
         set_map.insert("b", t.bool())
         let sets: Map<str, Map<str, bool>> = Map.new()
         sets.insert("s", set_map)
-        let overrides = bloodybird.data.features.FeatureOverrides { global: g, sets }
-        let out = bloodybird.data.features.apply_feature_overrides("s", base, overrides)
+        let overrides = bird.data.features.FeatureOverrides { global: g, sets }
+        let out = bird.data.features.apply_feature_overrides("s", base, overrides)
         out.contains("a") && out.contains("b") && out.len() == 2
     }
 }

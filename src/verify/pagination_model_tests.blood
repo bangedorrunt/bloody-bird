@@ -1,4 +1,4 @@
-namespace bloodybird.verify.pagination_model
+namespace bird.verify.pagination_model
 
 fn check_conform(fail_at: u8) {
     let model = PaginationModel { fail_at, bug: 0 }
@@ -10,7 +10,7 @@ fn check_conform(fail_at: u8) {
         assert false
     }
     let sut = PaginationSut {
-        paginator: bloodybird.lib.paginate_cursor.Paginator.new(.None, .None, 0),
+        paginator: bird.lib.paginate_cursor.Paginator.new(.None, .None, 0),
         fail_at,
     }
     let proof = sp.try_conform(found.space, mut sut, .{ name: "pagination" })

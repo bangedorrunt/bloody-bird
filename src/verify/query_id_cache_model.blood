@@ -1,4 +1,4 @@
-namespace bloodybird.lib.runtime_query_ids
+namespace bird.lib.runtime_query_ids
 
 /// Abstract state of the query-ID cache store (`store_load`, `store_should_fetch`,
 /// `store_get_query_id`, `store_apply_refresh`, `store_clear_memory`).

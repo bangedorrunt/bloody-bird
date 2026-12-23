@@ -1,4 +1,4 @@
-namespace bloodybird.lib.twitter_client_posting
+namespace bird.lib.twitter_client_posting
 
 // Mirrors src/lib/twitter-client-posting.ts: CreateTweet with media IDs, reply settings,
 // 404 refresh/retry, bare GraphQL fallback, and the statuses/update.json code-226 fallback.
@@ -19,8 +19,8 @@ pub struct StatusUpdateInput {
 }
 
 fn json_errors_list(data: std.json.Value) -> Vec<std.json.Value> {
-    match bloodybird.lib.twitter_client_read.json_get(data, "errors") {
-        .Some(inner) => bloodybird.lib.twitter_client_read.json_as_list(inner) ?? [],
+    match bird.lib.twitter_client_read.json_get(data, "errors") {
+        .Some(inner) => bird.lib.twitter_client_read.json_as_list(inner) ?? [],
         .None => [],
     }
 }
@@ -34,11 +34,11 @@ pub fn format_errors_from_data(data: std.json.Value) -> Option<str> {
     let parts: Vec<str> = []
     for i in 0..items.len() {
         let item: std.json.Value = items[i].clone()
-        let message: str = bloodybird.lib.twitter_client_read.json_get_str(item, "message") ?? ""
-        let formatted: str = match bloodybird.lib.twitter_client_read.json_get(item, "code") {
+        let message: str = bird.lib.twitter_client_read.json_get_str(item, "message") ?? ""
+        let formatted: str = match bird.lib.twitter_client_read.json_get(item, "code") {
             .Some(std.json.Value.Number { value }) => {
                 let code_text: str = try {
-                    bloodybird.lib.jsnum.number_to_string(std.num.parse_f64(value.text)?)
+                    bird.lib.jsnum.number_to_string(std.num.parse_f64(value.text)?)
                 } catch {
                     std.Malformed { .. } => value.text.clone(),
                 }
@@ -54,7 +54,7 @@ pub fn format_errors_from_data(data: std.json.Value) -> Option<str> {
 pub fn has_code_226(data: std.json.Value) -> bool {
     let items: Vec<std.json.Value> = json_errors_list(data)
     for i in 0..items.len() {
-        match bloodybird.lib.twitter_client_read.json_get(items[i], "code") {
+        match bird.lib.twitter_client_read.json_get(items[i], "code") {
             .Some(std.json.Value.Number { value }) => {
                 let parsed: Option<f64> = try {
                     .Some(std.num.parse_f64(value.text)?)
@@ -76,14 +76,14 @@ pub fn create_tweet_outcome(status: u16, body: str) -> CreateOutcome {
     if status == 404 {
         return CreateOutcome.Retry404
     }
-    if !bloodybird.lib.twitter_client_read.is_ok(status) {
-        return CreateOutcome.Failure { error: bloodybird.lib.twitter_client_read.http_error_message(status, body) }
+    if !bird.lib.twitter_client_read.is_ok(status) {
+        return CreateOutcome.Failure { error: bird.lib.twitter_client_read.http_error_message(status, body) }
     }
-    let data: std.json.Value = match bloodybird.lib.twitter_client_read.parse_json(body) {
+    let data: std.json.Value = match bird.lib.twitter_client_read.parse_json(body) {
         .Some(v) => v,
         .None => return CreateOutcome.Failure { error: "Invalid JSON response" },
     }
-    if bloodybird.lib.twitter_client_read.json_is_null(data) {
+    if bird.lib.twitter_client_read.json_is_null(data) {
         return CreateOutcome.Failure { error: "Invalid JSON response" }
     }
     match format_errors_from_data(data.clone()) {
@@ -95,7 +95,7 @@ pub fn create_tweet_outcome(status: u16, body: str) -> CreateOutcome {
             }
         },
         .None => {
-            let tweet_id: Option<str> = bloodybird.lib.twitter_client_read.json_nested_str(
+            let tweet_id: Option<str> = bird.lib.twitter_client_read.json_nested_str(
                 data,
                 ["data", "create_tweet", "tweet_results", "result", "rest_id"],
             )
@@ -119,9 +119,9 @@ pub fn tweet_variables_json(text: str, media_ids: Vec<str>) -> str {
         if i > 0 {
             entities.push(",")
         }
-        entities.push("{\"media_id\":${bloodybird.lib.twitter_client_base.json_string(media_ids[i])},\"tagged_users\":[]}")
+        entities.push("{\"media_id\":${bird.lib.twitter_client_base.json_string(media_ids[i])},\"tagged_users\":[]}")
     }
-    "{\"tweet_text\":${bloodybird.lib.twitter_client_base.json_string(text)},\"dark_request\":false,\"media\":{\"media_entities\":[${entities}],\"possibly_sensitive\":false},\"semantic_annotation_ids\":[]}"
+    "{\"tweet_text\":${bird.lib.twitter_client_base.json_string(text)},\"dark_request\":false,\"media\":{\"media_entities\":[${entities}],\"possibly_sensitive\":false},\"semantic_annotation_ids\":[]}"
 }
 
 pub fn reply_variables_json(text: str, reply_to_tweet_id: str, media_ids: Vec<str>) -> str {
@@ -130,35 +130,35 @@ pub fn reply_variables_json(text: str, reply_to_tweet_id: str, media_ids: Vec<st
         if i > 0 {
             entities.push(",")
         }
-        entities.push("{\"media_id\":${bloodybird.lib.twitter_client_base.json_string(media_ids[i])},\"tagged_users\":[]}")
+        entities.push("{\"media_id\":${bird.lib.twitter_client_base.json_string(media_ids[i])},\"tagged_users\":[]}")
     }
-    "{\"tweet_text\":${bloodybird.lib.twitter_client_base.json_string(text)},\"reply\":{\"in_reply_to_tweet_id\":${bloodybird.lib.twitter_client_base.json_string(reply_to_tweet_id)},\"exclude_reply_user_ids\":[]},\"dark_request\":false,\"media\":{\"media_entities\":[${entities}],\"possibly_sensitive\":false},\"semantic_annotation_ids\":[]}"
+    "{\"tweet_text\":${bird.lib.twitter_client_base.json_string(text)},\"reply\":{\"in_reply_to_tweet_id\":${bird.lib.twitter_client_base.json_string(reply_to_tweet_id)},\"exclude_reply_user_ids\":[]},\"dark_request\":false,\"media\":{\"media_entities\":[${entities}],\"possibly_sensitive\":false},\"semantic_annotation_ids\":[]}"
 }
 
 /// Mirrors `statusUpdateInputFromCreateTweetVariables`.
 pub fn status_update_input_from_variables(variables_json: str) -> Option<StatusUpdateInput> {
-    let v: std.json.Value = match bloodybird.lib.twitter_client_read.parse_json(variables_json) {
+    let v: std.json.Value = match bird.lib.twitter_client_read.parse_json(variables_json) {
         .Some(x) => x,
         .None => return .None,
     }
-    let text: str = bloodybird.lib.twitter_client_read.json_get_str(v, "tweet_text") ?? ""
+    let text: str = bird.lib.twitter_client_read.json_get_str(v, "tweet_text") ?? ""
     if text.len() == 0 {
         return .None
     }
-    let in_reply: Option<str> = match bloodybird.lib.twitter_client_read.json_get(v, "reply") {
-        .Some(reply) => bloodybird.lib.twitter_client_read.json_get_str(reply, "in_reply_to_tweet_id"),
+    let in_reply: Option<str> = match bird.lib.twitter_client_read.json_get(v, "reply") {
+        .Some(reply) => bird.lib.twitter_client_read.json_get_str(reply, "in_reply_to_tweet_id"),
         .None => .None,
     }
-    let media_ids: Option<Vec<str>> = match bloodybird.lib.twitter_client_read.json_get(v, "media") {
-        .Some(media) => match bloodybird.lib.twitter_client_read.json_get_list(media, "media_entities") {
+    let media_ids: Option<Vec<str>> = match bird.lib.twitter_client_read.json_get(v, "media") {
+        .Some(media) => match bird.lib.twitter_client_read.json_get_list(media, "media_entities") {
             .Some(entities) => {
                 let ids: Vec<str> = []
                 for i in 0..entities.len() {
-                    match bloodybird.lib.twitter_client_read.json_get(entities[i], "media_id") {
+                    match bird.lib.twitter_client_read.json_get(entities[i], "media_id") {
                         .Some(std.json.Value.Str { value }) => ids.push(value.clone()),
                         .Some(std.json.Value.Number { value }) => {
                             let id_text: str = try {
-                                bloodybird.lib.jsnum.number_to_string(std.num.parse_f64(value.text)?)
+                                bird.lib.jsnum.number_to_string(std.num.parse_f64(value.text)?)
                             } catch {
                                 std.Malformed { .. } => value.text.clone(),
                             }
@@ -197,32 +197,32 @@ pub fn status_update_form(input: StatusUpdateInput) -> str {
         },
         .None => (),
     }
-    bloodybird.lib.twitter_client_read.build_query(params)
+    bird.lib.twitter_client_read.build_query(params)
 }
 
 /// Mirrors `postStatusUpdate` response parsing.
-pub fn parse_status_update_response(status: u16, body: str) -> bloodybird.lib.twitter_client_types.TweetResult {
-    if !bloodybird.lib.twitter_client_read.is_ok(status) {
-        return bloodybird.lib.twitter_client_types.TweetResult.Failure {
-            error: bloodybird.lib.twitter_client_read.http_error_message(status, body),
+pub fn parse_status_update_response(status: u16, body: str) -> bird.lib.twitter_client_types.TweetResult {
+    if !bird.lib.twitter_client_read.is_ok(status) {
+        return bird.lib.twitter_client_types.TweetResult.Failure {
+            error: bird.lib.twitter_client_read.http_error_message(status, body),
         }
     }
-    let data: std.json.Value = match bloodybird.lib.twitter_client_read.parse_json(body) {
+    let data: std.json.Value = match bird.lib.twitter_client_read.parse_json(body) {
         .Some(v) => v,
-        .None => return bloodybird.lib.twitter_client_types.TweetResult.Failure { error: "Invalid JSON response" },
+        .None => return bird.lib.twitter_client_types.TweetResult.Failure { error: "Invalid JSON response" },
     }
-    if bloodybird.lib.twitter_client_read.json_is_null(data) {
-        return bloodybird.lib.twitter_client_types.TweetResult.Failure { error: "Invalid JSON response" }
+    if bird.lib.twitter_client_read.json_is_null(data) {
+        return bird.lib.twitter_client_types.TweetResult.Failure { error: "Invalid JSON response" }
     }
     match format_errors_from_data(data.clone()) {
-        .Some(errors_text) => bloodybird.lib.twitter_client_types.TweetResult.Failure { error: errors_text },
+        .Some(errors_text) => bird.lib.twitter_client_types.TweetResult.Failure { error: errors_text },
         .None => {
-            let tweet_id: Option<str> = match bloodybird.lib.twitter_client_read.json_get(data, "id_str") {
+            let tweet_id: Option<str> = match bird.lib.twitter_client_read.json_get(data, "id_str") {
                 .Some(std.json.Value.Str { value }) => .Some(value.clone()),
-                _ => match bloodybird.lib.twitter_client_read.json_get(data, "id") {
+                _ => match bird.lib.twitter_client_read.json_get(data, "id") {
                     .Some(std.json.Value.Str { value }) => .Some(value.clone()),
                     .Some(std.json.Value.Number { value }) => try {
-                        .Some(bloodybird.lib.jsnum.number_to_string(std.num.parse_f64(value.text)?))
+                        .Some(bird.lib.jsnum.number_to_string(std.num.parse_f64(value.text)?))
                     } catch {
                         std.Malformed { .. } => .Some(value.text.clone()),
                     },
@@ -234,12 +234,12 @@ pub fn parse_status_update_response(status: u16, body: str) -> bloodybird.lib.tw
             match tweet_id {
                 .Some(id) => {
                     if id.len() > 0 {
-                        bloodybird.lib.twitter_client_types.TweetResult.Success { tweet_id: id }
+                        bird.lib.twitter_client_types.TweetResult.Success { tweet_id: id }
                     } else {
-                        bloodybird.lib.twitter_client_types.TweetResult.Failure { error: "Tweet created but no ID returned" }
+                        bird.lib.twitter_client_types.TweetResult.Failure { error: "Tweet created but no ID returned" }
                     }
                 },
-                .None => bloodybird.lib.twitter_client_types.TweetResult.Failure { error: "Tweet created but no ID returned" },
+                .None => bird.lib.twitter_client_types.TweetResult.Failure { error: "Tweet created but no ID returned" },
             }
         },
     }
@@ -254,11 +254,11 @@ pub fn fallback_error(errors_text: str, fallback_error: Option<str>) -> str {
 }
 
 fn post_json_with_referer(
-    client: bloodybird.lib.twitter_client_base.TwitterClient,
+    client: bird.lib.twitter_client_base.TwitterClient,
     url: str,
     body: str,
-) -> bloodybird.lib.twitter_client_read.HttpOutcome needs { bloodybird.lib.transport.Transport, std.sys.Random } {
-    bloodybird.lib.twitter_client_read.http_post_json(
+) -> bird.lib.twitter_client_read.HttpOutcome needs { bird.lib.transport.Transport, std.sys.Random } {
+    bird.lib.twitter_client_read.http_post_json(
         client,
         url,
         body,
@@ -267,44 +267,44 @@ fn post_json_with_referer(
 }
 
 fn try_status_update_fallback(
-    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    mut client: bird.lib.twitter_client_base.TwitterClient,
     errors_text: str,
     variables_json: str,
-) -> bloodybird.lib.twitter_client_types.TweetResult needs { bloodybird.lib.transport.Transport, std.sys.Random } {
+) -> bird.lib.twitter_client_types.TweetResult needs { bird.lib.transport.Transport, std.sys.Random } {
     let input: StatusUpdateInput = match status_update_input_from_variables(variables_json) {
         .Some(i) => i,
-        .None => return bloodybird.lib.twitter_client_types.TweetResult.Failure { error: errors_text.clone() },
+        .None => return bird.lib.twitter_client_types.TweetResult.Failure { error: errors_text.clone() },
     }
     let form: str = status_update_form(input)
-    let headers: Vec<(str, str)> = bloodybird.lib.twitter_client_base.get_base_headers(client.clone())
-    let headers_ct: Vec<(str, str)> = bloodybird.lib.twitter_client_read.set_header(
+    let headers: Vec<(str, str)> = bird.lib.twitter_client_base.get_base_headers(client.clone())
+    let headers_ct: Vec<(str, str)> = bird.lib.twitter_client_read.set_header(
         headers,
         "content-type",
         "application/x-www-form-urlencoded",
     )
-    let headers_ref: Vec<(str, str)> = bloodybird.lib.twitter_client_read.set_header(
+    let headers_ref: Vec<(str, str)> = bird.lib.twitter_client_read.set_header(
         headers_ct,
         "referer",
         "https://x.com/compose/post",
     )
-    let req: bloodybird.lib.transport.TransportRequest = bloodybird.lib.transport.TransportRequest {
+    let req: bird.lib.transport.TransportRequest = bird.lib.transport.TransportRequest {
         method: "POST",
-        url: bloodybird.lib.twitter_client_constants.TWITTER_STATUS_UPDATE_URL.clone(),
+        url: bird.lib.twitter_client_constants.TWITTER_STATUS_UPDATE_URL.clone(),
         headers: headers_ref,
-        body: bloodybird.lib.transport.TransportBody.Text(form),
+        body: bird.lib.transport.TransportBody.Text(form),
         timeout_ms: .None,
     }
-    let outcome: bloodybird.lib.twitter_client_read.HttpOutcome = bloodybird.lib.twitter_client_read.http_send(client, req)
-    let fallback: bloodybird.lib.twitter_client_types.TweetResult = match outcome {
-        bloodybird.lib.twitter_client_read.HttpOutcome.Err { message } => {
-            bloodybird.lib.twitter_client_types.TweetResult.Failure { error: message.clone() }
+    let outcome: bird.lib.twitter_client_read.HttpOutcome = bird.lib.twitter_client_read.http_send(client, req)
+    let fallback: bird.lib.twitter_client_types.TweetResult = match outcome {
+        bird.lib.twitter_client_read.HttpOutcome.Err { message } => {
+            bird.lib.twitter_client_types.TweetResult.Failure { error: message.clone() }
         },
-        bloodybird.lib.twitter_client_read.HttpOutcome.Ok { status, body, .. } => parse_status_update_response(status, body),
+        bird.lib.twitter_client_read.HttpOutcome.Ok { status, body, .. } => parse_status_update_response(status, body),
     }
     match fallback.clone() {
-        bloodybird.lib.twitter_client_types.TweetResult.Success { .. } => fallback,
-        bloodybird.lib.twitter_client_types.TweetResult.Failure { error } => {
-            bloodybird.lib.twitter_client_types.TweetResult.Failure {
+        bird.lib.twitter_client_types.TweetResult.Success { .. } => fallback,
+        bird.lib.twitter_client_types.TweetResult.Failure { error } => {
+            bird.lib.twitter_client_types.TweetResult.Failure {
                 error: fallback_error(errors_text, .Some(error)),
             }
         },
@@ -312,58 +312,58 @@ fn try_status_update_fallback(
 }
 
 fn handle_create_response(
-    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    mut client: bird.lib.twitter_client_base.TwitterClient,
     status: u16,
     body: str,
     variables_json: str,
-) -> bloodybird.lib.twitter_client_types.TweetResult needs { bloodybird.lib.transport.Transport, std.sys.Random } {
+) -> bird.lib.twitter_client_types.TweetResult needs { bird.lib.transport.Transport, std.sys.Random } {
     match create_tweet_outcome(status, body.clone()) {
-        CreateOutcome.Success { tweet_id } => bloodybird.lib.twitter_client_types.TweetResult.Success { tweet_id },
-        CreateOutcome.Failure { error } => bloodybird.lib.twitter_client_types.TweetResult.Failure { error },
-        CreateOutcome.Retry404 => bloodybird.lib.twitter_client_types.TweetResult.Failure {
-            error: bloodybird.lib.twitter_client_read.http_error_message(404, body),
+        CreateOutcome.Success { tweet_id } => bird.lib.twitter_client_types.TweetResult.Success { tweet_id },
+        CreateOutcome.Failure { error } => bird.lib.twitter_client_types.TweetResult.Failure { error },
+        CreateOutcome.Retry404 => bird.lib.twitter_client_types.TweetResult.Failure {
+            error: bird.lib.twitter_client_read.http_error_message(404, body),
         },
         CreateOutcome.StatusFallback { errors_text } => try_status_update_fallback(mut client, errors_text, variables_json),
     }
 }
 
 fn create_tweet(
-    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    mut client: bird.lib.twitter_client_base.TwitterClient,
     variables_json: str,
     features_json: str,
-) -> bloodybird.lib.twitter_client_types.TweetResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
-    let _ = bloodybird.lib.twitter_client_base.ensure_client_user_id(mut client)
-    let query_id: str = bloodybird.lib.twitter_client_base.get_query_id(mut client, "CreateTweet") ?? ""
-    let url_with_operation: str = "${bloodybird.lib.twitter_client_constants.TWITTER_API_BASE}/${query_id}/CreateTweet"
-    let body: str = bloodybird.lib.twitter_client_base.graphql_body(query_id, variables_json.clone(), features_json.clone(), .None)
-    let outcome: bloodybird.lib.twitter_client_read.HttpOutcome = post_json_with_referer(client, url_with_operation, body)
+) -> bird.lib.twitter_client_types.TweetResult needs { bird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    let _ = bird.lib.twitter_client_base.ensure_client_user_id(mut client)
+    let query_id: str = bird.lib.twitter_client_base.get_query_id(mut client, "CreateTweet") ?? ""
+    let url_with_operation: str = "${bird.lib.twitter_client_constants.TWITTER_API_BASE}/${query_id}/CreateTweet"
+    let body: str = bird.lib.twitter_client_base.graphql_body(query_id, variables_json.clone(), features_json.clone(), .None)
+    let outcome: bird.lib.twitter_client_read.HttpOutcome = post_json_with_referer(client, url_with_operation, body)
     match outcome {
-        bloodybird.lib.twitter_client_read.HttpOutcome.Err { message } => {
-            bloodybird.lib.twitter_client_types.TweetResult.Failure { error: message.clone() }
+        bird.lib.twitter_client_read.HttpOutcome.Err { message } => {
+            bird.lib.twitter_client_types.TweetResult.Failure { error: message.clone() }
         },
-        bloodybird.lib.twitter_client_read.HttpOutcome.Ok { status, body: resp_body, .. } => {
+        bird.lib.twitter_client_read.HttpOutcome.Ok { status, body: resp_body, .. } => {
             if status == 404 {
-                let _ = bloodybird.lib.twitter_client_base.refresh_query_ids(mut client)
-                let refreshed_id: str = bloodybird.lib.twitter_client_base.get_query_id(mut client, "CreateTweet") ?? ""
-                let refreshed_url: str = "${bloodybird.lib.twitter_client_constants.TWITTER_API_BASE}/${refreshed_id}/CreateTweet"
-                let refreshed_body: str = bloodybird.lib.twitter_client_base.graphql_body(refreshed_id, variables_json.clone(), features_json.clone(), .None)
-                let retry_outcome: bloodybird.lib.twitter_client_read.HttpOutcome = post_json_with_referer(client, refreshed_url, refreshed_body.clone())
+                let _ = bird.lib.twitter_client_base.refresh_query_ids(mut client)
+                let refreshed_id: str = bird.lib.twitter_client_base.get_query_id(mut client, "CreateTweet") ?? ""
+                let refreshed_url: str = "${bird.lib.twitter_client_constants.TWITTER_API_BASE}/${refreshed_id}/CreateTweet"
+                let refreshed_body: str = bird.lib.twitter_client_base.graphql_body(refreshed_id, variables_json.clone(), features_json.clone(), .None)
+                let retry_outcome: bird.lib.twitter_client_read.HttpOutcome = post_json_with_referer(client, refreshed_url, refreshed_body.clone())
                 match retry_outcome {
-                    bloodybird.lib.twitter_client_read.HttpOutcome.Err { message } => {
-                        return bloodybird.lib.twitter_client_types.TweetResult.Failure { error: message.clone() }
+                    bird.lib.twitter_client_read.HttpOutcome.Err { message } => {
+                        return bird.lib.twitter_client_types.TweetResult.Failure { error: message.clone() }
                     },
-                    bloodybird.lib.twitter_client_read.HttpOutcome.Ok { status: retry_status, body: retry_body, .. } => {
+                    bird.lib.twitter_client_read.HttpOutcome.Ok { status: retry_status, body: retry_body, .. } => {
                         if retry_status == 404 {
-                            let fallback_outcome: bloodybird.lib.twitter_client_read.HttpOutcome = post_json_with_referer(
+                            let fallback_outcome: bird.lib.twitter_client_read.HttpOutcome = post_json_with_referer(
                                 client.clone(),
-                                bloodybird.lib.twitter_client_constants.TWITTER_GRAPHQL_POST_URL.clone(),
+                                bird.lib.twitter_client_constants.TWITTER_GRAPHQL_POST_URL.clone(),
                                 refreshed_body,
                             )
                             return match fallback_outcome {
-                                bloodybird.lib.twitter_client_read.HttpOutcome.Err { message } => {
-                                    bloodybird.lib.twitter_client_types.TweetResult.Failure { error: message.clone() }
+                                bird.lib.twitter_client_read.HttpOutcome.Err { message } => {
+                                    bird.lib.twitter_client_types.TweetResult.Failure { error: message.clone() }
                                 },
-                                bloodybird.lib.twitter_client_read.HttpOutcome.Ok { status: fallback_status, body: fallback_body, .. } => {
+                                bird.lib.twitter_client_read.HttpOutcome.Ok { status: fallback_status, body: fallback_body, .. } => {
                                     handle_create_response(mut client, fallback_status, fallback_body, variables_json)
                                 },
                             }
@@ -379,27 +379,27 @@ fn create_tweet(
 
 /// Mirrors `tweet`.
 pub fn tweet(
-    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    mut client: bird.lib.twitter_client_base.TwitterClient,
     text: str,
     media_ids: Vec<str>,
-) -> bloodybird.lib.twitter_client_types.TweetResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+) -> bird.lib.twitter_client_types.TweetResult needs { bird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
     let variables: str = tweet_variables_json(text, media_ids)
-    let features: str = bloodybird.lib.twitter_client_base.bool_map_to_json(
-        bloodybird.lib.twitter_client_features.build_tweet_create_features(client.feature_overrides.clone()),
+    let features: str = bird.lib.twitter_client_base.bool_map_to_json(
+        bird.lib.twitter_client_features.build_tweet_create_features(client.feature_overrides.clone()),
     )
     create_tweet(mut client, variables, features)
 }
 
 /// Mirrors `reply`.
 pub fn reply(
-    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    mut client: bird.lib.twitter_client_base.TwitterClient,
     text: str,
     reply_to_tweet_id: str,
     media_ids: Vec<str>,
-) -> bloodybird.lib.twitter_client_types.TweetResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+) -> bird.lib.twitter_client_types.TweetResult needs { bird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
     let variables: str = reply_variables_json(text, reply_to_tweet_id, media_ids)
-    let features: str = bloodybird.lib.twitter_client_base.bool_map_to_json(
-        bloodybird.lib.twitter_client_features.build_tweet_create_features(client.feature_overrides.clone()),
+    let features: str = bird.lib.twitter_client_base.bool_map_to_json(
+        bird.lib.twitter_client_features.build_tweet_create_features(client.feature_overrides.clone()),
     )
     create_tweet(mut client, variables, features)
 }

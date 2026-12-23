@@ -1,10 +1,10 @@
-namespace bloodybird.lib.twitter_client_media
+namespace bird.lib.twitter_client_media
 
 // Mirrors src/lib/twitter-client-media.ts: chunked media upload (INIT / APPEND / FINALIZE),
 // processing-status polling, and image alt-text metadata.
 
 pub const CHUNK_SIZE: u64 = 5 * 1024 * 1024
-pub const MULTIPART_BOUNDARY: str = "----bloodybirdFormBoundary"
+pub const MULTIPART_BOUNDARY: str = "----birdFormBoundary"
 
 @derive(Eq)
 pub struct ProcessingInfo {
@@ -51,7 +51,7 @@ pub fn chunk_bounds(data_len: u64, index: u64) -> (u64, u64) {
 
 /// Mirrors `new URLSearchParams({ command: 'INIT', total_bytes, media_type, media_category })`.
 pub fn init_form(data_len: u64, mime_type: str, category: str) -> str {
-    bloodybird.lib.twitter_client_read.build_query([
+    bird.lib.twitter_client_read.build_query([
         ("command", "INIT"),
         ("total_bytes", "${data_len}"),
         ("media_type", mime_type.clone()),
@@ -61,7 +61,7 @@ pub fn init_form(data_len: u64, mime_type: str, category: str) -> str {
 
 /// Mirrors `new URLSearchParams({ command: 'FINALIZE', media_id })`.
 pub fn finalize_form(media_id: str) -> str {
-    bloodybird.lib.twitter_client_read.build_query([
+    bird.lib.twitter_client_read.build_query([
         ("command", "FINALIZE"),
         ("media_id", media_id.clone()),
     ])
@@ -69,7 +69,7 @@ pub fn finalize_form(media_id: str) -> str {
 
 /// Mirrors the STATUS URL built with `new URLSearchParams({ command: 'STATUS', media_id })`.
 pub fn status_url(media_id: str) -> str {
-    "${bloodybird.lib.twitter_client_constants.TWITTER_UPLOAD_URL}?${bloodybird.lib.twitter_client_read.build_query([
+    "${bird.lib.twitter_client_constants.TWITTER_UPLOAD_URL}?${bird.lib.twitter_client_read.build_query([
         ("command", "STATUS"),
         ("media_id", media_id.clone()),
     ])}"
@@ -77,25 +77,25 @@ pub fn status_url(media_id: str) -> str {
 
 /// Mirrors `JSON.stringify({ media_id, alt_text: { text: alt } })`.
 pub fn metadata_body(media_id: str, alt: str) -> str {
-    "{\"media_id\":${bloodybird.lib.twitter_client_base.json_string(media_id)},\"alt_text\":{\"text\":${bloodybird.lib.twitter_client_base.json_string(alt)}}}"
+    "{\"media_id\":${bird.lib.twitter_client_base.json_string(media_id)},\"alt_text\":{\"text\":${bird.lib.twitter_client_base.json_string(alt)}}}"
 }
 
 /// Mirrors the APPEND FormData: command, media_id, segment_index, media (Blob).
-pub fn append_form(media_id: str, segment_index: u64, mime_type: str, chunk: Vec<u8>) -> bloodybird.lib.transport.MultipartForm {
-    let form: bloodybird.lib.transport.MultipartForm = bloodybird.lib.transport.MultipartForm.new(MULTIPART_BOUNDARY)
-    let form_cmd: bloodybird.lib.transport.MultipartForm = form.with_part(bloodybird.lib.transport.MultipartPart {
+pub fn append_form(media_id: str, segment_index: u64, mime_type: str, chunk: Vec<u8>) -> bird.lib.transport.MultipartForm {
+    let form: bird.lib.transport.MultipartForm = bird.lib.transport.MultipartForm.new(MULTIPART_BOUNDARY)
+    let form_cmd: bird.lib.transport.MultipartForm = form.with_part(bird.lib.transport.MultipartPart {
         name: "command",
         data: std.bytes.of_str("APPEND"),
     })
-    let form_id: bloodybird.lib.transport.MultipartForm = form_cmd.with_part(bloodybird.lib.transport.MultipartPart {
+    let form_id: bird.lib.transport.MultipartForm = form_cmd.with_part(bird.lib.transport.MultipartPart {
         name: "media_id",
         data: std.bytes.of_str(media_id),
     })
-    let form_seg: bloodybird.lib.transport.MultipartForm = form_id.with_part(bloodybird.lib.transport.MultipartPart {
+    let form_seg: bird.lib.transport.MultipartForm = form_id.with_part(bird.lib.transport.MultipartPart {
         name: "segment_index",
         data: std.bytes.of_str("${segment_index}"),
     })
-    form_seg.with_part(bloodybird.lib.transport.MultipartPart {
+    form_seg.with_part(bird.lib.transport.MultipartPart {
         name: "media",
         filename: .Some("media"),
         content_type: .Some(mime_type.clone()),
@@ -105,11 +105,11 @@ pub fn append_form(media_id: str, segment_index: u64, mime_type: str, chunk: Vec
 
 /// Mirrors the INIT/FINALIZE media_id extraction (`media_id_string` else `media_id`).
 pub fn parse_media_id(body: str) -> Option<str> {
-    let data: std.json.Value = match bloodybird.lib.twitter_client_read.parse_json(body) {
+    let data: std.json.Value = match bird.lib.twitter_client_read.parse_json(body) {
         .Some(v) => v,
         .None => return .None,
     }
-    match bloodybird.lib.twitter_client_read.json_get(data, "media_id_string") {
+    match bird.lib.twitter_client_read.json_get(data, "media_id_string") {
         .Some(std.json.Value.Str { value }) => {
             if value.len() == 0 {
                 return .None
@@ -118,7 +118,7 @@ pub fn parse_media_id(body: str) -> Option<str> {
         },
         _ => (),
     }
-    match bloodybird.lib.twitter_client_read.json_get(data, "media_id") {
+    match bird.lib.twitter_client_read.json_get(data, "media_id") {
         .Some(std.json.Value.Str { value }) => {
             if value.len() == 0 {
                 .None
@@ -127,7 +127,7 @@ pub fn parse_media_id(body: str) -> Option<str> {
             }
         },
         .Some(std.json.Value.Number { value }) => try {
-            .Some(bloodybird.lib.jsnum.number_to_string(std.num.parse_f64(value.text)?))
+            .Some(bird.lib.jsnum.number_to_string(std.num.parse_f64(value.text)?))
         } catch {
             std.Malformed { .. } => .None,
         },
@@ -141,14 +141,14 @@ pub fn parse_media_id(body: str) -> Option<str> {
 /// JSON (the reference's `await resp.json()` throws and the upload fails); `Ok` with
 /// `present = false` means JSON without a truthy `processing_info`.
 pub fn parse_processing_info_checked(body: str) -> Result<ProcessingInfo, str> {
-    let data: std.json.Value = match bloodybird.lib.twitter_client_read.parse_json(body) {
+    let data: std.json.Value = match bird.lib.twitter_client_read.parse_json(body) {
         .Some(v) => v,
         .None => return .Err("Invalid JSON response"),
     }
-    if bloodybird.lib.twitter_client_read.json_is_null(data) {
+    if bird.lib.twitter_client_read.json_is_null(data) {
         return .Err("Invalid JSON response")
     }
-    let info: std.json.Value = match bloodybird.lib.twitter_client_read.json_get(data, "processing_info") {
+    let info: std.json.Value = match bird.lib.twitter_client_read.json_get(data, "processing_info") {
         .Some(v) => v,
         .None => return .Ok(ProcessingInfo { present: false }),
     }
@@ -167,14 +167,14 @@ pub fn parse_processing_info_checked(body: str) -> Result<ProcessingInfo, str> {
     if !truthy {
         return .Ok(ProcessingInfo { present: false })
     }
-    let state: Option<str> = bloodybird.lib.twitter_client_read.json_get_str(info, "state")
-    let check_after: Option<f64> = bloodybird.lib.twitter_client_read.json_get_f64(info, "check_after_secs")
-    let error_message: Option<str> = match bloodybird.lib.twitter_client_read.json_get(info, "error") {
-        .Some(err) => bloodybird.lib.twitter_client_read.json_get_str(err, "message"),
+    let state: Option<str> = bird.lib.twitter_client_read.json_get_str(info, "state")
+    let check_after: Option<f64> = bird.lib.twitter_client_read.json_get_f64(info, "check_after_secs")
+    let error_message: Option<str> = match bird.lib.twitter_client_read.json_get(info, "error") {
+        .Some(err) => bird.lib.twitter_client_read.json_get_str(err, "message"),
         .None => .None,
     }
-    let error_name: Option<str> = match bloodybird.lib.twitter_client_read.json_get(info, "error") {
-        .Some(err) => bloodybird.lib.twitter_client_read.json_get_str(err, "name"),
+    let error_name: Option<str> = match bird.lib.twitter_client_read.json_get(info, "error") {
+        .Some(err) => bird.lib.twitter_client_read.json_get_str(err, "name"),
         .None => .None,
     }
     .Ok(ProcessingInfo {
@@ -258,95 +258,95 @@ pub fn status_should_continue(info: ProcessingInfo) -> bool {
     }
 }
 
-fn upload_failure(message: str) -> bloodybird.lib.twitter_client_types.UploadMediaResult {
-    bloodybird.lib.twitter_client_types.UploadMediaResult {
+fn upload_failure(message: str) -> bird.lib.twitter_client_types.UploadMediaResult {
+    bird.lib.twitter_client_types.UploadMediaResult {
         success: false,
         media_id: .None,
         error: .Some(message.clone()),
     }
 }
 
-fn form_headers(client: bloodybird.lib.twitter_client_base.TwitterClient) -> Vec<(str, str)> needs { std.sys.Random } {
-    let headers: Vec<(str, str)> = bloodybird.lib.twitter_client_base.get_upload_headers(client)
-    bloodybird.lib.twitter_client_read.set_header(headers, "content-type", "application/x-www-form-urlencoded;charset=UTF-8")
+fn form_headers(client: bird.lib.twitter_client_base.TwitterClient) -> Vec<(str, str)> needs { std.sys.Random } {
+    let headers: Vec<(str, str)> = bird.lib.twitter_client_base.get_upload_headers(client)
+    bird.lib.twitter_client_read.set_header(headers, "content-type", "application/x-www-form-urlencoded;charset=UTF-8")
 }
 
 fn post_form(
-    client: bloodybird.lib.twitter_client_base.TwitterClient,
+    client: bird.lib.twitter_client_base.TwitterClient,
     form: str,
-) -> bloodybird.lib.twitter_client_read.HttpOutcome needs { bloodybird.lib.transport.Transport, std.sys.Random } {
-    let req: bloodybird.lib.transport.TransportRequest = bloodybird.lib.transport.TransportRequest {
+) -> bird.lib.twitter_client_read.HttpOutcome needs { bird.lib.transport.Transport, std.sys.Random } {
+    let req: bird.lib.transport.TransportRequest = bird.lib.transport.TransportRequest {
         method: "POST",
-        url: bloodybird.lib.twitter_client_constants.TWITTER_UPLOAD_URL.clone(),
+        url: bird.lib.twitter_client_constants.TWITTER_UPLOAD_URL.clone(),
         headers: form_headers(client.clone()),
-        body: bloodybird.lib.transport.TransportBody.Text(form.clone()),
+        body: bird.lib.transport.TransportBody.Text(form.clone()),
         timeout_ms: .None,
     }
-    bloodybird.lib.twitter_client_read.http_send(client, req)
+    bird.lib.twitter_client_read.http_send(client, req)
 }
 
 fn post_multipart(
-    client: bloodybird.lib.twitter_client_base.TwitterClient,
-    form: bloodybird.lib.transport.MultipartForm,
-) -> bloodybird.lib.twitter_client_read.HttpOutcome needs { bloodybird.lib.transport.Transport, std.sys.Random } {
-    let req: bloodybird.lib.transport.TransportRequest = bloodybird.lib.transport.TransportRequest {
+    client: bird.lib.twitter_client_base.TwitterClient,
+    form: bird.lib.transport.MultipartForm,
+) -> bird.lib.twitter_client_read.HttpOutcome needs { bird.lib.transport.Transport, std.sys.Random } {
+    let req: bird.lib.transport.TransportRequest = bird.lib.transport.TransportRequest {
         method: "POST",
-        url: bloodybird.lib.twitter_client_constants.TWITTER_UPLOAD_URL.clone(),
-        headers: bloodybird.lib.twitter_client_base.get_upload_headers(client.clone()),
-        body: bloodybird.lib.transport.TransportBody.Multipart(form.clone()),
+        url: bird.lib.twitter_client_constants.TWITTER_UPLOAD_URL.clone(),
+        headers: bird.lib.twitter_client_base.get_upload_headers(client.clone()),
+        body: bird.lib.transport.TransportBody.Multipart(form.clone()),
         timeout_ms: .None,
     }
-    bloodybird.lib.twitter_client_read.http_send(client, req)
+    bird.lib.twitter_client_read.http_send(client, req)
 }
 
 fn get_status(
-    client: bloodybird.lib.twitter_client_base.TwitterClient,
+    client: bird.lib.twitter_client_base.TwitterClient,
     media_id: str,
-) -> bloodybird.lib.twitter_client_read.HttpOutcome needs { bloodybird.lib.transport.Transport, std.sys.Random } {
-    let req: bloodybird.lib.transport.TransportRequest = bloodybird.lib.transport.TransportRequest {
+) -> bird.lib.twitter_client_read.HttpOutcome needs { bird.lib.transport.Transport, std.sys.Random } {
+    let req: bird.lib.transport.TransportRequest = bird.lib.transport.TransportRequest {
         method: "GET",
         url: status_url(media_id),
-        headers: bloodybird.lib.twitter_client_base.get_upload_headers(client.clone()),
-        body: bloodybird.lib.transport.TransportBody.Empty,
+        headers: bird.lib.twitter_client_base.get_upload_headers(client.clone()),
+        body: bird.lib.transport.TransportBody.Empty,
         timeout_ms: .None,
     }
-    bloodybird.lib.twitter_client_read.http_send(client, req)
+    bird.lib.twitter_client_read.http_send(client, req)
 }
 
 fn post_metadata(
-    client: bloodybird.lib.twitter_client_base.TwitterClient,
+    client: bird.lib.twitter_client_base.TwitterClient,
     body: str,
-) -> bloodybird.lib.twitter_client_read.HttpOutcome needs { bloodybird.lib.transport.Transport, std.sys.Random } {
-    let req: bloodybird.lib.transport.TransportRequest = bloodybird.lib.transport.TransportRequest {
+) -> bird.lib.twitter_client_read.HttpOutcome needs { bird.lib.transport.Transport, std.sys.Random } {
+    let req: bird.lib.transport.TransportRequest = bird.lib.transport.TransportRequest {
         method: "POST",
-        url: bloodybird.lib.twitter_client_constants.TWITTER_MEDIA_METADATA_URL.clone(),
-        headers: bloodybird.lib.twitter_client_base.get_json_headers(client),
-        body: bloodybird.lib.transport.TransportBody.Json(body.clone()),
+        url: bird.lib.twitter_client_constants.TWITTER_MEDIA_METADATA_URL.clone(),
+        headers: bird.lib.twitter_client_base.get_json_headers(client),
+        body: bird.lib.transport.TransportBody.Json(body.clone()),
         timeout_ms: .None,
     }
-    bloodybird.lib.twitter_client_read.http_send(client, req)
+    bird.lib.twitter_client_read.http_send(client, req)
 }
 
 /// Mirrors `uploadMedia`.
 pub fn upload_media(
-    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    mut client: bird.lib.twitter_client_base.TwitterClient,
     data: Vec<u8>,
     mime_type: str,
     alt: Option<str>,
-) -> bloodybird.lib.twitter_client_types.UploadMediaResult needs { bloodybird.lib.transport.Transport, std.sys.Clock, std.sys.Random } {
+) -> bird.lib.twitter_client_types.UploadMediaResult needs { bird.lib.transport.Transport, std.sys.Clock, std.sys.Random } {
     let category: str = match media_category_for_mime(mime_type.clone()) {
         .Some(c) => c,
         .None => return upload_failure("Unsupported media type: ${mime_type}"),
     }
-    let init_outcome: bloodybird.lib.twitter_client_read.HttpOutcome = post_form(
+    let init_outcome: bird.lib.twitter_client_read.HttpOutcome = post_form(
         client,
         init_form(data.len(), mime_type, category),
     )
     let init_body: str = match init_outcome {
-        bloodybird.lib.twitter_client_read.HttpOutcome.Err { message } => return upload_failure(message.clone()),
-        bloodybird.lib.twitter_client_read.HttpOutcome.Ok { status, body, .. } => {
-            if !bloodybird.lib.twitter_client_read.is_ok(status) {
-                return upload_failure(bloodybird.lib.twitter_client_read.http_error_message(status, body))
+        bird.lib.twitter_client_read.HttpOutcome.Err { message } => return upload_failure(message.clone()),
+        bird.lib.twitter_client_read.HttpOutcome.Ok { status, body, .. } => {
+            if !bird.lib.twitter_client_read.is_ok(status) {
+                return upload_failure(bird.lib.twitter_client_read.http_error_message(status, body))
             }
             body
         },
@@ -359,25 +359,25 @@ pub fn upload_media(
     for segment_index in 0..segments {
         let bounds: (u64, u64) = chunk_bounds(data.len(), segment_index)
         let chunk: Vec<u8> = data.slice(bounds.0, bounds.1)
-        let append_outcome: bloodybird.lib.twitter_client_read.HttpOutcome = post_multipart(
+        let append_outcome: bird.lib.twitter_client_read.HttpOutcome = post_multipart(
             client,
             append_form(media_id, segment_index, mime_type, chunk),
         )
         match append_outcome {
-            bloodybird.lib.twitter_client_read.HttpOutcome.Err { message } => return upload_failure(message.clone()),
-            bloodybird.lib.twitter_client_read.HttpOutcome.Ok { status, body, .. } => {
-                if !bloodybird.lib.twitter_client_read.is_ok(status) {
-                    return upload_failure(bloodybird.lib.twitter_client_read.http_error_message(status, body))
+            bird.lib.twitter_client_read.HttpOutcome.Err { message } => return upload_failure(message.clone()),
+            bird.lib.twitter_client_read.HttpOutcome.Ok { status, body, .. } => {
+                if !bird.lib.twitter_client_read.is_ok(status) {
+                    return upload_failure(bird.lib.twitter_client_read.http_error_message(status, body))
                 }
             },
         }
     }
-    let finalize_outcome: bloodybird.lib.twitter_client_read.HttpOutcome = post_form(client, finalize_form(media_id))
+    let finalize_outcome: bird.lib.twitter_client_read.HttpOutcome = post_form(client, finalize_form(media_id))
     let finalize_body: str = match finalize_outcome {
-        bloodybird.lib.twitter_client_read.HttpOutcome.Err { message } => return upload_failure(message.clone()),
-        bloodybird.lib.twitter_client_read.HttpOutcome.Ok { status, body, .. } => {
-            if !bloodybird.lib.twitter_client_read.is_ok(status) {
-                return upload_failure(bloodybird.lib.twitter_client_read.http_error_message(status, body))
+        bird.lib.twitter_client_read.HttpOutcome.Err { message } => return upload_failure(message.clone()),
+        bird.lib.twitter_client_read.HttpOutcome.Ok { status, body, .. } => {
+            if !bird.lib.twitter_client_read.is_ok(status) {
+                return upload_failure(bird.lib.twitter_client_read.http_error_message(status, body))
             }
             body
         },
@@ -394,12 +394,12 @@ pub fn upload_media(
                 ProcessingDecision.Sleep { delay_ms } => std.time.sleep(std.time.millis(delay_ms.to_i64())),
                 ProcessingDecision.Done => break,
             }
-            let status_outcome: bloodybird.lib.twitter_client_read.HttpOutcome = get_status(client, media_id)
+            let status_outcome: bird.lib.twitter_client_read.HttpOutcome = get_status(client, media_id)
             match status_outcome {
-                bloodybird.lib.twitter_client_read.HttpOutcome.Err { message } => return upload_failure(message.clone()),
-                bloodybird.lib.twitter_client_read.HttpOutcome.Ok { status, body, .. } => {
-                    if !bloodybird.lib.twitter_client_read.is_ok(status) {
-                        return upload_failure(bloodybird.lib.twitter_client_read.http_error_message(status, body))
+                bird.lib.twitter_client_read.HttpOutcome.Err { message } => return upload_failure(message.clone()),
+                bird.lib.twitter_client_read.HttpOutcome.Ok { status, body, .. } => {
+                    if !bird.lib.twitter_client_read.is_ok(status) {
+                        return upload_failure(bird.lib.twitter_client_read.http_error_message(status, body))
                     }
                     let next_info: ProcessingInfo = match parse_processing_info_checked(body) {
                         .Ok(v) => v,
@@ -420,15 +420,15 @@ pub fn upload_media(
     match alt.clone() {
         .Some(alt_text) => {
             if alt_text.len() > 0 && mime_type.starts_with("image/") {
-                let meta_outcome: bloodybird.lib.twitter_client_read.HttpOutcome = post_metadata(
+                let meta_outcome: bird.lib.twitter_client_read.HttpOutcome = post_metadata(
                     client,
                     metadata_body(media_id, alt_text),
                 )
                 match meta_outcome {
-                    bloodybird.lib.twitter_client_read.HttpOutcome.Err { message } => return upload_failure(message.clone()),
-                    bloodybird.lib.twitter_client_read.HttpOutcome.Ok { status, body, .. } => {
-                        if !bloodybird.lib.twitter_client_read.is_ok(status) {
-                            return upload_failure(bloodybird.lib.twitter_client_read.http_error_message(status, body))
+                    bird.lib.twitter_client_read.HttpOutcome.Err { message } => return upload_failure(message.clone()),
+                    bird.lib.twitter_client_read.HttpOutcome.Ok { status, body, .. } => {
+                        if !bird.lib.twitter_client_read.is_ok(status) {
+                            return upload_failure(bird.lib.twitter_client_read.http_error_message(status, body))
                         }
                     },
                 }
@@ -436,7 +436,7 @@ pub fn upload_media(
         },
         .None => (),
     }
-    bloodybird.lib.twitter_client_types.UploadMediaResult {
+    bird.lib.twitter_client_types.UploadMediaResult {
         success: true,
         media_id: .Some(media_id),
         error: .None,

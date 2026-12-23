@@ -1,7 +1,7 @@
-namespace bloodybird.lib.twitter_client_features_tests
+namespace bird.lib.twitter_client_features_tests
 
-fn default_overrides() -> bloodybird.data.features.FeatureOverrides {
-    bloodybird.lib.runtime_features.load_feature_overrides_pure(.None, .None)
+fn default_overrides() -> bird.data.features.FeatureOverrides {
+    bird.lib.runtime_features.load_feature_overrides_pure(.None, .None)
 }
 
 fn expected_build_article_features() -> Map<str, bool> {
@@ -568,7 +568,7 @@ fn expected_build_explore_features() -> Map<str, bool> {
 }
 
 test "features: build_article_features matches TS output" {
-    let got = bloodybird.lib.twitter_client_features.build_article_features(default_overrides())
+    let got = bird.lib.twitter_client_features.build_article_features(default_overrides())
     let want = expected_build_article_features()
     assert got.len() == want.len()
     let entries: Vec<(str, bool)> = want.entries()
@@ -578,7 +578,7 @@ test "features: build_article_features matches TS output" {
 }
 
 test "features: build_tweet_detail_features matches TS output" {
-    let got = bloodybird.lib.twitter_client_features.build_tweet_detail_features(default_overrides())
+    let got = bird.lib.twitter_client_features.build_tweet_detail_features(default_overrides())
     let want = expected_build_tweet_detail_features()
     assert got.len() == want.len()
     let entries: Vec<(str, bool)> = want.entries()
@@ -588,7 +588,7 @@ test "features: build_tweet_detail_features matches TS output" {
 }
 
 test "features: build_article_field_toggles matches TS output" {
-    let got = bloodybird.lib.twitter_client_features.build_article_field_toggles()
+    let got = bird.lib.twitter_client_features.build_article_field_toggles()
     let want = expected_build_article_field_toggles()
     assert got.len() == want.len()
     let entries: Vec<(str, bool)> = want.entries()
@@ -598,7 +598,7 @@ test "features: build_article_field_toggles matches TS output" {
 }
 
 test "features: build_search_features matches TS output" {
-    let got = bloodybird.lib.twitter_client_features.build_search_features(default_overrides())
+    let got = bird.lib.twitter_client_features.build_search_features(default_overrides())
     let want = expected_build_search_features()
     assert got.len() == want.len()
     let entries: Vec<(str, bool)> = want.entries()
@@ -608,7 +608,7 @@ test "features: build_search_features matches TS output" {
 }
 
 test "features: build_tweet_create_features matches TS output" {
-    let got = bloodybird.lib.twitter_client_features.build_tweet_create_features(default_overrides())
+    let got = bird.lib.twitter_client_features.build_tweet_create_features(default_overrides())
     let want = expected_build_tweet_create_features()
     assert got.len() == want.len()
     let entries: Vec<(str, bool)> = want.entries()
@@ -618,7 +618,7 @@ test "features: build_tweet_create_features matches TS output" {
 }
 
 test "features: build_timeline_features matches TS output" {
-    let got = bloodybird.lib.twitter_client_features.build_timeline_features(default_overrides())
+    let got = bird.lib.twitter_client_features.build_timeline_features(default_overrides())
     let want = expected_build_timeline_features()
     assert got.len() == want.len()
     let entries: Vec<(str, bool)> = want.entries()
@@ -628,7 +628,7 @@ test "features: build_timeline_features matches TS output" {
 }
 
 test "features: build_bookmarks_features matches TS output" {
-    let got = bloodybird.lib.twitter_client_features.build_bookmarks_features(default_overrides())
+    let got = bird.lib.twitter_client_features.build_bookmarks_features(default_overrides())
     let want = expected_build_bookmarks_features()
     assert got.len() == want.len()
     let entries: Vec<(str, bool)> = want.entries()
@@ -638,7 +638,7 @@ test "features: build_bookmarks_features matches TS output" {
 }
 
 test "features: build_likes_features matches TS output" {
-    let got = bloodybird.lib.twitter_client_features.build_likes_features(default_overrides())
+    let got = bird.lib.twitter_client_features.build_likes_features(default_overrides())
     let want = expected_build_likes_features()
     assert got.len() == want.len()
     let entries: Vec<(str, bool)> = want.entries()
@@ -648,7 +648,7 @@ test "features: build_likes_features matches TS output" {
 }
 
 test "features: build_lists_features matches TS output" {
-    let got = bloodybird.lib.twitter_client_features.build_lists_features(default_overrides())
+    let got = bird.lib.twitter_client_features.build_lists_features(default_overrides())
     let want = expected_build_lists_features()
     assert got.len() == want.len()
     let entries: Vec<(str, bool)> = want.entries()
@@ -658,7 +658,7 @@ test "features: build_lists_features matches TS output" {
 }
 
 test "features: build_home_timeline_features matches TS output" {
-    let got = bloodybird.lib.twitter_client_features.build_home_timeline_features(default_overrides())
+    let got = bird.lib.twitter_client_features.build_home_timeline_features(default_overrides())
     let want = expected_build_home_timeline_features()
     assert got.len() == want.len()
     let entries: Vec<(str, bool)> = want.entries()
@@ -668,7 +668,7 @@ test "features: build_home_timeline_features matches TS output" {
 }
 
 test "features: build_user_tweets_features matches TS output" {
-    let got = bloodybird.lib.twitter_client_features.build_user_tweets_features(default_overrides())
+    let got = bird.lib.twitter_client_features.build_user_tweets_features(default_overrides())
     let want = expected_build_user_tweets_features()
     assert got.len() == want.len()
     let entries: Vec<(str, bool)> = want.entries()
@@ -678,7 +678,7 @@ test "features: build_user_tweets_features matches TS output" {
 }
 
 test "features: build_following_features matches TS output" {
-    let got = bloodybird.lib.twitter_client_features.build_following_features(default_overrides())
+    let got = bird.lib.twitter_client_features.build_following_features(default_overrides())
     let want = expected_build_following_features()
     assert got.len() == want.len()
     let entries: Vec<(str, bool)> = want.entries()
@@ -688,7 +688,7 @@ test "features: build_following_features matches TS output" {
 }
 
 test "features: build_explore_features matches TS output" {
-    let got = bloodybird.lib.twitter_client_features.build_explore_features(default_overrides())
+    let got = bird.lib.twitter_client_features.build_explore_features(default_overrides())
     let want = expected_build_explore_features()
     assert got.len() == want.len()
     let entries: Vec<(str, bool)> = want.entries()
@@ -697,21 +697,21 @@ test "features: build_explore_features matches TS output" {
     }
 }
 
-fn build_by_index(idx: u64, overrides: bloodybird.data.features.FeatureOverrides) -> Map<str, bool> {
+fn build_by_index(idx: u64, overrides: bird.data.features.FeatureOverrides) -> Map<str, bool> {
     match idx {
-        0 => bloodybird.lib.twitter_client_features.build_article_features(overrides)
-        1 => bloodybird.lib.twitter_client_features.build_tweet_detail_features(overrides)
-        2 => bloodybird.lib.twitter_client_features.build_article_field_toggles()
-        3 => bloodybird.lib.twitter_client_features.build_search_features(overrides)
-        4 => bloodybird.lib.twitter_client_features.build_tweet_create_features(overrides)
-        5 => bloodybird.lib.twitter_client_features.build_timeline_features(overrides)
-        6 => bloodybird.lib.twitter_client_features.build_bookmarks_features(overrides)
-        7 => bloodybird.lib.twitter_client_features.build_likes_features(overrides)
-        8 => bloodybird.lib.twitter_client_features.build_lists_features(overrides)
-        9 => bloodybird.lib.twitter_client_features.build_home_timeline_features(overrides)
-        10 => bloodybird.lib.twitter_client_features.build_user_tweets_features(overrides)
-        11 => bloodybird.lib.twitter_client_features.build_following_features(overrides)
-        12 => bloodybird.lib.twitter_client_features.build_explore_features(overrides)
+        0 => bird.lib.twitter_client_features.build_article_features(overrides)
+        1 => bird.lib.twitter_client_features.build_tweet_detail_features(overrides)
+        2 => bird.lib.twitter_client_features.build_article_field_toggles()
+        3 => bird.lib.twitter_client_features.build_search_features(overrides)
+        4 => bird.lib.twitter_client_features.build_tweet_create_features(overrides)
+        5 => bird.lib.twitter_client_features.build_timeline_features(overrides)
+        6 => bird.lib.twitter_client_features.build_bookmarks_features(overrides)
+        7 => bird.lib.twitter_client_features.build_likes_features(overrides)
+        8 => bird.lib.twitter_client_features.build_lists_features(overrides)
+        9 => bird.lib.twitter_client_features.build_home_timeline_features(overrides)
+        10 => bird.lib.twitter_client_features.build_user_tweets_features(overrides)
+        11 => bird.lib.twitter_client_features.build_following_features(overrides)
+        12 => bird.lib.twitter_client_features.build_explore_features(overrides)
         _ => Map.new()
     }
 }
@@ -740,7 +740,7 @@ test "features property: every builder matches TS output plus a global override"
         let idx: u64 = t.uint_span(0u64, 12u64)
         let flag: bool = t.uint_span(0u64, 1u64) == 1u64
         let base_overrides = default_overrides()
-        let overrides = bloodybird.data.features.FeatureOverrides {
+        let overrides = bird.data.features.FeatureOverrides {
             global: {
                 let g: Map<str, bool> = base_overrides.global.clone()
                 g.insert("probe_override", flag)

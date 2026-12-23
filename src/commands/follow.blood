@@ -1,4 +1,4 @@
-namespace bloodybird.commands.follow
+namespace bird.commands.follow
 
 // Mirrors src/commands/follow.ts: follow and unfollow with numeric-ID or username resolution.
 
@@ -22,17 +22,17 @@ fn is_only_digits(s: str) -> bool {
 }
 
 fn resolve_user_id(
-    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    mut client: bird.lib.twitter_client_base.TwitterClient,
     username_or_id: str,
-    ctx: bloodybird.cli.shared.CliContext,
-    mut sink: bloodybird.cli.shared.CliSink,
-) -> Option<ResolvedUser> needs { bloodybird.lib.transport.Transport, std.sys.Random } {
+    ctx: bird.cli.shared.CliContext,
+    mut sink: bird.cli.shared.CliSink,
+) -> Option<ResolvedUser> needs { bird.lib.transport.Transport, std.sys.Random } {
     let raw: str = username_or_id.trim()
     let is_numeric: bool = is_only_digits(raw.clone())
-    let handle: Option<str> = bloodybird.lib.normalize_handle.normalize_handle(.Some(raw.clone()))
+    let handle: Option<str> = bird.lib.normalize_handle.normalize_handle(.Some(raw.clone()))
     match handle {
         .Some(h) => {
-            let lookup: bloodybird.lib.twitter_client_types.UserLookupResult = bloodybird.lib.twitter_client_user_lookup.get_user_id_by_username(mut client, h.clone())
+            let lookup: bird.lib.twitter_client_types.UserLookupResult = bird.lib.twitter_client_user_lookup.get_user_id_by_username(mut client, h.clone())
             if lookup.success && lookup.user_id is .Some(_) {
                 let uid: str = lookup.user_id ?? ""
                 if uid.len() > 0 {
@@ -40,7 +40,7 @@ fn resolve_user_id(
                 }
             }
             if !is_numeric {
-                sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}Failed to find user @${h}: ${lookup.error ?? "Unknown error"}")
+                sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}Failed to find user @${h}: ${lookup.error ?? "Unknown error"}")
                 return .None
             }
         },
@@ -49,7 +49,7 @@ fn resolve_user_id(
     if is_numeric {
         return .Some(ResolvedUser { user_id: raw, username: .None })
     }
-    sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}Invalid username: ${username_or_id}")
+    sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}Invalid username: ${username_or_id}")
     .None
 }
 
@@ -62,38 +62,38 @@ fn display_name(resolved: ResolvedUser) -> str {
     }
 }
 
-fn final_name(result: bloodybird.lib.twitter_client_types.FollowMutationResult, fallback: str) -> str {
+fn final_name(result: bird.lib.twitter_client_types.FollowMutationResult, fallback: str) -> str {
     match result {
-        bloodybird.lib.twitter_client_types.FollowMutationResult.Success { username, .. } => match username {
+        bird.lib.twitter_client_types.FollowMutationResult.Success { username, .. } => match username {
             .Some(name) => {
                 if name.len() > 0 { "@${name}" } else { fallback.clone() }
             },
             .None => fallback,
         },
-        bloodybird.lib.twitter_client_types.FollowMutationResult.Failure { .. } => fallback.clone(),
+        bird.lib.twitter_client_types.FollowMutationResult.Failure { .. } => fallback.clone(),
     }
 }
 
 fn run_follow_command(
-    parsed: bloodybird.cli.program.ParsedCommand,
-    ctx: bloodybird.cli.shared.CliContext,
-    mut sink: bloodybird.cli.shared.CliSink,
+    parsed: bird.cli.program.ParsedCommand,
+    ctx: bird.cli.shared.CliContext,
+    mut sink: bird.cli.shared.CliSink,
     follow: bool,
-) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random, bloodybird.lib.transport.Transport, bloodybird.lib.cookies.BrowserCookieProvider } {
+) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random, bird.lib.transport.Transport, bird.lib.cookies.BrowserCookieProvider } {
     let username_or_id: str = parsed.positional(0) ?? ""
     let timeout_ms: Option<f64> = ctx.resolve_timeout_from_options(parsed.value("timeout"))
-    let creds: bloodybird.lib.cookies.CookieExtractionResult = match bloodybird.cli.shared.resolve_credentials_and_warn(parsed.clone(), ctx.clone(), mut sink) {
+    let creds: bird.lib.cookies.CookieExtractionResult = match bird.cli.shared.resolve_credentials_and_warn(parsed.clone(), ctx.clone(), mut sink) {
         .Some(found) => found,
         .None => return 1,
     }
-    if !bloodybird.cli.shared.cookies_complete(creds.cookies.clone()) {
-        sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}Missing required credentials")
+    if !bird.cli.shared.cookies_complete(creds.cookies.clone()) {
+        sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}Missing required credentials")
         return 1
     }
-    let client: bloodybird.lib.twitter_client_base.TwitterClient = match ctx.create_client(creds.cookies.clone(), timeout_ms, .None) {
+    let client: bird.lib.twitter_client_base.TwitterClient = match ctx.create_client(creds.cookies.clone(), timeout_ms, .None) {
         .Ok(c) => c,
         .Err(e) => {
-            sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}${e}")
+            sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}${e}")
             return 1
         },
     }
@@ -102,26 +102,26 @@ fn run_follow_command(
         .None => return 1,
     }
     let shown: str = display_name(resolved.clone())
-    let result: bloodybird.lib.twitter_client_types.FollowMutationResult = if follow {
-        bloodybird.lib.twitter_client_follow.follow(mut client, resolved.user_id.clone())
+    let result: bird.lib.twitter_client_types.FollowMutationResult = if follow {
+        bird.lib.twitter_client_follow.follow(mut client, resolved.user_id.clone())
     } else {
-        bloodybird.lib.twitter_client_follow.unfollow(mut client, resolved.user_id.clone())
+        bird.lib.twitter_client_follow.unfollow(mut client, resolved.user_id.clone())
     }
     match result.clone() {
-        bloodybird.lib.twitter_client_types.FollowMutationResult.Success { .. } => {
+        bird.lib.twitter_client_types.FollowMutationResult.Success { .. } => {
             let name: str = final_name(result, shown)
             if follow {
-                sink.out_line("${ctx.p(bloodybird.lib.output.StatusKind.Ok)}Now following ${name}")
+                sink.out_line("${ctx.p(bird.lib.output.StatusKind.Ok)}Now following ${name}")
             } else {
-                sink.out_line("${ctx.p(bloodybird.lib.output.StatusKind.Ok)}Unfollowed ${name}")
+                sink.out_line("${ctx.p(bird.lib.output.StatusKind.Ok)}Unfollowed ${name}")
             }
             0
         },
-        bloodybird.lib.twitter_client_types.FollowMutationResult.Failure { error } => {
+        bird.lib.twitter_client_types.FollowMutationResult.Failure { error } => {
             if follow {
-                sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}Failed to follow ${shown}: ${error}")
+                sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}Failed to follow ${shown}: ${error}")
             } else {
-                sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}Failed to unfollow ${shown}: ${error}")
+                sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}Failed to unfollow ${shown}: ${error}")
             }
             1
         },
@@ -129,17 +129,17 @@ fn run_follow_command(
 }
 
 pub fn run_follow(
-    parsed: bloodybird.cli.program.ParsedCommand,
-    ctx: bloodybird.cli.shared.CliContext,
-    mut sink: bloodybird.cli.shared.CliSink,
-) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random, bloodybird.lib.transport.Transport, bloodybird.lib.cookies.BrowserCookieProvider } {
+    parsed: bird.cli.program.ParsedCommand,
+    ctx: bird.cli.shared.CliContext,
+    mut sink: bird.cli.shared.CliSink,
+) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random, bird.lib.transport.Transport, bird.lib.cookies.BrowserCookieProvider } {
     run_follow_command(parsed, ctx, mut sink, true)
 }
 
 pub fn run_unfollow(
-    parsed: bloodybird.cli.program.ParsedCommand,
-    ctx: bloodybird.cli.shared.CliContext,
-    mut sink: bloodybird.cli.shared.CliSink,
-) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random, bloodybird.lib.transport.Transport, bloodybird.lib.cookies.BrowserCookieProvider } {
+    parsed: bird.cli.program.ParsedCommand,
+    ctx: bird.cli.shared.CliContext,
+    mut sink: bird.cli.shared.CliSink,
+) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random, bird.lib.transport.Transport, bird.lib.cookies.BrowserCookieProvider } {
     run_follow_command(parsed, ctx, mut sink, false)
 }

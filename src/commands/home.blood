@@ -1,12 +1,12 @@
-namespace bloodybird.commands.home
+namespace bird.commands.home
 
 // Mirrors src/commands/home.ts: home timeline.
 
 pub fn run_home(
-    parsed: bloodybird.cli.program.ParsedCommand,
-    ctx: bloodybird.cli.shared.CliContext,
-    mut sink: bloodybird.cli.shared.CliSink,
-) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random, bloodybird.lib.transport.Transport, bloodybird.lib.cookies.BrowserCookieProvider } {
+    parsed: bird.cli.program.ParsedCommand,
+    ctx: bird.cli.shared.CliContext,
+    mut sink: bird.cli.shared.CliSink,
+) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random, bird.lib.transport.Transport, bird.lib.cookies.BrowserCookieProvider } {
     let timeout_ms: Option<f64> = ctx.resolve_timeout_from_options(parsed.value("timeout"))
     let count: Option<i64> = {
         let raw: Option<str> = parsed.value("count")
@@ -16,54 +16,54 @@ pub fn run_home(
             },
             .None => "20",
         }
-        bloodybird.lib.jsnum.parse_int_prefix(text)
+        bird.lib.jsnum.parse_int_prefix(text)
     }
-    let creds: bloodybird.lib.cookies.CookieExtractionResult = match bloodybird.cli.shared.resolve_credentials_and_warn(parsed.clone(), ctx.clone(), mut sink) {
+    let creds: bird.lib.cookies.CookieExtractionResult = match bird.cli.shared.resolve_credentials_and_warn(parsed.clone(), ctx.clone(), mut sink) {
         .Some(found) => found,
         .None => return 1,
     }
-    if !bloodybird.cli.shared.cookies_complete(creds.cookies.clone()) {
-        sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}Missing required credentials")
+    if !bird.cli.shared.cookies_complete(creds.cookies.clone()) {
+        sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}Missing required credentials")
         return 1
     }
     let count_u64: u64 = match count {
         .Some(c) => {
             if c > 0 { c.to_u64() } else {
-                sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}Invalid --count. Expected a positive integer.")
+                sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}Invalid --count. Expected a positive integer.")
                 return 1
             }
         },
         .None => {
-            sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}Invalid --count. Expected a positive integer.")
+            sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}Invalid --count. Expected a positive integer.")
             return 1
         },
     }
-    let client: bloodybird.lib.twitter_client_base.TwitterClient = match ctx.create_client(creds.cookies.clone(), timeout_ms, .None) {
+    let client: bird.lib.twitter_client_base.TwitterClient = match ctx.create_client(creds.cookies.clone(), timeout_ms, .None) {
         .Ok(c) => c,
         .Err(e) => {
-            sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}${e}")
+            sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}${e}")
             return 1
         },
     }
     let include_raw: bool = parsed.flag("json_full")
     let following: bool = parsed.flag("following")
-    let result: bloodybird.lib.twitter_client_types.SearchResult = if following {
-        bloodybird.lib.twitter_client_home.get_home_latest_timeline(mut client, count_u64, bloodybird.lib.twitter_client_types.HomeTimelineFetchOptions { include_raw })
+    let result: bird.lib.twitter_client_types.SearchResult = if following {
+        bird.lib.twitter_client_home.get_home_latest_timeline(mut client, count_u64, bird.lib.twitter_client_types.HomeTimelineFetchOptions { include_raw })
     } else {
-        bloodybird.lib.twitter_client_home.get_home_timeline(mut client, count_u64, bloodybird.lib.twitter_client_types.HomeTimelineFetchOptions { include_raw })
+        bird.lib.twitter_client_home.get_home_timeline(mut client, count_u64, bird.lib.twitter_client_types.HomeTimelineFetchOptions { include_raw })
     }
     if result.success {
         let feed_type: str = if following { "Following" } else { "For You" }
         let empty_message: str = "No tweets found in ${feed_type} timeline."
         let is_json: bool = parsed.flag("json") || parsed.flag("json_full")
-        bloodybird.cli.render.print_tweets(mut sink, bloodybird.lib.json_out.from_tweets(result.tweets), ctx.clone(), bloodybird.cli.render.PrintTweetsOptions {
+        bird.cli.render.print_tweets(mut sink, bird.lib.json_out.from_tweets(result.tweets), ctx.clone(), bird.cli.render.PrintTweetsOptions {
             json: is_json,
             empty_message: .Some(empty_message),
             show_separator: true,
         })
         0
     } else {
-        sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}Failed to fetch home timeline: ${result.error ?? ""}")
+        sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}Failed to fetch home timeline: ${result.error ?? ""}")
         1
     }
 }

@@ -1,186 +1,186 @@
-namespace bloodybird.lib.twitter_client_lists_tests
+namespace bird.lib.twitter_client_lists_tests
 
 test "lists: parse_list maps fields and rejects missing identifiers" {
-    let raw = bloodybird.lib.twitter_client_read.parse_json("{\"id_str\":\"99\",\"name\":\"Tech\",\"description\":\"d\",\"member_count\":3,\"subscriber_count\":4,\"mode\":\"Private\",\"created_at\":\"2024-01-01T00:00:00.000Z\",\"user_results\":{\"result\":{\"rest_id\":\"42\",\"legacy\":{\"screen_name\":\"owner\",\"name\":\"Owner\"}}}}") ?? std.json.Value.Null
-    let parsed = bloodybird.lib.twitter_client_lists.parse_list(raw)
-    let list = parsed ?? bloodybird.lib.twitter_client_types.TwitterList { id: "", name: "" }
+    let raw = bird.lib.twitter_client_read.parse_json("{\"id_str\":\"99\",\"name\":\"Tech\",\"description\":\"d\",\"member_count\":3,\"subscriber_count\":4,\"mode\":\"Private\",\"created_at\":\"2024-01-01T00:00:00.000Z\",\"user_results\":{\"result\":{\"rest_id\":\"42\",\"legacy\":{\"screen_name\":\"owner\",\"name\":\"Owner\"}}}}") ?? std.json.Value.Null
+    let parsed = bird.lib.twitter_client_lists.parse_list(raw)
+    let list = parsed ?? bird.lib.twitter_client_types.TwitterList { id: "", name: "" }
     assert list.id == "99"
     assert list.name == "Tech"
     assert list.is_private == .Some(true)
     assert list.member_count == .Some(3)
     assert list.owner is .Some(_)
-    let missing = bloodybird.lib.twitter_client_read.parse_json("{\"name\":\"NoId\"}") ?? std.json.Value.Null
-    assert bloodybird.lib.twitter_client_lists.parse_list(missing) is .None
-    let empty = bloodybird.lib.twitter_client_read.parse_json("{\"id_str\":\"\",\"name\":\"Empty\"}") ?? std.json.Value.Null
-    assert bloodybird.lib.twitter_client_lists.parse_list(empty) is .None
+    let missing = bird.lib.twitter_client_read.parse_json("{\"name\":\"NoId\"}") ?? std.json.Value.Null
+    assert bird.lib.twitter_client_lists.parse_list(missing) is .None
+    let empty = bird.lib.twitter_client_read.parse_json("{\"id_str\":\"\",\"name\":\"Empty\"}") ?? std.json.Value.Null
+    assert bird.lib.twitter_client_lists.parse_list(empty) is .None
 }
 
 test "lists: get_owned_lists resolves user then fetches lists" {
     let user = "{\"user_id\":\"42\",\"screen_name\":\"me\",\"name\":\"Me\"}"
-    let body = bloodybird.lib.test_support.users_body([
-        bloodybird.lib.test_support.list_entry("99", "Tech", "Public"),
-        bloodybird.lib.test_support.bottom_cursor("c2"),
+    let body = bird.lib.test_support.users_body([
+        bird.lib.test_support.list_entry("99", "Tech", "Public"),
+        bird.lib.test_support.bottom_cursor("c2"),
     ])
-    let st = bloodybird.lib.test_support.fake_state([
-        bloodybird.lib.test_support.ok_reply(200, user),
-        bloodybird.lib.test_support.ok_reply(200, body),
+    let st = bird.lib.test_support.fake_state([
+        bird.lib.test_support.ok_reply(200, user),
+        bird.lib.test_support.ok_reply(200, body),
     ])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
-        bloodybird.lib.test_support.seed_cache()
-        let client = bloodybird.lib.test_support.make_client()
-        let result = bloodybird.lib.twitter_client_lists.get_owned_lists(mut client, 100)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
+        bird.lib.test_support.seed_cache()
+        let client = bird.lib.test_support.make_client()
+        let result = bird.lib.twitter_client_lists.get_owned_lists(mut client, 100)
         assert result.success == true
         assert result.lists.len() == 1
         assert result.lists[0].id == "99"
         assert result.lists[0].name == "Tech"
         assert result.lists[0].is_private == .Some(false)
     }
-    assert bloodybird.lib.test_support.request_count(handle) == 2
-    assert bloodybird.lib.test_support.request_url(handle, 1).contains("/ListOwnerships?")
+    assert bird.lib.test_support.request_count(handle) == 2
+    assert bird.lib.test_support.request_url(handle, 1).contains("/ListOwnerships?")
 }
 
 test "lists: get_list_memberships uses ListMemberships" {
     let user = "{\"user_id\":\"42\",\"screen_name\":\"me\",\"name\":\"Me\"}"
-    let body = bloodybird.lib.test_support.users_body([
-        bloodybird.lib.test_support.list_entry("77", "Members", "Public"),
+    let body = bird.lib.test_support.users_body([
+        bird.lib.test_support.list_entry("77", "Members", "Public"),
     ])
-    let st = bloodybird.lib.test_support.fake_state([
-        bloodybird.lib.test_support.ok_reply(200, user),
-        bloodybird.lib.test_support.ok_reply(200, body),
+    let st = bird.lib.test_support.fake_state([
+        bird.lib.test_support.ok_reply(200, user),
+        bird.lib.test_support.ok_reply(200, body),
     ])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
-        bloodybird.lib.test_support.seed_cache()
-        let client = bloodybird.lib.test_support.make_client()
-        let result = bloodybird.lib.twitter_client_lists.get_list_memberships(mut client, 100)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
+        bird.lib.test_support.seed_cache()
+        let client = bird.lib.test_support.make_client()
+        let result = bird.lib.twitter_client_lists.get_list_memberships(mut client, 100)
         assert result.success == true
         assert result.lists.len() == 1
         assert result.lists[0].id == "77"
     }
-    assert bloodybird.lib.test_support.request_url(handle, 1).contains("/ListMemberships?")
+    assert bird.lib.test_support.request_url(handle, 1).contains("/ListMemberships?")
 }
 
 test "lists: current user failure surfaces error" {
-    let st = bloodybird.lib.test_support.fake_state([
-        bloodybird.lib.test_support.ok_reply(401, "Unauthorized"),
-        bloodybird.lib.test_support.ok_reply(401, "Unauthorized"),
-        bloodybird.lib.test_support.ok_reply(401, "Unauthorized"),
-        bloodybird.lib.test_support.ok_reply(401, "Unauthorized"),
-        bloodybird.lib.test_support.ok_reply(401, "Unauthorized"),
-        bloodybird.lib.test_support.ok_reply(401, "Unauthorized"),
+    let st = bird.lib.test_support.fake_state([
+        bird.lib.test_support.ok_reply(401, "Unauthorized"),
+        bird.lib.test_support.ok_reply(401, "Unauthorized"),
+        bird.lib.test_support.ok_reply(401, "Unauthorized"),
+        bird.lib.test_support.ok_reply(401, "Unauthorized"),
+        bird.lib.test_support.ok_reply(401, "Unauthorized"),
+        bird.lib.test_support.ok_reply(401, "Unauthorized"),
     ])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
-        bloodybird.lib.test_support.seed_cache()
-        let client = bloodybird.lib.test_support.make_client()
-        let result = bloodybird.lib.twitter_client_lists.get_owned_lists(mut client, 100)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
+        bird.lib.test_support.seed_cache()
+        let client = bird.lib.test_support.make_client()
+        let result = bird.lib.twitter_client_lists.get_owned_lists(mut client, 100)
         assert result.success == false
         assert (result.error ?? "").contains("HTTP 401")
     }
 }
 
 test "lists: get_list_timeline maps tweets" {
-    let body = bloodybird.lib.test_support.list_timeline_body([
-        bloodybird.lib.test_support.timeline_tweet_entry("1", "list tweet", "alice", "2024-01-01T00:00:00.000Z"),
+    let body = bird.lib.test_support.list_timeline_body([
+        bird.lib.test_support.timeline_tweet_entry("1", "list tweet", "alice", "2024-01-01T00:00:00.000Z"),
     ])
-    let st = bloodybird.lib.test_support.fake_state([bloodybird.lib.test_support.ok_reply(200, body)])
+    let st = bird.lib.test_support.fake_state([bird.lib.test_support.ok_reply(200, body)])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
-        bloodybird.lib.test_support.seed_cache()
-        let client = bloodybird.lib.test_support.make_client()
-        let result = bloodybird.lib.twitter_client_lists.get_list_timeline(mut client, "99", 20, bloodybird.lib.twitter_client_types.TimelineFetchOptions { include_raw: false })
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
+        bird.lib.test_support.seed_cache()
+        let client = bird.lib.test_support.make_client()
+        let result = bird.lib.twitter_client_lists.get_list_timeline(mut client, "99", 20, bird.lib.twitter_client_types.TimelineFetchOptions { include_raw: false })
         assert result.success == true
         assert result.tweets.len() == 1
         assert result.tweets[0].id == "1"
     }
-    let url = bloodybird.lib.test_support.request_url(handle, 0)
+    let url = bird.lib.test_support.request_url(handle, 0)
     assert url.contains("/ListLatestTweetsTimeline?")
     assert url.contains("99")
 }
 
 test "lists: get_all_list_timeline paginates and dedups" {
-    let p1 = bloodybird.lib.test_support.list_timeline_body([
-        bloodybird.lib.test_support.timeline_tweet_entry("1", "a", "alice", "2024-01-01T00:00:00.000Z"),
-        bloodybird.lib.test_support.bottom_cursor("c2"),
+    let p1 = bird.lib.test_support.list_timeline_body([
+        bird.lib.test_support.timeline_tweet_entry("1", "a", "alice", "2024-01-01T00:00:00.000Z"),
+        bird.lib.test_support.bottom_cursor("c2"),
     ])
-    let p2 = bloodybird.lib.test_support.list_timeline_body([
-        bloodybird.lib.test_support.timeline_tweet_entry("1", "a", "alice", "2024-01-01T00:00:00.000Z"),
-        bloodybird.lib.test_support.timeline_tweet_entry("2", "b", "bob", "2024-01-02T00:00:00.000Z"),
+    let p2 = bird.lib.test_support.list_timeline_body([
+        bird.lib.test_support.timeline_tweet_entry("1", "a", "alice", "2024-01-01T00:00:00.000Z"),
+        bird.lib.test_support.timeline_tweet_entry("2", "b", "bob", "2024-01-02T00:00:00.000Z"),
     ])
-    let st = bloodybird.lib.test_support.fake_state([
-        bloodybird.lib.test_support.ok_reply(200, p1),
-        bloodybird.lib.test_support.ok_reply(200, p2),
+    let st = bird.lib.test_support.fake_state([
+        bird.lib.test_support.ok_reply(200, p1),
+        bird.lib.test_support.ok_reply(200, p2),
     ])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
-        bloodybird.lib.test_support.seed_cache()
-        let client = bloodybird.lib.test_support.make_client()
-        let result = bloodybird.lib.twitter_client_lists.get_all_list_timeline(mut client, "99", bloodybird.lib.twitter_client_types.TimelinePaginationOptions { include_raw: false, max_pages: .None, cursor: .None })
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
+        bird.lib.test_support.seed_cache()
+        let client = bird.lib.test_support.make_client()
+        let result = bird.lib.twitter_client_lists.get_all_list_timeline(mut client, "99", bird.lib.twitter_client_types.TimelinePaginationOptions { include_raw: false, max_pages: .None, cursor: .None })
         assert result.success == true
         assert result.tweets.len() == 2
         assert result.next_cursor == .None
     }
-    assert bloodybird.lib.test_support.request_count(handle) == 2
+    assert bird.lib.test_support.request_count(handle) == 2
 }
 
 test "lists: 404 refreshes query ids and retries" {
     let user = "{\"user_id\":\"42\",\"screen_name\":\"me\",\"name\":\"Me\"}"
-    let body = bloodybird.lib.test_support.users_body([
-        bloodybird.lib.test_support.list_entry("99", "Tech", "Public"),
+    let body = bird.lib.test_support.users_body([
+        bird.lib.test_support.list_entry("99", "Tech", "Public"),
     ])
-    let replies: Vec<bloodybird.lib.transport.FakeReply> = []
-    replies.push(bloodybird.lib.test_support.ok_reply(200, user))
-    replies.push(bloodybird.lib.test_support.ok_reply(404, "not found"))
+    let replies: Vec<bird.lib.transport.FakeReply> = []
+    replies.push(bird.lib.test_support.ok_reply(200, user))
+    replies.push(bird.lib.test_support.ok_reply(404, "not found"))
     for _ in 0..4 {
-        replies.push(bloodybird.lib.test_support.ok_reply(404, "not found"))
+        replies.push(bird.lib.test_support.ok_reply(404, "not found"))
     }
-    replies.push(bloodybird.lib.test_support.ok_reply(200, body))
-    let st = bloodybird.lib.test_support.fake_state(replies)
+    replies.push(bird.lib.test_support.ok_reply(200, body))
+    let st = bird.lib.test_support.fake_state(replies)
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
-        bloodybird.lib.test_support.seed_cache()
-        let client = bloodybird.lib.test_support.make_client()
-        let result = bloodybird.lib.twitter_client_lists.get_owned_lists(mut client, 100)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
+        bird.lib.test_support.seed_cache()
+        let client = bird.lib.test_support.make_client()
+        let result = bird.lib.twitter_client_lists.get_owned_lists(mut client, 100)
         assert result.success == true
         assert result.lists.len() == 1
     }
-    assert bloodybird.lib.test_support.request_count(handle) == 7
+    assert bird.lib.test_support.request_count(handle) == 7
 }
 
 test "lists: parse_list treats falsy owner results as absent" {
-    let null_owner = bloodybird.lib.twitter_client_read.parse_json("{\"id_str\":\"1\",\"name\":\"A\",\"user_results\":{\"result\":null}}") ?? std.json.Value.Null
-    assert bloodybird.lib.twitter_client_lists.parse_list(null_owner) is .Some(bloodybird.lib.twitter_client_types.TwitterList { owner: .None, .. })
-    let false_owner = bloodybird.lib.twitter_client_read.parse_json("{\"id_str\":\"1\",\"name\":\"A\",\"user_results\":{\"result\":false}}") ?? std.json.Value.Null
-    assert bloodybird.lib.twitter_client_lists.parse_list(false_owner) is .Some(bloodybird.lib.twitter_client_types.TwitterList { owner: .None, .. })
-    let zero_owner = bloodybird.lib.twitter_client_read.parse_json("{\"id_str\":\"1\",\"name\":\"A\",\"user_results\":{\"result\":0}}") ?? std.json.Value.Null
-    assert bloodybird.lib.twitter_client_lists.parse_list(zero_owner) is .Some(bloodybird.lib.twitter_client_types.TwitterList { owner: .None, .. })
-    let empty_owner = bloodybird.lib.twitter_client_read.parse_json("{\"id_str\":\"1\",\"name\":\"A\",\"user_results\":{\"result\":\"\"}}") ?? std.json.Value.Null
-    assert bloodybird.lib.twitter_client_lists.parse_list(empty_owner) is .Some(bloodybird.lib.twitter_client_types.TwitterList { owner: .None, .. })
-    let object_owner = bloodybird.lib.twitter_client_read.parse_json("{\"id_str\":\"1\",\"name\":\"A\",\"user_results\":{\"result\":{}}}") ?? std.json.Value.Null
-    assert bloodybird.lib.twitter_client_lists.parse_list(object_owner) is .Some(bloodybird.lib.twitter_client_types.TwitterList { owner: .Some(bloodybird.lib.twitter_client_types.CurrentUser { id: "", username: "", name: "" }), .. })
+    let null_owner = bird.lib.twitter_client_read.parse_json("{\"id_str\":\"1\",\"name\":\"A\",\"user_results\":{\"result\":null}}") ?? std.json.Value.Null
+    assert bird.lib.twitter_client_lists.parse_list(null_owner) is .Some(bird.lib.twitter_client_types.TwitterList { owner: .None, .. })
+    let false_owner = bird.lib.twitter_client_read.parse_json("{\"id_str\":\"1\",\"name\":\"A\",\"user_results\":{\"result\":false}}") ?? std.json.Value.Null
+    assert bird.lib.twitter_client_lists.parse_list(false_owner) is .Some(bird.lib.twitter_client_types.TwitterList { owner: .None, .. })
+    let zero_owner = bird.lib.twitter_client_read.parse_json("{\"id_str\":\"1\",\"name\":\"A\",\"user_results\":{\"result\":0}}") ?? std.json.Value.Null
+    assert bird.lib.twitter_client_lists.parse_list(zero_owner) is .Some(bird.lib.twitter_client_types.TwitterList { owner: .None, .. })
+    let empty_owner = bird.lib.twitter_client_read.parse_json("{\"id_str\":\"1\",\"name\":\"A\",\"user_results\":{\"result\":\"\"}}") ?? std.json.Value.Null
+    assert bird.lib.twitter_client_lists.parse_list(empty_owner) is .Some(bird.lib.twitter_client_types.TwitterList { owner: .None, .. })
+    let object_owner = bird.lib.twitter_client_read.parse_json("{\"id_str\":\"1\",\"name\":\"A\",\"user_results\":{\"result\":{}}}") ?? std.json.Value.Null
+    assert bird.lib.twitter_client_lists.parse_list(object_owner) is .Some(bird.lib.twitter_client_types.TwitterList { owner: .Some(bird.lib.twitter_client_types.CurrentUser { id: "", username: "", name: "" }), .. })
 }
 
 test "lists: rejects JSON null body" {
     let user = "{\"user_id\":\"42\",\"screen_name\":\"me\",\"name\":\"Me\"}"
-    let st = bloodybird.lib.test_support.fake_state([
-        bloodybird.lib.test_support.ok_reply(200, user),
-        bloodybird.lib.test_support.ok_reply(200, "null"),
-        bloodybird.lib.test_support.ok_reply(200, "null"),
-        bloodybird.lib.test_support.ok_reply(200, "null"),
+    let st = bird.lib.test_support.fake_state([
+        bird.lib.test_support.ok_reply(200, user),
+        bird.lib.test_support.ok_reply(200, "null"),
+        bird.lib.test_support.ok_reply(200, "null"),
+        bird.lib.test_support.ok_reply(200, "null"),
     ])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
-        bloodybird.lib.test_support.seed_cache()
-        let client = bloodybird.lib.test_support.make_client()
-        let result = bloodybird.lib.twitter_client_lists.get_owned_lists(mut client, 100)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
+        bird.lib.test_support.seed_cache()
+        let client = bird.lib.test_support.make_client()
+        let result = bird.lib.twitter_client_lists.get_owned_lists(mut client, 100)
         assert result.success == false
         assert result.error == .Some("Invalid JSON response")
     }

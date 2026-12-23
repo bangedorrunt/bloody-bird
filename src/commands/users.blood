@@ -1,4 +1,4 @@
-namespace bloodybird.commands.users
+namespace bird.commands.users
 
 // Mirrors src/commands/users.ts: following, followers, likes, whoami, about.
 
@@ -9,7 +9,7 @@ fn parse_count(raw: Option<str>, default_value: str) -> Option<i64> {
         },
         .None => default_value.clone(),
     }
-    bloodybird.lib.jsnum.parse_int_prefix(text)
+    bird.lib.jsnum.parse_int_prefix(text)
 }
 
 fn parse_max_pages(raw: Option<str>) -> Option<Option<u64>> {
@@ -19,7 +19,7 @@ fn parse_max_pages(raw: Option<str>) -> Option<Option<u64>> {
             if s.len() == 0 {
                 return .None
             }
-            match bloodybird.lib.jsnum.parse_int_prefix(s) {
+            match bird.lib.jsnum.parse_int_prefix(s) {
                 .Some(v) => {
                     if v > 0 { .Some(.Some(v.to_u64())) } else { .Some(.None) }
                 },
@@ -30,11 +30,11 @@ fn parse_max_pages(raw: Option<str>) -> Option<Option<u64>> {
 }
 
 fn run_user_list(
-    parsed: bloodybird.cli.program.ParsedCommand,
-    ctx: bloodybird.cli.shared.CliContext,
-    mut sink: bloodybird.cli.shared.CliSink,
+    parsed: bird.cli.program.ParsedCommand,
+    ctx: bird.cli.shared.CliContext,
+    mut sink: bird.cli.shared.CliSink,
     is_followers: bool,
-) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random, bloodybird.lib.transport.Transport, bloodybird.lib.cookies.BrowserCookieProvider } {
+) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random, bird.lib.transport.Transport, bird.lib.cookies.BrowserCookieProvider } {
     let name: str = if is_followers { "followers" } else { "following" }
     let timeout_ms: Option<f64> = ctx.resolve_timeout_from_options(parsed.value("timeout"))
     let count: Option<i64> = parse_count(parsed.value("count"), "20")
@@ -62,25 +62,25 @@ fn run_user_list(
     }
     let use_pagination: bool = all || cursor_truthy
     if max_pages_parsed is .Some(_) && !all {
-        sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}--max-pages requires --all.")
+        sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}--max-pages requires --all.")
         return 1
     }
     if max_pages_invalid {
-        sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}Invalid --max-pages. Expected a positive integer.")
+        sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}Invalid --max-pages. Expected a positive integer.")
         return 1
     }
-    let creds: bloodybird.lib.cookies.CookieExtractionResult = match bloodybird.cli.shared.resolve_credentials_and_warn(parsed.clone(), ctx.clone(), mut sink) {
+    let creds: bird.lib.cookies.CookieExtractionResult = match bird.cli.shared.resolve_credentials_and_warn(parsed.clone(), ctx.clone(), mut sink) {
         .Some(found) => found,
         .None => return 1,
     }
-    if !bloodybird.cli.shared.cookies_complete(creds.cookies.clone()) {
-        sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}Missing required credentials")
+    if !bird.cli.shared.cookies_complete(creds.cookies.clone()) {
+        sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}Missing required credentials")
         return 1
     }
-    let client: bloodybird.lib.twitter_client_base.TwitterClient = match ctx.create_client(creds.cookies.clone(), timeout_ms, .None) {
+    let client: bird.lib.twitter_client_base.TwitterClient = match ctx.create_client(creds.cookies.clone(), timeout_ms, .None) {
         .Ok(c) => c,
         .Err(e) => {
-            sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}${e}")
+            sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}${e}")
             return 1
         },
     }
@@ -93,23 +93,23 @@ fn run_user_list(
     let resolved_user_id: str = if user_id.len() > 0 {
         user_id
     } else {
-        let current: bloodybird.lib.twitter_client_types.CurrentUserResult = bloodybird.lib.twitter_client_base.get_current_user(mut client)
+        let current: bird.lib.twitter_client_types.CurrentUserResult = bird.lib.twitter_client_base.get_current_user(mut client)
         match current.user {
             .Some(u) => {
                 if current.success && u.id.len() > 0 { u.id } else {
-                    sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}Failed to get current user: ${current.error ?? "Unknown error"}")
+                    sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}Failed to get current user: ${current.error ?? "Unknown error"}")
                     return 1
                 }
             },
             .None => {
-                sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}Failed to get current user: ${current.error ?? "Unknown error"}")
+                sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}Failed to get current user: ${current.error ?? "Unknown error"}")
                 return 1
             },
         }
     }
     let is_json: bool = parsed.flag("json")
     if all {
-        let all_users: Vec<bloodybird.lib.twitter_client_types.TwitterUser> = []
+        let all_users: Vec<bird.lib.twitter_client_types.TwitterUser> = []
         let seen: Set<str> = Set.new()
         let cursor: Option<str> = cursor_opt.clone()
         let page_num: u64 = 0
@@ -117,20 +117,20 @@ fn run_user_list(
         while true {
             page_num += 1
             if !is_json {
-                sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Info)}Fetching page ${page_num}...")
+                sink.err_line("${ctx.p(bird.lib.output.StatusKind.Info)}Fetching page ${page_num}...")
             }
-            let result: bloodybird.lib.twitter_client_types.FollowingResult = if is_followers {
-                bloodybird.lib.twitter_client_users.get_followers(mut client, resolved_user_id, count_u64, cursor)
+            let result: bird.lib.twitter_client_types.FollowingResult = if is_followers {
+                bird.lib.twitter_client_users.get_followers(mut client, resolved_user_id, count_u64, cursor)
             } else {
-                bloodybird.lib.twitter_client_users.get_following(mut client, resolved_user_id, count_u64, cursor)
+                bird.lib.twitter_client_users.get_following(mut client, resolved_user_id, count_u64, cursor)
             }
             if !result.success {
-                sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}Failed to fetch ${name}: ${result.error ?? ""}")
+                sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}Failed to fetch ${name}: ${result.error ?? ""}")
                 return 1
             }
             let added: u64 = 0
             for i in 0..result.users.len() {
-                let user: bloodybird.lib.twitter_client_types.TwitterUser = result.users[i].clone()
+                let user: bird.lib.twitter_client_types.TwitterUser = result.users[i].clone()
                 if !seen.contains(user.id.clone()) {
                     seen.insert(user.id.clone())
                     all_users.push(user)
@@ -168,80 +168,80 @@ fn run_user_list(
         }
         if is_json {
             let next_json: str = match next_cursor {
-                .Some(c) => bloodybird.lib.twitter_client_base.json_string(c),
+                .Some(c) => bird.lib.twitter_client_base.json_string(c),
                 .None => "null",
             }
-            let payload: str = "{\"users\":${bloodybird.lib.json_out.users_json(all_users.clone())},\"nextCursor\":${next_json}}"
-            sink.out_line(bloodybird.lib.json_out.pretty(payload))
+            let payload: str = "{\"users\":${bird.lib.json_out.users_json(all_users.clone())},\"nextCursor\":${next_json}}"
+            sink.out_line(bird.lib.json_out.pretty(payload))
         } else {
-            sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Info)}Total: ${all_users.len()} users")
+            sink.err_line("${ctx.p(bird.lib.output.StatusKind.Info)}Total: ${all_users.len()} users")
             match next_cursor {
                 .Some(c) => {
-                    sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Info)}Stopped at --max-pages. Use --cursor to continue.")
-                    sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Info)}Next cursor: ${c}")
+                    sink.err_line("${ctx.p(bird.lib.output.StatusKind.Info)}Stopped at --max-pages. Use --cursor to continue.")
+                    sink.err_line("${ctx.p(bird.lib.output.StatusKind.Info)}Next cursor: ${c}")
                 },
                 .None => (),
             }
-            bloodybird.cli.render.print_users(mut sink, all_users, ctx.clone())
+            bird.cli.render.print_users(mut sink, all_users, ctx.clone())
         }
         return 0
     }
-    let result: bloodybird.lib.twitter_client_types.FollowingResult = if is_followers {
-        bloodybird.lib.twitter_client_users.get_followers(mut client, resolved_user_id, count_u64, cursor_opt)
+    let result: bird.lib.twitter_client_types.FollowingResult = if is_followers {
+        bird.lib.twitter_client_users.get_followers(mut client, resolved_user_id, count_u64, cursor_opt)
     } else {
-        bloodybird.lib.twitter_client_users.get_following(mut client, resolved_user_id, count_u64, cursor_opt)
+        bird.lib.twitter_client_users.get_following(mut client, resolved_user_id, count_u64, cursor_opt)
     }
     if result.success {
         if is_json {
             if use_pagination {
                 let next_json: str = match result.next_cursor {
-                    .Some(c) => bloodybird.lib.twitter_client_base.json_string(c),
+                    .Some(c) => bird.lib.twitter_client_base.json_string(c),
                     .None => "null",
                 }
-                let payload: str = "{\"users\":${bloodybird.lib.json_out.users_json(result.users.clone())},\"nextCursor\":${next_json}}"
-                sink.out_line(bloodybird.lib.json_out.pretty(payload))
+                let payload: str = "{\"users\":${bird.lib.json_out.users_json(result.users.clone())},\"nextCursor\":${next_json}}"
+                sink.out_line(bird.lib.json_out.pretty(payload))
             } else {
-                sink.out_line(bloodybird.lib.json_out.pretty(bloodybird.lib.json_out.users_json(result.users.clone())))
+                sink.out_line(bird.lib.json_out.pretty(bird.lib.json_out.users_json(result.users.clone())))
             }
         } else {
             if result.users.len() == 0 {
                 sink.out_line("No users found.")
             } else {
-                bloodybird.cli.render.print_users(mut sink, result.users.clone(), ctx.clone())
+                bird.cli.render.print_users(mut sink, result.users.clone(), ctx.clone())
                 match result.next_cursor {
-                    .Some(c) => sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Info)}Next cursor: ${c}"),
+                    .Some(c) => sink.err_line("${ctx.p(bird.lib.output.StatusKind.Info)}Next cursor: ${c}"),
                     .None => (),
                 }
             }
         }
         0
     } else {
-        sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}Failed to fetch ${name}: ${result.error ?? ""}")
+        sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}Failed to fetch ${name}: ${result.error ?? ""}")
         1
     }
 }
 
 pub fn run_following(
-    parsed: bloodybird.cli.program.ParsedCommand,
-    ctx: bloodybird.cli.shared.CliContext,
-    mut sink: bloodybird.cli.shared.CliSink,
-) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random, bloodybird.lib.transport.Transport, bloodybird.lib.cookies.BrowserCookieProvider } {
+    parsed: bird.cli.program.ParsedCommand,
+    ctx: bird.cli.shared.CliContext,
+    mut sink: bird.cli.shared.CliSink,
+) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random, bird.lib.transport.Transport, bird.lib.cookies.BrowserCookieProvider } {
     run_user_list(parsed, ctx, mut sink, false)
 }
 
 pub fn run_followers(
-    parsed: bloodybird.cli.program.ParsedCommand,
-    ctx: bloodybird.cli.shared.CliContext,
-    mut sink: bloodybird.cli.shared.CliSink,
-) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random, bloodybird.lib.transport.Transport, bloodybird.lib.cookies.BrowserCookieProvider } {
+    parsed: bird.cli.program.ParsedCommand,
+    ctx: bird.cli.shared.CliContext,
+    mut sink: bird.cli.shared.CliSink,
+) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random, bird.lib.transport.Transport, bird.lib.cookies.BrowserCookieProvider } {
     run_user_list(parsed, ctx, mut sink, true)
 }
 
 pub fn run_likes(
-    parsed: bloodybird.cli.program.ParsedCommand,
-    ctx: bloodybird.cli.shared.CliContext,
-    mut sink: bloodybird.cli.shared.CliSink,
-) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random, bloodybird.lib.transport.Transport, bloodybird.lib.cookies.BrowserCookieProvider } {
+    parsed: bird.cli.program.ParsedCommand,
+    ctx: bird.cli.shared.CliContext,
+    mut sink: bird.cli.shared.CliSink,
+) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random, bird.lib.transport.Transport, bird.lib.cookies.BrowserCookieProvider } {
     let timeout_ms: Option<f64> = ctx.resolve_timeout_from_options(parsed.value("timeout"))
     let quote_depth: Option<i64> = ctx.resolve_quote_depth_from_options(parsed.value("quote_depth"))
     let count: Option<i64> = parse_count(parsed.value("count"), "20")
@@ -255,12 +255,12 @@ pub fn run_likes(
         .Some(.None) => true,
         _ => false,
     }
-    let creds: bloodybird.lib.cookies.CookieExtractionResult = match bloodybird.cli.shared.resolve_credentials_and_warn(parsed.clone(), ctx.clone(), mut sink) {
+    let creds: bird.lib.cookies.CookieExtractionResult = match bird.cli.shared.resolve_credentials_and_warn(parsed.clone(), ctx.clone(), mut sink) {
         .Some(found) => found,
         .None => return 1,
     }
-    if !bloodybird.cli.shared.cookies_complete(creds.cookies.clone()) {
-        sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}Missing required credentials")
+    if !bird.cli.shared.cookies_complete(creds.cookies.clone()) {
+        sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}Missing required credentials")
         return 1
     }
     let cursor_opt: Option<str> = parsed.value("cursor")
@@ -270,7 +270,7 @@ pub fn run_likes(
     }
     let use_pagination: bool = parsed.flag("all") || cursor_truthy
     if max_pages_parsed is .Some(_) && !use_pagination {
-        sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}--max-pages requires --all or --cursor.")
+        sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}--max-pages requires --all or --cursor.")
         return 1
     }
     let count_u64: u64 = match count {
@@ -280,134 +280,134 @@ pub fn run_likes(
         .None => 0,
     }
     if !use_pagination && count_u64 == 0 {
-        sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}Invalid --count. Expected a positive integer.")
+        sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}Invalid --count. Expected a positive integer.")
         return 1
     }
     if max_pages_invalid {
-        sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}Invalid --max-pages. Expected a positive integer.")
+        sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}Invalid --max-pages. Expected a positive integer.")
         return 1
     }
-    let client: bloodybird.lib.twitter_client_base.TwitterClient = match ctx.create_client(creds.cookies.clone(), timeout_ms, quote_depth) {
+    let client: bird.lib.twitter_client_base.TwitterClient = match ctx.create_client(creds.cookies.clone(), timeout_ms, quote_depth) {
         .Ok(c) => c,
         .Err(e) => {
-            sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}${e}")
+            sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}${e}")
             return 1
         },
     }
     let include_raw: bool = parsed.flag("json_full")
-    let result: bloodybird.lib.twitter_client_types.SearchResult = if use_pagination {
-        bloodybird.lib.twitter_client_timelines.get_all_likes(mut client, bloodybird.lib.twitter_client_types.TimelinePaginationOptions {
+    let result: bird.lib.twitter_client_types.SearchResult = if use_pagination {
+        bird.lib.twitter_client_timelines.get_all_likes(mut client, bird.lib.twitter_client_types.TimelinePaginationOptions {
             include_raw,
             max_pages,
             cursor: cursor_opt,
         })
     } else {
-        bloodybird.lib.twitter_client_timelines.get_likes(mut client, count_u64, bloodybird.lib.twitter_client_types.TimelineFetchOptions { include_raw })
+        bird.lib.twitter_client_timelines.get_likes(mut client, count_u64, bird.lib.twitter_client_types.TimelineFetchOptions { include_raw })
     }
     if result.success {
         let is_json: bool = parsed.flag("json") || parsed.flag("json_full")
-        bloodybird.cli.render.print_tweets_result(mut sink, result, ctx.clone(), bloodybird.cli.render.PrintTweetsResultOptions {
+        bird.cli.render.print_tweets_result(mut sink, result, ctx.clone(), bird.cli.render.PrintTweetsResultOptions {
             json: is_json,
             use_pagination,
             empty_message: "No liked tweets found.",
         })
         0
     } else {
-        sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}Failed to fetch likes: ${result.error ?? ""}")
+        sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}Failed to fetch likes: ${result.error ?? ""}")
         1
     }
 }
 
 pub fn run_whoami(
-    parsed: bloodybird.cli.program.ParsedCommand,
-    ctx: bloodybird.cli.shared.CliContext,
-    mut sink: bloodybird.cli.shared.CliSink,
-) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random, bloodybird.lib.transport.Transport, bloodybird.lib.cookies.BrowserCookieProvider } {
+    parsed: bird.cli.program.ParsedCommand,
+    ctx: bird.cli.shared.CliContext,
+    mut sink: bird.cli.shared.CliSink,
+) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random, bird.lib.transport.Transport, bird.lib.cookies.BrowserCookieProvider } {
     let timeout_ms: Option<f64> = ctx.resolve_timeout_from_options(parsed.value("timeout"))
     let quote_depth: Option<i64> = ctx.resolve_quote_depth_from_options(parsed.value("quote_depth"))
-    let creds: bloodybird.lib.cookies.CookieExtractionResult = match bloodybird.cli.shared.resolve_credentials_and_warn(parsed.clone(), ctx.clone(), mut sink) {
+    let creds: bird.lib.cookies.CookieExtractionResult = match bird.cli.shared.resolve_credentials_and_warn(parsed.clone(), ctx.clone(), mut sink) {
         .Some(found) => found,
         .None => return 1,
     }
-    if !bloodybird.cli.shared.cookies_complete(creds.cookies.clone()) {
-        sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}Missing required credentials")
+    if !bird.cli.shared.cookies_complete(creds.cookies.clone()) {
+        sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}Missing required credentials")
         return 1
     }
     match creds.cookies.source {
-        .Some(source) => sink.err_line("${ctx.l(bloodybird.lib.output.LabelKind.Source)}${source}"),
+        .Some(source) => sink.err_line("${ctx.l(bird.lib.output.LabelKind.Source)}${source}"),
         .None => (),
     }
-    let client: bloodybird.lib.twitter_client_base.TwitterClient = match ctx.create_client(creds.cookies.clone(), timeout_ms, quote_depth) {
+    let client: bird.lib.twitter_client_base.TwitterClient = match ctx.create_client(creds.cookies.clone(), timeout_ms, quote_depth) {
         .Ok(c) => c,
         .Err(e) => {
-            sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}${e}")
+            sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}${e}")
             return 1
         },
     }
-    let result: bloodybird.lib.twitter_client_types.CurrentUserResult = bloodybird.lib.twitter_client_base.get_current_user(mut client)
+    let result: bird.lib.twitter_client_types.CurrentUserResult = bird.lib.twitter_client_base.get_current_user(mut client)
     let credential_source: str = creds.cookies.source ?? "env/auto-detected cookies"
     if result.success && result.user is .Some(_) {
-        let user: bloodybird.lib.twitter_client_types.CurrentUser = match result.user {
+        let user: bird.lib.twitter_client_types.CurrentUser = match result.user {
             .Some(u) => u,
             .None => return 1,
         }
-        sink.out_line("${ctx.l(bloodybird.lib.output.LabelKind.User)}@${user.username} (${user.name})")
-        sink.out_line("${ctx.l(bloodybird.lib.output.LabelKind.UserId)}${user.id}")
-        sink.out_line("${ctx.l(bloodybird.lib.output.LabelKind.Engine)}graphql")
-        sink.out_line("${ctx.l(bloodybird.lib.output.LabelKind.Credentials)}${credential_source}")
+        sink.out_line("${ctx.l(bird.lib.output.LabelKind.User)}@${user.username} (${user.name})")
+        sink.out_line("${ctx.l(bird.lib.output.LabelKind.UserId)}${user.id}")
+        sink.out_line("${ctx.l(bird.lib.output.LabelKind.Engine)}graphql")
+        sink.out_line("${ctx.l(bird.lib.output.LabelKind.Credentials)}${credential_source}")
         0
     } else {
-        sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}Failed to determine current user: ${result.error ?? "Unknown error"}")
+        sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}Failed to determine current user: ${result.error ?? "Unknown error"}")
         1
     }
 }
 
 pub fn run_about(
-    parsed: bloodybird.cli.program.ParsedCommand,
-    ctx: bloodybird.cli.shared.CliContext,
-    mut sink: bloodybird.cli.shared.CliSink,
-) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random, bloodybird.lib.transport.Transport, bloodybird.lib.cookies.BrowserCookieProvider } {
+    parsed: bird.cli.program.ParsedCommand,
+    ctx: bird.cli.shared.CliContext,
+    mut sink: bird.cli.shared.CliSink,
+) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random, bird.lib.transport.Transport, bird.lib.cookies.BrowserCookieProvider } {
     let username: str = parsed.positional(0) ?? ""
     let timeout_ms: Option<f64> = ctx.resolve_timeout_from_options(parsed.value("timeout"))
-    let normalized: str = match bloodybird.cli.validate.validate_username(username.clone()) {
+    let normalized: str = match bird.cli.validate.validate_username(username.clone()) {
         .Ok(h) => h,
         .Err(e) => {
-            sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}${e}")
+            sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}${e}")
             return 1
         },
     }
-    let creds: bloodybird.lib.cookies.CookieExtractionResult = match bloodybird.cli.shared.resolve_credentials_and_warn(parsed.clone(), ctx.clone(), mut sink) {
+    let creds: bird.lib.cookies.CookieExtractionResult = match bird.cli.shared.resolve_credentials_and_warn(parsed.clone(), ctx.clone(), mut sink) {
         .Some(found) => found,
         .None => return 1,
     }
-    if !bloodybird.cli.shared.cookies_complete(creds.cookies.clone()) {
-        sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}Missing required credentials")
+    if !bird.cli.shared.cookies_complete(creds.cookies.clone()) {
+        sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}Missing required credentials")
         return 1
     }
-    let client: bloodybird.lib.twitter_client_base.TwitterClient = match ctx.create_client(creds.cookies.clone(), timeout_ms, .None) {
+    let client: bird.lib.twitter_client_base.TwitterClient = match ctx.create_client(creds.cookies.clone(), timeout_ms, .None) {
         .Ok(c) => c,
         .Err(e) => {
-            sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}${e}")
+            sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}${e}")
             return 1
         },
     }
-    let result: bloodybird.lib.twitter_client_types.AboutAccountResult = bloodybird.lib.twitter_client_user_lookup.get_user_about_account(mut client, normalized.clone())
+    let result: bird.lib.twitter_client_types.AboutAccountResult = bird.lib.twitter_client_user_lookup.get_user_about_account(mut client, normalized.clone())
     if result.success && result.about_profile is .Some(_) {
-        let profile: bloodybird.lib.twitter_client_types.AboutAccountProfile = match result.about_profile {
+        let profile: bird.lib.twitter_client_types.AboutAccountProfile = match result.about_profile {
             .Some(p) => p,
             .None => return 1,
         }
         if parsed.flag("json") {
-            sink.out_line(bloodybird.lib.json_out.pretty(bloodybird.lib.json_out.about_profile_json(profile)))
+            sink.out_line(bird.lib.json_out.pretty(bird.lib.json_out.about_profile_json(profile)))
         } else {
-            let lines: Vec<str> = bloodybird.cli.render.format_about_profile(profile, ctx.clone(), normalized)
+            let lines: Vec<str> = bird.cli.render.format_about_profile(profile, ctx.clone(), normalized)
             for i in 0..lines.len() {
                 sink.out_line(lines[i].clone())
             }
         }
         0
     } else {
-        sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}Failed to fetch account information: ${result.error ?? "Unknown error"}")
+        sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}Failed to fetch account information: ${result.error ?? "Unknown error"}")
         1
     }
 }

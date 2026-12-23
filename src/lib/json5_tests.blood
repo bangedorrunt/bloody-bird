@@ -1,4 +1,4 @@
-namespace bloodybird.lib.json5
+namespace bird.lib.json5
 
 fn gen_key(mut t: std.Tape) -> str {
     let palette: str = "abcXYZ_$012"
@@ -167,12 +167,12 @@ test "json5: accepts, rejects and reports errors like the reference package" {
         try {
             let raw: str = std.sys.Fs.read_text("tests/fixtures/json5_reference.json")?
             let doc: std.json.Value = std.json.Value.parse(raw)?
-            let cases: Vec<std.json.Value> = bloodybird.lib.twitter_client_read.json_as_list(doc) ?? []
+            let cases: Vec<std.json.Value> = bird.lib.twitter_client_read.json_as_list(doc) ?? []
             total = cases.len()
             for i in 0..cases.len() {
-                let input: str = bloodybird.lib.twitter_client_read.json_get_str(cases[i].clone(), "input") ?? ""
-                let wanted: str = bloodybird.lib.twitter_client_read.json_get_str(cases[i].clone(), "error") ?? ""
-                let value: str = bloodybird.lib.twitter_client_read.json_get_str(cases[i].clone(), "value") ?? ""
+                let input: str = bird.lib.twitter_client_read.json_get_str(cases[i].clone(), "input") ?? ""
+                let wanted: str = bird.lib.twitter_client_read.json_get_str(cases[i].clone(), "error") ?? ""
+                let value: str = bird.lib.twitter_client_read.json_get_str(cases[i].clone(), "value") ?? ""
                 let got: str = match parse(input.clone()) {
                     .Ok(v) => {
                         if wanted == "" && value != "" && !value_equals(v, parse_ok(value.clone())) {

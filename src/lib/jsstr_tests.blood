@@ -1,26 +1,26 @@
-namespace bloodybird.lib.jsstr_tests
+namespace bird.lib.jsstr_tests
 
 test "jsstr: utf16_len counts UTF-16 code units" {
-    assert bloodybird.lib.jsstr.utf16_len("") == 0
-    assert bloodybird.lib.jsstr.utf16_len("abc") == 3
-    assert bloodybird.lib.jsstr.utf16_len("é") == 1
-    assert bloodybird.lib.jsstr.utf16_len("😀") == 2
-    assert bloodybird.lib.jsstr.utf16_len("a😀b") == 4
-    assert bloodybird.lib.jsstr.utf16_len("日本語") == 3
+    assert bird.lib.jsstr.utf16_len("") == 0
+    assert bird.lib.jsstr.utf16_len("abc") == 3
+    assert bird.lib.jsstr.utf16_len("é") == 1
+    assert bird.lib.jsstr.utf16_len("😀") == 2
+    assert bird.lib.jsstr.utf16_len("a😀b") == 4
+    assert bird.lib.jsstr.utf16_len("日本語") == 3
 }
 
 test "jsstr: utf16_slice mirrors JS slice and replaces split surrogates" {
-    assert bloodybird.lib.jsstr.utf16_slice("hello", 0, 3) == "hel"
-    assert bloodybird.lib.jsstr.utf16_slice("hello", 2, 99) == "llo"
-    assert bloodybird.lib.jsstr.utf16_slice("hello", 4, 2) == ""
-    assert bloodybird.lib.jsstr.utf16_slice("hello", 99, 100) == ""
-    assert bloodybird.lib.jsstr.utf16_slice("a😀b", 0, 1) == "a"
-    assert bloodybird.lib.jsstr.utf16_slice("a😀b", 1, 3) == "😀"
-    assert bloodybird.lib.jsstr.utf16_slice("a😀b", 0, 2) == "a\u{FFFD}"
-    assert bloodybird.lib.jsstr.utf16_slice("a😀b", 2, 4) == "\u{FFFD}b"
-    assert bloodybird.lib.jsstr.utf16_slice("a😀b", 3, 4) == "b"
-    assert bloodybird.lib.jsstr.utf16_prefix("hello", 2) == "he"
-    assert bloodybird.lib.jsstr.utf16_prefix("a😀b", 2) == "a\u{FFFD}"
+    assert bird.lib.jsstr.utf16_slice("hello", 0, 3) == "hel"
+    assert bird.lib.jsstr.utf16_slice("hello", 2, 99) == "llo"
+    assert bird.lib.jsstr.utf16_slice("hello", 4, 2) == ""
+    assert bird.lib.jsstr.utf16_slice("hello", 99, 100) == ""
+    assert bird.lib.jsstr.utf16_slice("a😀b", 0, 1) == "a"
+    assert bird.lib.jsstr.utf16_slice("a😀b", 1, 3) == "😀"
+    assert bird.lib.jsstr.utf16_slice("a😀b", 0, 2) == "a\u{FFFD}"
+    assert bird.lib.jsstr.utf16_slice("a😀b", 2, 4) == "\u{FFFD}b"
+    assert bird.lib.jsstr.utf16_slice("a😀b", 3, 4) == "b"
+    assert bird.lib.jsstr.utf16_prefix("hello", 2) == "he"
+    assert bird.lib.jsstr.utf16_prefix("a😀b", 2) == "a\u{FFFD}"
 }
 
 test "jsstr property: utf16_len matches sum of code point widths" {
@@ -47,7 +47,7 @@ test "jsstr property: utf16_len matches sum of code point widths" {
                 expected += 1
             }
         }
-        bloodybird.lib.jsstr.utf16_len(s.clone()) == expected
-            && bloodybird.lib.jsstr.utf16_slice(s.clone(), 0, expected) == s
+        bird.lib.jsstr.utf16_len(s.clone()) == expected
+            && bird.lib.jsstr.utf16_slice(s.clone(), 0, expected) == s
     }
 }

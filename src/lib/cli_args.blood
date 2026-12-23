@@ -1,4 +1,4 @@
-namespace bloodybird.lib.cli_args
+namespace bird.lib.cli_args
 
 /// Result of resolving the raw argv into a commander-style invocation.
 pub struct CliInvocation {
@@ -15,21 +15,21 @@ pub fn looks_like_tweet_input(value: str) -> bool {
     if looks_like_tweet_url(trimmed) {
         return true
     }
-    bloodybird.lib.ascii.all_digits_min(trimmed, 8)
+    bird.lib.ascii.all_digits_min(trimmed, 8)
 }
 
 /// Mirrors `^(?:https?:\/\/)?(?:www\.)?(?:twitter\.com|x\.com)\/[^/]+\/status\/\d+` (case-insensitive).
 pub fn looks_like_tweet_url(s: str) -> bool {
     let pos: u64 = 0
-    if bloodybird.lib.ascii.starts_with_ci(s, pos, "https://") {
+    if bird.lib.ascii.starts_with_ci(s, pos, "https://") {
         pos += 8
-    } else if bloodybird.lib.ascii.starts_with_ci(s, pos, "http://") {
+    } else if bird.lib.ascii.starts_with_ci(s, pos, "http://") {
         pos += 7
     }
-    if bloodybird.lib.ascii.starts_with_ci(s, pos, "www.") {
+    if bird.lib.ascii.starts_with_ci(s, pos, "www.") {
         pos += 4
     }
-    match bloodybird.lib.ascii.domain_len_at(s, pos) {
+    match bird.lib.ascii.domain_len_at(s, pos) {
         .Some(domain_len) => pos += domain_len,
         .None => return false,
     }
@@ -44,12 +44,12 @@ pub fn looks_like_tweet_url(s: str) -> bool {
     if pos == word_start {
         return false
     }
-    if !bloodybird.lib.ascii.starts_with_ci(s, pos, "/status/") {
+    if !bird.lib.ascii.starts_with_ci(s, pos, "/status/") {
         return false
     }
     pos += 8
     let digit_start: u64 = pos
-    while pos < s.len() && bloodybird.lib.ascii.is_digit(s.byte(pos)) {
+    while pos < s.len() && bird.lib.ascii.is_digit(s.byte(pos)) {
         pos += 1
     }
     pos > digit_start

@@ -1,4 +1,4 @@
-namespace bloodybird.verify.news_merge_model
+namespace bird.verify.news_merge_model
 
 /// Abstract state of the Explore-tab news merge (`merge_news_tabs` in
 /// `lib/twitter_client_news.blood`) over a fixed three-tab script:
@@ -72,16 +72,16 @@ priv fn tab_headlines(tab: u8) -> Vec<str> {
     out
 }
 
-priv fn news_item(headline: str) -> bloodybird.lib.twitter_client_types.NewsItem {
-    bloodybird.lib.twitter_client_types.NewsItem {
+priv fn news_item(headline: str) -> bird.lib.twitter_client_types.NewsItem {
+    bird.lib.twitter_client_types.NewsItem {
         id: headline.clone(),
         headline: headline.clone(),
     }
 }
 
-priv fn tab_news_items(tab: u8) -> Vec<bloodybird.lib.twitter_client_types.NewsItem> {
+priv fn tab_news_items(tab: u8) -> Vec<bird.lib.twitter_client_types.NewsItem> {
     let headlines: Vec<str> = tab_headlines(tab)
-    let out: Vec<bloodybird.lib.twitter_client_types.NewsItem> = []
+    let out: Vec<bird.lib.twitter_client_types.NewsItem> = []
     for i in 0..headlines.len() {
         out.push(news_item(headlines[i].clone()))
     }
@@ -247,7 +247,7 @@ impl verify.Sut<NewsMergeState, NewsMergeAct> for NewsMergeSut {
                 let tab_count: u8 = sut.state.tab_count
                 let count: u8 = sut.state.count
                 let tabs_fetched: u64 = 0
-                let items = bloodybird.lib.twitter_client_news.merge_news_tabs(
+                let items = bird.lib.twitter_client_news.merge_news_tabs(
                     tab_count.to_u64(),
                     count.to_u64(),
                     { idx: u64 => {

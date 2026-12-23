@@ -1,15 +1,15 @@
-namespace bloodybird.lib.twitter_client
+namespace bird.lib.twitter_client
 
-fn valid_options() -> bloodybird.lib.twitter_client_types.TwitterClientOptions {
-    bloodybird.lib.twitter_client_types.TwitterClientOptions { cookies: bloodybird.lib.test_support.valid_cookies() }
+fn valid_options() -> bird.lib.twitter_client_types.TwitterClientOptions {
+    bird.lib.twitter_client_types.TwitterClientOptions { cookies: bird.lib.test_support.valid_cookies() }
 }
 
-fn store() -> bloodybird.lib.runtime_query_ids.QueryIdStore {
-    bloodybird.lib.runtime_query_ids.QueryIdStore.new("/cache/query-ids.json", 60000.0)
+fn store() -> bird.lib.runtime_query_ids.QueryIdStore {
+    bird.lib.runtime_query_ids.QueryIdStore.new("/cache/query-ids.json", 60000.0)
 }
 
-fn overrides() -> bloodybird.data.features.FeatureOverrides {
-    bloodybird.lib.runtime_features.load_feature_overrides_pure(.None, .None)
+fn overrides() -> bird.data.features.FeatureOverrides {
+    bird.lib.runtime_features.load_feature_overrides_pure(.None, .None)
 }
 
 fn header_value(headers: Vec<(str, str)>, name: str) -> Option<str> {
@@ -39,10 +39,10 @@ test "facade: create_client builds a usable client from env and fs" {
 }
 
 test "facade: wrappers delegate to base client" {
-    let st = bloodybird.lib.test_support.fake_state([bloodybird.lib.test_support.ok_reply(200, "{\"user_id\":\"12345\",\"screen_name\":\"tester\",\"name\":\"Test User\"}")])
+    let st = bird.lib.test_support.fake_state([bird.lib.test_support.ok_reply(200, "{\"user_id\":\"12345\",\"screen_name\":\"tester\",\"name\":\"Test User\"}")])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
         let client = match new_with_ids(valid_options(), store(), overrides(), "u", "d") {
             .Ok(c) => c,
             .Err(_) => { assert false; return },
@@ -62,5 +62,5 @@ test "facade: wrappers delegate to base client" {
         assert json_string("x") == "\"x\""
         assert graphql_body("Q", "{}", "{}", .None).contains("\"queryId\":\"Q\"")
     }
-    assert bloodybird.lib.test_support.request_count(handle) == 1
+    assert bird.lib.test_support.request_count(handle) == 1
 }

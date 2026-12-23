@@ -1,4 +1,4 @@
-namespace bloodybird.commands.bookmarks
+namespace bird.commands.bookmarks
 
 // Mirrors src/commands/bookmarks.ts: bookmark timeline with thread expansion, filters,
 // parent inclusion, thread metadata, and chronological sorting.
@@ -10,7 +10,7 @@ fn parse_count(raw: Option<str>, default_value: str) -> Option<i64> {
         },
         .None => default_value.clone(),
     }
-    bloodybird.lib.jsnum.parse_int_prefix(text)
+    bird.lib.jsnum.parse_int_prefix(text)
 }
 
 fn non_empty(value: Option<str>) -> bool {
@@ -27,7 +27,7 @@ fn created_at_key(created_at: Option<str>) -> Option<i64> {
             if raw.len() == 0 {
                 .Some(0)
             } else {
-                bloodybird.lib.date.parse_date_ms(raw)
+                bird.lib.date.parse_date_ms(raw)
             }
         },
         .None => .Some(0),
@@ -36,15 +36,15 @@ fn created_at_key(created_at: Option<str>) -> Option<i64> {
 
 /// Stable ascending sort by `createdAt`. Mirrors the JS comparator: a comparison involving
 /// an invalid date is NaN, which JS sort treats as equal (preserving order).
-fn sort_outs_chronological(outs: Vec<bloodybird.lib.json_out.TweetOut>) -> Vec<bloodybird.lib.json_out.TweetOut> {
-    let out: Vec<bloodybird.lib.json_out.TweetOut> = []
+fn sort_outs_chronological(outs: Vec<bird.lib.json_out.TweetOut>) -> Vec<bird.lib.json_out.TweetOut> {
+    let out: Vec<bird.lib.json_out.TweetOut> = []
     let keys: Vec<Option<i64>> = []
     for i in 0..outs.len() {
         out.push(outs[i].clone())
         keys.push(created_at_key(outs[i].tweet.created_at.clone()))
     }
     for i in 1..out.len() {
-        let key: bloodybird.lib.json_out.TweetOut = out[i].clone()
+        let key: bird.lib.json_out.TweetOut = out[i].clone()
         let key_ms: Option<i64> = keys[i]
         let mut_j: i64 = i.to_i64()
         while mut_j > 0 {
@@ -68,13 +68,13 @@ fn sort_outs_chronological(outs: Vec<bloodybird.lib.json_out.TweetOut>) -> Vec<b
 }
 
 fn fetch_thread(
-    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
-    bookmark: bloodybird.types.tweet.Tweet,
+    mut client: bird.lib.twitter_client_base.TwitterClient,
+    bookmark: bird.types.tweet.Tweet,
     include_raw: bool,
-    mut thread_cache: Map<str, Vec<bloodybird.types.tweet.Tweet>>,
-    mut sink: bloodybird.cli.shared.CliSink,
-    ctx: bloodybird.cli.shared.CliContext,
-) -> Option<Vec<bloodybird.types.tweet.Tweet>> needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    mut thread_cache: Map<str, Vec<bird.types.tweet.Tweet>>,
+    mut sink: bird.cli.shared.CliSink,
+    ctx: bird.cli.shared.CliContext,
+) -> Option<Vec<bird.types.tweet.Tweet>> needs { bird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
     let cached_key: str = match bookmark.conversation_id.clone() {
         .Some(c) => c,
         .None => bookmark.id.clone(),
@@ -83,13 +83,13 @@ fn fetch_thread(
         .Some(cached) => return .Some(cached),
         .None => (),
     }
-    let thread_result: bloodybird.lib.twitter_client_types.SearchResult = bloodybird.lib.twitter_client_tweet_detail.get_thread(
+    let thread_result: bird.lib.twitter_client_types.SearchResult = bird.lib.twitter_client_tweet_detail.get_thread(
         mut client,
         bookmark.id.clone(),
-        bloodybird.lib.twitter_client_types.TweetFetchOptions { include_raw },
+        bird.lib.twitter_client_types.TweetFetchOptions { include_raw },
     )
     if !thread_result.success {
-        sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Warn)}Failed to expand thread for ${bookmark.id}: ${thread_result.error ?? "Unknown error"}")
+        sink.err_line("${ctx.p(bird.lib.output.StatusKind.Warn)}Failed to expand thread for ${bookmark.id}: ${thread_result.error ?? "Unknown error"}")
         return .None
     }
     let root_key: str = if thread_result.tweets.len() > 0 {
@@ -105,20 +105,20 @@ fn fetch_thread(
 }
 
 pub fn run_bookmarks(
-    parsed: bloodybird.cli.program.ParsedCommand,
-    ctx: bloodybird.cli.shared.CliContext,
-    mut sink: bloodybird.cli.shared.CliSink,
-) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random, bloodybird.lib.transport.Transport, bloodybird.lib.cookies.BrowserCookieProvider } {
+    parsed: bird.cli.program.ParsedCommand,
+    ctx: bird.cli.shared.CliContext,
+    mut sink: bird.cli.shared.CliSink,
+) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random, bird.lib.transport.Transport, bird.lib.cookies.BrowserCookieProvider } {
     let timeout_ms: Option<f64> = ctx.resolve_timeout_from_options(parsed.value("timeout"))
     let count: Option<i64> = parse_count(parsed.value("count"), "20")
-    let pagination: bloodybird.cli.pagination.PaginationFlags = match bloodybird.cli.pagination.parse_pagination_flags(
-        bloodybird.cli.pagination.PaginationCmdOpts {
+    let pagination: bird.cli.pagination.PaginationFlags = match bird.cli.pagination.parse_pagination_flags(
+        bird.cli.pagination.PaginationCmdOpts {
             all: parsed.flag("all"),
             max_pages: parsed.value("max_pages"),
             cursor: parsed.value("cursor"),
             delay: .None,
         },
-        bloodybird.cli.pagination.PaginationFlagsOptions {
+        bird.cli.pagination.PaginationFlagsOptions {
             max_pages_implies_pagination: false,
             default_delay_ms: 1000,
             include_delay: false,
@@ -126,21 +126,21 @@ pub fn run_bookmarks(
     ) {
         .Ok(p) => p,
         .Err(e) => {
-            sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}${e}")
+            sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}${e}")
             return 1
         },
     }
-    let creds: bloodybird.lib.cookies.CookieExtractionResult = match bloodybird.cli.shared.resolve_credentials_and_warn(parsed.clone(), ctx.clone(), mut sink) {
+    let creds: bird.lib.cookies.CookieExtractionResult = match bird.cli.shared.resolve_credentials_and_warn(parsed.clone(), ctx.clone(), mut sink) {
         .Some(found) => found,
         .None => return 1,
     }
-    if !bloodybird.cli.shared.cookies_complete(creds.cookies.clone()) {
-        sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}Missing required credentials")
+    if !bird.cli.shared.cookies_complete(creds.cookies.clone()) {
+        sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}Missing required credentials")
         return 1
     }
     let use_pagination: bool = pagination.use_pagination
     if pagination.max_pages is .Some(_) && !use_pagination {
-        sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}--max-pages requires --all or --cursor.")
+        sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}--max-pages requires --all or --cursor.")
         return 1
     }
     let count_u64: u64 = match count {
@@ -150,13 +150,13 @@ pub fn run_bookmarks(
         .None => 0,
     }
     if !use_pagination && count_u64 == 0 {
-        sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}Invalid --count. Expected a positive integer.")
+        sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}Invalid --count. Expected a positive integer.")
         return 1
     }
-    let client: bloodybird.lib.twitter_client_base.TwitterClient = match ctx.create_client(creds.cookies.clone(), timeout_ms, .None) {
+    let client: bird.lib.twitter_client_base.TwitterClient = match ctx.create_client(creds.cookies.clone(), timeout_ms, .None) {
         .Ok(c) => c,
         .Err(e) => {
-            sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}${e}")
+            sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}${e}")
             return 1
         },
     }
@@ -166,10 +166,10 @@ pub fn run_bookmarks(
             if raw.len() == 0 {
                 .None
             } else {
-                match bloodybird.lib.extract_bookmark_folder_id.extract_bookmark_folder_id(raw) {
+                match bird.lib.extract_bookmark_folder_id.extract_bookmark_folder_id(raw) {
                     .Some(id) => .Some(id),
                     .None => {
-                        sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}Invalid --folder-id. Expected numeric ID or https://x.com/i/bookmarks/<id>.")
+                        sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}Invalid --folder-id. Expected numeric ID or https://x.com/i/bookmarks/<id>.")
                         return 1
                     },
                 }
@@ -177,32 +177,32 @@ pub fn run_bookmarks(
         },
     }
     let include_raw: bool = parsed.flag("json_full")
-    let result: bloodybird.lib.twitter_client_types.SearchResult = match folder_id.clone() {
+    let result: bird.lib.twitter_client_types.SearchResult = match folder_id.clone() {
         .Some(fid) => {
             if use_pagination {
-                bloodybird.lib.twitter_client_timelines.get_all_bookmark_folder_timeline(mut client, fid, bloodybird.lib.twitter_client_types.TimelinePaginationOptions {
+                bird.lib.twitter_client_timelines.get_all_bookmark_folder_timeline(mut client, fid, bird.lib.twitter_client_types.TimelinePaginationOptions {
                     include_raw,
                     max_pages: pagination.max_pages,
                     cursor: pagination.cursor.clone(),
                 })
             } else {
-                bloodybird.lib.twitter_client_timelines.get_bookmark_folder_timeline(mut client, fid, count_u64, bloodybird.lib.twitter_client_types.TimelineFetchOptions { include_raw })
+                bird.lib.twitter_client_timelines.get_bookmark_folder_timeline(mut client, fid, count_u64, bird.lib.twitter_client_types.TimelineFetchOptions { include_raw })
             }
         },
         .None => {
             if use_pagination {
-                bloodybird.lib.twitter_client_timelines.get_all_bookmarks(mut client, bloodybird.lib.twitter_client_types.TimelinePaginationOptions {
+                bird.lib.twitter_client_timelines.get_all_bookmarks(mut client, bird.lib.twitter_client_types.TimelinePaginationOptions {
                     include_raw,
                     max_pages: pagination.max_pages,
                     cursor: pagination.cursor.clone(),
                 })
             } else {
-                bloodybird.lib.twitter_client_timelines.get_bookmarks(mut client, count_u64, bloodybird.lib.twitter_client_types.TimelineFetchOptions { include_raw })
+                bird.lib.twitter_client_timelines.get_bookmarks(mut client, count_u64, bird.lib.twitter_client_types.TimelineFetchOptions { include_raw })
             }
         },
     }
     if !result.success {
-        sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}Failed to fetch bookmarks: ${result.error ?? ""}")
+        sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}Failed to fetch bookmarks: ${result.error ?? ""}")
         return 1
     }
     let author_chain_flag: bool = parsed.flag("author_chain")
@@ -210,27 +210,27 @@ pub fn run_bookmarks(
     let full_chain_flag: bool = parsed.flag("full_chain_only")
     let include_ancestor_branches_flag: bool = parsed.flag("include_ancestor_branches")
     if author_chain_flag && (author_only_flag || full_chain_flag) {
-        sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Warn)}--author-chain already limits to the connected self-reply chain; other chain filters are redundant.")
+        sink.err_line("${ctx.p(bird.lib.output.StatusKind.Warn)}--author-chain already limits to the connected self-reply chain; other chain filters are redundant.")
     }
     if include_ancestor_branches_flag && !full_chain_flag {
-        sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Warn)}--include-ancestor-branches only applies with --full-chain-only.")
+        sink.err_line("${ctx.p(bird.lib.output.StatusKind.Warn)}--include-ancestor-branches only applies with --full-chain-only.")
     }
-    let bookmarks: Vec<bloodybird.types.tweet.Tweet> = result.tweets.clone()
+    let bookmarks: Vec<bird.types.tweet.Tweet> = result.tweets.clone()
     let empty_message: str = match folder_id {
         .Some(_) => "No bookmarks found in folder.",
         .None => "No bookmarks found.",
     }
     let is_json: bool = parsed.flag("json") || parsed.flag("json_full")
     if bookmarks.len() == 0 {
-        bloodybird.cli.render.print_tweets_result(mut sink, result.clone(), ctx.clone(), bloodybird.cli.render.PrintTweetsResultOptions {
+        bird.cli.render.print_tweets_result(mut sink, result.clone(), ctx.clone(), bird.cli.render.PrintTweetsResultOptions {
             json: is_json,
             use_pagination,
             empty_message: empty_message.clone(),
         })
         return 0
     }
-    let expanded_results: Vec<bloodybird.types.tweet.Tweet> = []
-    let thread_cache: Map<str, Vec<bloodybird.types.tweet.Tweet>> = Map.new()
+    let expanded_results: Vec<bird.types.tweet.Tweet> = []
+    let thread_cache: Map<str, Vec<bird.types.tweet.Tweet>> = Map.new()
     let include_meta: bool = parsed.flag("thread_meta")
     let include_parent: bool = parsed.flag("include_parent")
     let expand_root_only: bool = parsed.flag("expand_root_only")
@@ -239,9 +239,9 @@ pub fn run_bookmarks(
     let should_attempt_expand: bool = expand_root_only || author_chain_flag || author_only_flag || full_chain_flag
     let should_fetch_thread: bool = should_attempt_expand || include_meta
     for index in 0..bookmarks.len() {
-        let bookmark: bloodybird.types.tweet.Tweet = bookmarks[index].clone()
+        let bookmark: bird.types.tweet.Tweet = bookmarks[index].clone()
         let is_root: bool = !non_empty(bookmark.in_reply_to_status_id.clone())
-        let thread_tweets: Option<Vec<bloodybird.types.tweet.Tweet>> = .None
+        let thread_tweets: Option<Vec<bird.types.tweet.Tweet>> = .None
         if should_fetch_thread {
             if !expand_root_only || is_root || include_meta {
                 if index > 0 {
@@ -250,7 +250,7 @@ pub fn run_bookmarks(
                 thread_tweets = fetch_thread(mut client, bookmark.clone(), include_raw, mut thread_cache, mut sink, ctx)
             }
         }
-        let output_tweets: Vec<bloodybird.types.tweet.Tweet> = []
+        let output_tweets: Vec<bird.types.tweet.Tweet> = []
         output_tweets.push(bookmark.clone())
         if should_attempt_expand {
             if expand_root_only && !is_root {
@@ -261,18 +261,18 @@ pub fn run_bookmarks(
                     .Some(tt) => {
                         if author_chain_flag {
                             output_tweets.clear()
-                            let filtered: Vec<bloodybird.types.tweet.Tweet> = bloodybird.lib.thread_filters.filter_author_chain(tt, bookmark.clone())
+                            let filtered: Vec<bird.types.tweet.Tweet> = bird.lib.thread_filters.filter_author_chain(tt, bookmark.clone())
                             for t in 0..filtered.len() {
                                 output_tweets.push(filtered[t].clone())
                             }
                         } else {
-                            let base: Vec<bloodybird.types.tweet.Tweet> = if full_chain_flag {
-                                bloodybird.lib.thread_filters.filter_full_chain(tt, bookmark.clone(), bloodybird.lib.thread_filters.FullChainOptions { include_ancestor_branches })
+                            let base: Vec<bird.types.tweet.Tweet> = if full_chain_flag {
+                                bird.lib.thread_filters.filter_full_chain(tt, bookmark.clone(), bird.lib.thread_filters.FullChainOptions { include_ancestor_branches })
                             } else {
                                 tt
                             }
-                            let after_author: Vec<bloodybird.types.tweet.Tweet> = if author_only_flag {
-                                bloodybird.lib.thread_filters.filter_author_only(base, bookmark.clone())
+                            let after_author: Vec<bird.types.tweet.Tweet> = if author_only_flag {
+                                bird.lib.thread_filters.filter_author_only(base, bookmark.clone())
                             } else {
                                 base
                             }
@@ -298,9 +298,9 @@ pub fn run_bookmarks(
                 found
             }
             if !already_included {
-                let parent_from_thread: Option<bloodybird.types.tweet.Tweet> = match thread_tweets.clone() {
+                let parent_from_thread: Option<bird.types.tweet.Tweet> = match thread_tweets.clone() {
                     .Some(tt) => {
-                        let found: Option<bloodybird.types.tweet.Tweet> = .None
+                        let found: Option<bird.types.tweet.Tweet> = .None
                         for i in 0..tt.len() {
                             if tt[i].id == parent_id {
                                 found = .Some(tt[i].clone())
@@ -314,10 +314,10 @@ pub fn run_bookmarks(
                 match parent_from_thread {
                     .Some(parent) => expanded_results.push(parent),
                     .None => {
-                        let parent_result: bloodybird.lib.twitter_client_types.GetTweetResult = bloodybird.lib.twitter_client_tweet_detail.get_tweet(
+                        let parent_result: bird.lib.twitter_client_types.GetTweetResult = bird.lib.twitter_client_tweet_detail.get_tweet(
                             mut client,
                             parent_id,
-                            bloodybird.lib.twitter_client_types.TweetFetchOptions { include_raw },
+                            bird.lib.twitter_client_types.TweetFetchOptions { include_raw },
                         )
                         if parent_result.success && parent_result.tweet is .Some(_) {
                             match parent_result.tweet {
@@ -333,46 +333,46 @@ pub fn run_bookmarks(
             expanded_results.push(output_tweets[i].clone())
         }
     }
-    let final_results: Vec<bloodybird.lib.json_out.TweetOut> = []
+    let final_results: Vec<bird.lib.json_out.TweetOut> = []
     if include_meta {
         for i in 0..expanded_results.len() {
-            let tweet: bloodybird.types.tweet.Tweet = expanded_results[i].clone()
+            let tweet: bird.types.tweet.Tweet = expanded_results[i].clone()
             let cache_key: str = match tweet.conversation_id.clone() {
                 .Some(c) => c,
                 .None => tweet.id.clone(),
             }
-            let conversation_tweets: Vec<bloodybird.types.tweet.Tweet> = match thread_cache.get_cloned(cache_key) {
+            let conversation_tweets: Vec<bird.types.tweet.Tweet> = match thread_cache.get_cloned(cache_key) {
                 .Some(list) => list,
                 .None => {
-                    let single: Vec<bloodybird.types.tweet.Tweet> = []
+                    let single: Vec<bird.types.tweet.Tweet> = []
                     single.push(tweet.clone())
                     single
                 },
             }
-            let meta: bloodybird.types.tweet.TweetWithMeta = bloodybird.lib.thread_filters.add_thread_metadata(tweet, conversation_tweets)
-            final_results.push(bloodybird.lib.json_out.TweetOut { tweet: meta.tweet.clone(), meta: .Some(meta) })
+            let meta: bird.types.tweet.TweetWithMeta = bird.lib.thread_filters.add_thread_metadata(tweet, conversation_tweets)
+            final_results.push(bird.lib.json_out.TweetOut { tweet: meta.tweet.clone(), meta: .Some(meta) })
         }
     } else {
         for i in 0..expanded_results.len() {
-            final_results.push(bloodybird.lib.json_out.TweetOut.plain(expanded_results[i].clone()))
+            final_results.push(bird.lib.json_out.TweetOut.plain(expanded_results[i].clone()))
         }
     }
-    let unique_map: Map<str, bloodybird.lib.json_out.TweetOut> = Map.new()
+    let unique_map: Map<str, bird.lib.json_out.TweetOut> = Map.new()
     for i in 0..final_results.len() {
-        let out: bloodybird.lib.json_out.TweetOut = final_results[i].clone()
+        let out: bird.lib.json_out.TweetOut = final_results[i].clone()
         unique_map.insert(out.tweet.id.clone(), out)
     }
-    let unique_tweets: Vec<bloodybird.lib.json_out.TweetOut> = []
-    let entries: Vec<(str, bloodybird.lib.json_out.TweetOut)> = unique_map.entries()
+    let unique_tweets: Vec<bird.lib.json_out.TweetOut> = []
+    let entries: Vec<(str, bird.lib.json_out.TweetOut)> = unique_map.entries()
     for i in 0..entries.len() {
         unique_tweets.push(entries[i].1.clone())
     }
-    let final_tweets: Vec<bloodybird.lib.json_out.TweetOut> = if use_chronological_sort {
+    let final_tweets: Vec<bird.lib.json_out.TweetOut> = if use_chronological_sort {
         sort_outs_chronological(unique_tweets)
     } else {
         unique_tweets
     }
-    bloodybird.cli.render.print_tweet_outs_result(mut sink, final_tweets, result.next_cursor, ctx.clone(), bloodybird.cli.render.PrintTweetsResultOptions {
+    bird.cli.render.print_tweet_outs_result(mut sink, final_tweets, result.next_cursor, ctx.clone(), bird.cli.render.PrintTweetsResultOptions {
         json: is_json,
         use_pagination,
         empty_message,

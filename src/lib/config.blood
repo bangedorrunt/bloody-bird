@@ -1,4 +1,4 @@
-namespace bloodybird.lib.config
+namespace bird.lib.config
 
 /// Browser cookie source accepted by `--cookie-source` and config.
 @derive(Copy, Eq)
@@ -65,29 +65,29 @@ pub struct ResolvedCredentialOptions {
     pub cookie_timeout_ms: Option<f64>
 }
 
-fn str_field(v: bloodybird.lib.json5.Value, key: str) -> Option<str> {
-    match bloodybird.lib.json5.Value.object_get(v, key) {
-        .Some(bloodybird.lib.json5.Value.Str(s)) => .Some(s),
+fn str_field(v: bird.lib.json5.Value, key: str) -> Option<str> {
+    match bird.lib.json5.Value.object_get(v, key) {
+        .Some(bird.lib.json5.Value.Str(s)) => .Some(s),
         _ => .None,
     }
 }
 
-fn number_field(v: bloodybird.lib.json5.Value, key: str) -> Option<f64> {
-    match bloodybird.lib.json5.Value.object_get(v, key) {
-        .Some(bloodybird.lib.json5.Value.Number(n)) => .Some(n),
-        .Some(bloodybird.lib.json5.Value.Str(s)) => bloodybird.lib.jsnum.parse_number(s),
+fn number_field(v: bird.lib.json5.Value, key: str) -> Option<f64> {
+    match bird.lib.json5.Value.object_get(v, key) {
+        .Some(bird.lib.json5.Value.Number(n)) => .Some(n),
+        .Some(bird.lib.json5.Value.Str(s)) => bird.lib.jsnum.parse_number(s),
         _ => .None,
     }
 }
 
-fn cookie_source_field(v: bloodybird.lib.json5.Value) -> Option<CookieSourceSpec> {
-    match bloodybird.lib.json5.Value.object_get(v, "cookieSource") {
-        .Some(bloodybird.lib.json5.Value.Str(s)) => .Some(CookieSourceSpec.Single(s)),
-        .Some(bloodybird.lib.json5.Value.Array(items)) => {
+fn cookie_source_field(v: bird.lib.json5.Value) -> Option<CookieSourceSpec> {
+    match bird.lib.json5.Value.object_get(v, "cookieSource") {
+        .Some(bird.lib.json5.Value.Str(s)) => .Some(CookieSourceSpec.Single(s)),
+        .Some(bird.lib.json5.Value.Array(items)) => {
             let out: Vec<str> = []
             for i in 0..items.len() {
                 match items[i] {
-                    bloodybird.lib.json5.Value.Str(s) => out.push(s.clone()),
+                    bird.lib.json5.Value.Str(s) => out.push(s.clone()),
                     _ => (),
                 }
             }
@@ -103,9 +103,9 @@ fn cookie_source_field(v: bloodybird.lib.json5.Value) -> Option<CookieSourceSpec
 
 /// Converts a parsed JSON5 value into a `BirdConfig`. Non-object roots and wrong-typed
 /// fields are ignored (matching the TS cast-then-use behavior).
-pub fn config_from_value(v: bloodybird.lib.json5.Value) -> BirdConfig {
+pub fn config_from_value(v: bird.lib.json5.Value) -> BirdConfig {
     match v {
-        bloodybird.lib.json5.Value.Object(_) => BirdConfig {
+        bird.lib.json5.Value.Object(_) => BirdConfig {
             chrome_profile: str_field(v, "chromeProfile"),
             chrome_profile_dir: str_field(v, "chromeProfileDir"),
             firefox_profile: str_field(v, "firefoxProfile"),
@@ -120,10 +120,10 @@ pub fn config_from_value(v: bloodybird.lib.json5.Value) -> BirdConfig {
 
 /// Parses one JSON5 config file's text.
 pub fn parse_config(raw: str) -> Result<BirdConfig, ConfigError> {
-    match bloodybird.lib.json5.parse(raw) {
+    match bird.lib.json5.parse(raw) {
         .Ok(v) => .Ok(config_from_value(v)),
         .Err(e) => .Err(ConfigError.Parse {
-            message: bloodybird.lib.json5.reference_message(raw, e.position),
+            message: bird.lib.json5.reference_message(raw, e.position),
             position: e.position,
         }),
     }
@@ -363,7 +363,7 @@ pub fn resolve_timeout_ms(option: Option<str>, config_value: Option<f64>, env_va
     match option {
         .Some(s) => {
             if s.len() > 0 {
-                match bloodybird.lib.jsnum.parse_number(s) {
+                match bird.lib.jsnum.parse_number(s) {
                     .Some(n) => {
                         if std.f64.is_finite(n) && n > 0.0 {
                             return .Some(n)
@@ -386,7 +386,7 @@ pub fn resolve_timeout_ms(option: Option<str>, config_value: Option<f64>, env_va
     match env_value {
         .Some(s) => {
             if s.len() > 0 {
-                match bloodybird.lib.jsnum.parse_number(s) {
+                match bird.lib.jsnum.parse_number(s) {
                     .Some(n) => {
                         if std.f64.is_finite(n) && n > 0.0 {
                             return .Some(n)
@@ -407,7 +407,7 @@ pub fn resolve_quote_depth(option: Option<str>, config_value: Option<f64>, env_v
     match option {
         .Some(s) => {
             if s.len() > 0 {
-                match bloodybird.lib.jsnum.parse_int_prefix(s) {
+                match bird.lib.jsnum.parse_int_prefix(s) {
                     .Some(v) => {
                         if v >= 0 {
                             return .Some(v)
@@ -430,7 +430,7 @@ pub fn resolve_quote_depth(option: Option<str>, config_value: Option<f64>, env_v
     match env_value {
         .Some(s) => {
             if s.len() > 0 {
-                match bloodybird.lib.jsnum.parse_int_prefix(s) {
+                match bird.lib.jsnum.parse_int_prefix(s) {
                     .Some(v) => {
                         if v >= 0 {
                             return .Some(v)

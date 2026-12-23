@@ -1,4 +1,4 @@
-namespace bloodybird.verify.browser_cookie_model
+namespace bird.verify.browser_cookie_model
 
 /// Abstract state of browser cookie extraction (`BrowserCookieProvider.Live` and the pure
 /// helpers in `lib/cookies.blood`): source selection, profile resolution, DB read, keychain,
@@ -417,8 +417,8 @@ impl verify.Model<BrowserCookieState, BrowserCookieAct> for BrowserCookieModel {
 
 pub struct BrowserCookieSut {
     pub state: BrowserCookieState,
-    pub provider: Option<bloodybird.lib.cookies.BrowserCookieResult>,
-    pub resolved: Option<bloodybird.lib.cookies.CookieExtractionResult>,
+    pub provider: Option<bird.lib.cookies.BrowserCookieResult>,
+    pub resolved: Option<bird.lib.cookies.CookieExtractionResult>,
 }
 
 priv fn new_sut() -> BrowserCookieSut {
@@ -513,8 +513,8 @@ priv fn hex_bytes(s: str) -> Vec<u8> {
     out
 }
 
-priv fn chrome_plain(name: str, value: str, host: str, expires: i64) -> bloodybird.lib.cookies.ChromeRow {
-    bloodybird.lib.cookies.ChromeRow {
+priv fn chrome_plain(name: str, value: str, host: str, expires: i64) -> bird.lib.cookies.ChromeRow {
+    bird.lib.cookies.ChromeRow {
         name: .Some(name.clone()),
         value: .Some(value.clone()),
         host_key: .Some(host.clone()),
@@ -526,8 +526,8 @@ priv fn chrome_plain(name: str, value: str, host: str, expires: i64) -> bloodybi
     }
 }
 
-priv fn chrome_enc(name: str, hex: str, host: str) -> bloodybird.lib.cookies.ChromeRow {
-    bloodybird.lib.cookies.ChromeRow {
+priv fn chrome_enc(name: str, hex: str, host: str) -> bird.lib.cookies.ChromeRow {
+    bird.lib.cookies.ChromeRow {
         name: .Some(name.clone()),
         value: .Some(""),
         host_key: .Some(host.clone()),
@@ -539,8 +539,8 @@ priv fn chrome_enc(name: str, hex: str, host: str) -> bloodybird.lib.cookies.Chr
     }
 }
 
-priv fn chrome_unsupported(name: str) -> bloodybird.lib.cookies.ChromeRow {
-    bloodybird.lib.cookies.ChromeRow {
+priv fn chrome_unsupported(name: str) -> bird.lib.cookies.ChromeRow {
+    bird.lib.cookies.ChromeRow {
         name: .Some(name.clone()),
         value: .Some(""),
         host_key: .Some(".x.com"),
@@ -552,12 +552,12 @@ priv fn chrome_unsupported(name: str) -> bloodybird.lib.cookies.ChromeRow {
     }
 }
 
-priv fn chrome_rows_for(mode: u8, brave: bool) -> Vec<bloodybird.lib.cookies.ChromeRow> {
+priv fn chrome_rows_for(mode: u8, brave: bool) -> Vec<bird.lib.cookies.ChromeRow> {
     let auth_v10: str = if brave { "763130b373c15051a0e0db9c7f5126386bf8a6" } else { "76313031b54c1f0f2166ec52139fd9712b061b5c01d4695daef00364a6d78f86134010" }
     let ct0_v10: str = if brave { "7631308051f74ad869aacc4b3fd4d11bed3af7" } else { "763130ef338d88093670e4a11c9f5fbd61eea5" }
     let auth_hash: str = if brave { "763130e060a45a0c4c7e178c23a6bc39291b7bca97bd58a149744805b9e03782aacbc2ee41f7152d827b3bca63dbe35c5aec44" } else { "7631304db44c4f3dc65e1b76a9faec2623dd3af8308d44f6a30179db5b36a3b3dc413b0d7f52a9b989c8526bce3cba5550347f" }
     let ct0_hash: str = if brave { "763130e060a45a0c4c7e178c23a6bc39291b7bca97bd58a149744805b9e03782aacbc289c282109a1e9e34a8686fdd30a8f28c" } else { "7631304db44c4f3dc65e1b76a9faec2623dd3af8308d44f6a30179db5b36a3b3dc413bb9f8ce851c4463c21f5bf7bfe23b2c80" }
-    let rows: Vec<bloodybird.lib.cookies.ChromeRow> = []
+    let rows: Vec<bird.lib.cookies.ChromeRow> = []
     match mode {
         0u8 => (),
         1u8 => {
@@ -600,8 +600,8 @@ priv fn chrome_rows_for(mode: u8, brave: bool) -> Vec<bloodybird.lib.cookies.Chr
     rows
 }
 
-priv fn firefox_row(name: str, value: str, host: str, expiry: i64) -> bloodybird.lib.cookies.FirefoxRow {
-    bloodybird.lib.cookies.FirefoxRow {
+priv fn firefox_row(name: str, value: str, host: str, expiry: i64) -> bird.lib.cookies.FirefoxRow {
+    bird.lib.cookies.FirefoxRow {
         name: .Some(name.clone()),
         value: .Some(value.clone()),
         host: .Some(host.clone()),
@@ -610,8 +610,8 @@ priv fn firefox_row(name: str, value: str, host: str, expiry: i64) -> bloodybird
     }
 }
 
-priv fn firefox_rows_for(mode: u8) -> Vec<bloodybird.lib.cookies.FirefoxRow> {
-    let rows: Vec<bloodybird.lib.cookies.FirefoxRow> = []
+priv fn firefox_rows_for(mode: u8) -> Vec<bird.lib.cookies.FirefoxRow> {
+    let rows: Vec<bird.lib.cookies.FirefoxRow> = []
     match mode {
         0u8 => (),
         1u8 => {
@@ -638,19 +638,19 @@ priv fn firefox_rows_for(mode: u8) -> Vec<bloodybird.lib.cookies.FirefoxRow> {
     rows
 }
 
-priv fn fake_keychain_for(state: u8) -> bloodybird.lib.cookies.FakeKeychain {
+priv fn fake_keychain_for(state: u8) -> bird.lib.cookies.FakeKeychain {
     match state {
-        0u8 => bloodybird.lib.cookies.FakeKeychain {
-            chrome: bloodybird.lib.cookies.KeychainResult { ok: true, password: "secret", error: "" },
-            brave: bloodybird.lib.cookies.KeychainResult { ok: true, password: "brave-secret", error: "" },
+        0u8 => bird.lib.cookies.FakeKeychain {
+            chrome: bird.lib.cookies.KeychainResult { ok: true, password: "secret", error: "" },
+            brave: bird.lib.cookies.KeychainResult { ok: true, password: "brave-secret", error: "" },
         },
-        1u8 => bloodybird.lib.cookies.FakeKeychain {
-            chrome: bloodybird.lib.cookies.KeychainResult { ok: false, password: "", error: "denied" },
-            brave: bloodybird.lib.cookies.KeychainResult { ok: false, password: "", error: "denied" },
+        1u8 => bird.lib.cookies.FakeKeychain {
+            chrome: bird.lib.cookies.KeychainResult { ok: false, password: "", error: "denied" },
+            brave: bird.lib.cookies.KeychainResult { ok: false, password: "", error: "denied" },
         },
-        _ => bloodybird.lib.cookies.FakeKeychain {
-            chrome: bloodybird.lib.cookies.KeychainResult { ok: true, password: "   ", error: "" },
-            brave: bloodybird.lib.cookies.KeychainResult { ok: true, password: "   ", error: "" },
+        _ => bird.lib.cookies.FakeKeychain {
+            chrome: bird.lib.cookies.KeychainResult { ok: true, password: "   ", error: "" },
+            brave: bird.lib.cookies.KeychainResult { ok: true, password: "   ", error: "" },
         },
     }
 }
@@ -671,17 +671,17 @@ priv fn firefox_profile_for(mode: u8) -> Option<str> {
     }
 }
 
-priv fn run_safari(db_state: u8) -> (bloodybird.lib.cookies.BrowserCookieResult, bloodybird.lib.cookies.CookieExtractionResult) {
+priv fn run_safari(db_state: u8) -> (bird.lib.cookies.BrowserCookieResult, bird.lib.cookies.CookieExtractionResult) {
     let bytes: Vec<u8> = safari_fixture(db_state)
     let file: Option<Result<Vec<u8>, str>> = if db_state == 0u8 { .None } else { .Some(.Ok(bytes)) }
-    let provider: bloodybird.lib.cookies.BrowserCookieResult = bloodybird.lib.cookies.extract_safari_with(file, 1_700_000_000)
-    let resolved = bloodybird.lib.cookies.read_twitter_cookies_from_browser_pure(
-        bloodybird.lib.config.CookieSource.Safari, .None, .None, provider.clone(),
+    let provider: bird.lib.cookies.BrowserCookieResult = bird.lib.cookies.extract_safari_with(file, 1_700_000_000)
+    let resolved = bird.lib.cookies.read_twitter_cookies_from_browser_pure(
+        bird.lib.config.CookieSource.Safari, .None, .None, provider.clone(),
     )
     (provider, resolved)
 }
 
-priv fn run_chrome(s: BrowserCookieState) -> (bloodybird.lib.cookies.BrowserCookieResult, bloodybird.lib.cookies.CookieExtractionResult) {
+priv fn run_chrome(s: BrowserCookieState) -> (bird.lib.cookies.BrowserCookieResult, bird.lib.cookies.CookieExtractionResult) {
     let root: str = if s.brave {
         "/home/u/Library/Application Support/BraveSoftware/Brave-Browser"
     } else {
@@ -696,37 +696,37 @@ priv fn run_chrome(s: BrowserCookieState) -> (bloodybird.lib.cookies.BrowserCook
             .None => "/custom/profile/Cookies",
         },
     }
-    let db_path: Option<str> = bloodybird.lib.cookies.resolve_chrome_cookies_db(
+    let db_path: Option<str> = bird.lib.cookies.resolve_chrome_cookies_db(
         "/home/u",
         "/work",
         profile.clone(),
         { p => if s.db_state == 0u8 { false } else { p == expected.clone() } },
         { _p => false },
     )
-    let target: bloodybird.lib.cookies.KeychainTarget = match db_path.clone() {
-        .Some(p) => bloodybird.lib.cookies.keychain_target_for_db(p),
-        .None => bloodybird.lib.cookies.KeychainTarget { account: "Chrome", service: "Chrome Safe Storage", label: "Chrome Safe Storage" },
+    let target: bird.lib.cookies.KeychainTarget = match db_path.clone() {
+        .Some(p) => bird.lib.cookies.keychain_target_for_db(p),
+        .None => bird.lib.cookies.KeychainTarget { account: "Chrome", service: "Chrome Safe Storage", label: "Chrome Safe Storage" },
     }
-    let keychain: bloodybird.lib.cookies.KeychainResult = provide { bloodybird.lib.cookies.KeychainProvider.Fake(fake_keychain_for(s.keychain_state)) } {
-        bloodybird.lib.cookies.read_keychain_first(target.account.clone(), [target.service.clone()], 3000, target.label.clone())
+    let keychain: bird.lib.cookies.KeychainResult = provide { bird.lib.cookies.KeychainProvider.Fake(fake_keychain_for(s.keychain_state)) } {
+        bird.lib.cookies.read_keychain_first(target.account.clone(), [target.service.clone()], 3000, target.label.clone())
     }
-    let rows: Vec<bloodybird.lib.cookies.ChromeRow> = chrome_rows_for(s.rows_mode, s.brave)
+    let rows: Vec<bird.lib.cookies.ChromeRow> = chrome_rows_for(s.rows_mode, s.brave)
     let meta_version: i64 = if s.rows_mode == 9u8 { 24 } else { 23 }
     let rows_error: Option<str> = if s.db_state == 2u8 {
         .Some("bsqlite failed reading Chrome cookies (requires modern Chromium, e.g. Chrome >= 100): boom")
     } else {
         .None
     }
-    let provider: bloodybird.lib.cookies.BrowserCookieResult = bloodybird.lib.cookies.extract_chrome_with(
+    let provider: bird.lib.cookies.BrowserCookieResult = bird.lib.cookies.extract_chrome_with(
         db_path, keychain, meta_version, rows, rows_error, 1_700_000_000,
     )
-    let resolved = bloodybird.lib.cookies.read_twitter_cookies_from_browser_pure(
-        bloodybird.lib.config.CookieSource.Chrome, profile, .None, provider.clone(),
+    let resolved = bird.lib.cookies.read_twitter_cookies_from_browser_pure(
+        bird.lib.config.CookieSource.Chrome, profile, .None, provider.clone(),
     )
     (provider, resolved)
 }
 
-priv fn run_firefox(s: BrowserCookieState) -> (bloodybird.lib.cookies.BrowserCookieResult, bloodybird.lib.cookies.CookieExtractionResult) {
+priv fn run_firefox(s: BrowserCookieState) -> (bird.lib.cookies.BrowserCookieResult, bird.lib.cookies.CookieExtractionResult) {
     let root: str = "/home/u/Library/Application Support/Firefox/Profiles"
     let profile: Option<str> = firefox_profile_for(s.profile_mode)
     let expected: str = match s.profile_mode {
@@ -734,23 +734,23 @@ priv fn run_firefox(s: BrowserCookieState) -> (bloodybird.lib.cookies.BrowserCoo
         1u8 => std.path.join(std.path.join(root.clone(), "named.profile"), "cookies.sqlite"),
         _ => "/custom/firefox/cookies.sqlite",
     }
-    let db_path: Option<str> = bloodybird.lib.cookies.resolve_firefox_cookies_db(
+    let db_path: Option<str> = bird.lib.cookies.resolve_firefox_cookies_db(
         "/home/u",
         profile.clone(),
         { p => if s.db_state == 0u8 { false } else { p == expected.clone() || p == root.clone() } },
         { p => if p == root.clone() { ["abc.default-release"] } else { [] } },
     )
-    let rows: Vec<bloodybird.lib.cookies.FirefoxRow> = firefox_rows_for(s.rows_mode)
+    let rows: Vec<bird.lib.cookies.FirefoxRow> = firefox_rows_for(s.rows_mode)
     let rows_error: Option<str> = if s.db_state == 2u8 {
         .Some("bsqlite failed reading Firefox cookies: boom")
     } else {
         .None
     }
-    let provider: bloodybird.lib.cookies.BrowserCookieResult = bloodybird.lib.cookies.extract_firefox_with(
+    let provider: bird.lib.cookies.BrowserCookieResult = bird.lib.cookies.extract_firefox_with(
         db_path, rows, rows_error, 1_700_000_000,
     )
-    let resolved = bloodybird.lib.cookies.read_twitter_cookies_from_browser_pure(
-        bloodybird.lib.config.CookieSource.Firefox, .None, profile, provider.clone(),
+    let resolved = bird.lib.cookies.read_twitter_cookies_from_browser_pure(
+        bird.lib.config.CookieSource.Firefox, .None, profile, provider.clone(),
     )
     (provider, resolved)
 }
@@ -792,8 +792,8 @@ impl verify.Sut<BrowserCookieState, BrowserCookieAct> for BrowserCookieSut {
             },
             BrowserCookieAct.Extract => {
                 if sut.state.extracted { fail verify.Refused {} }
-                let provider: bloodybird.lib.cookies.BrowserCookieResult = bloodybird.lib.cookies.BrowserCookieResult {}
-                let resolved: bloodybird.lib.cookies.CookieExtractionResult = bloodybird.lib.cookies.CookieExtractionResult { cookies: bloodybird.lib.cookies.TwitterCookies {}, warnings: [] }
+                let provider: bird.lib.cookies.BrowserCookieResult = bird.lib.cookies.BrowserCookieResult {}
+                let resolved: bird.lib.cookies.CookieExtractionResult = bird.lib.cookies.CookieExtractionResult { cookies: bird.lib.cookies.TwitterCookies {}, warnings: [] }
                 if sut.state.source == 0u8 {
                     let pair = run_safari(sut.state.db_state)
                     provider = pair.0
@@ -821,7 +821,7 @@ impl verify.Sut<BrowserCookieState, BrowserCookieAct> for BrowserCookieSut {
                 let auth: bool = match res.cookies.auth_token.clone() { .Some(v) => v.len() > 0, .None => false }
                 let ct0: bool = match res.cookies.ct0.clone() { .Some(v) => v.len() > 0, .None => false }
                 let cookies: u8 = if auth && ct0 { 3u8 } else if auth { 1u8 } else if ct0 { 2u8 } else { 0u8 }
-                let provider_cookies: Vec<bloodybird.lib.cookies.BrowserCookie> = match sut.provider.clone() {
+                let provider_cookies: Vec<bird.lib.cookies.BrowserCookie> = match sut.provider.clone() {
                     .Some(p) => p.cookies,
                     .None => [],
                 }
@@ -847,7 +847,7 @@ impl verify.Sut<BrowserCookieState, BrowserCookieAct> for BrowserCookieSut {
     }
 }
 
-priv fn domain_code(cookies: Vec<bloodybird.lib.cookies.BrowserCookie>, name: str, value: Option<str>) -> u8 {
+priv fn domain_code(cookies: Vec<bird.lib.cookies.BrowserCookie>, name: str, value: Option<str>) -> u8 {
     let v: str = match value {
         .Some(x) => x,
         .None => return 0,

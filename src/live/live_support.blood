@@ -1,4 +1,4 @@
-namespace bloodybird.live
+namespace bird.live
 
 /// Result of one live CLI invocation.
 pub struct RunResult {
@@ -33,7 +33,7 @@ priv fn ct0() -> str needs { std.sys.Env } {
 }
 
 priv fn cli_path() -> str needs { std.sys.Env } {
-    env_or("BIRD_LIVE_CLI_PATH", "./bloodybird")
+    env_or("BIRD_LIVE_CLI_PATH", "./bird")
 }
 
 priv fn base_args() -> Vec<str> needs { std.sys.Env } {
@@ -115,7 +115,7 @@ priv fn ensure_credentials() -> bool needs { std.sys.Env, std.sys.Process } {
 }
 
 priv fn parse_json(stdout: str) -> Option<std.json.Value> {
-    bloodybird.lib.twitter_client_read.parse_json(stdout)
+    bird.lib.twitter_client_read.parse_json(stdout)
 }
 
 priv fn is_handle_char(b: u8) -> bool {
@@ -180,10 +180,10 @@ priv fn resolve_tweet_id(handle: str) -> str needs { std.sys.Env, std.sys.Proces
         return ""
     }
     match parse_json(search.stdout.clone()) {
-        .Some(v) => match bloodybird.lib.twitter_client_read.json_as_list(v) {
+        .Some(v) => match bird.lib.twitter_client_read.json_as_list(v) {
             .Some(items) => {
                 if items.len() > 0 {
-                    let id: str = bloodybird.lib.twitter_client_read.json_get_str(items[0], "id") ?? ""
+                    let id: str = bird.lib.twitter_client_read.json_get_str(items[0], "id") ?? ""
                     if is_digits(id.clone()) {
                         return id
                     }
@@ -198,10 +198,10 @@ priv fn resolve_tweet_id(handle: str) -> str needs { std.sys.Env, std.sys.Proces
 
 priv fn first_id_from_json(stdout: str) -> str {
     match parse_json(stdout) {
-        .Some(v) => match bloodybird.lib.twitter_client_read.json_as_list(v) {
+        .Some(v) => match bird.lib.twitter_client_read.json_as_list(v) {
             .Some(items) => {
                 if items.len() > 0 {
-                    bloodybird.lib.twitter_client_read.json_get_str(items[0], "id") ?? ""
+                    bird.lib.twitter_client_read.json_get_str(items[0], "id") ?? ""
                 } else {
                     ""
                 }
@@ -233,7 +233,7 @@ priv fn resolve_list_id() -> str needs { std.sys.Env, std.sys.Process } {
 
 priv fn json_list_len(stdout: str) -> i64 {
     match parse_json(stdout) {
-        .Some(v) => match bloodybird.lib.twitter_client_read.json_as_list(v) {
+        .Some(v) => match bird.lib.twitter_client_read.json_as_list(v) {
             .Some(items) => items.len().to_i64(),
             .None => -1,
         },
@@ -247,7 +247,7 @@ priv fn json_first_id(stdout: str) -> str {
 
 priv fn json_has_id(stdout: str, id: str) -> bool {
     match parse_json(stdout) {
-        .Some(v) => bloodybird.lib.twitter_client_read.json_get_str(v, "id") == .Some(id.clone()),
+        .Some(v) => bird.lib.twitter_client_read.json_get_str(v, "id") == .Some(id.clone()),
         .None => false,
     }
 }
@@ -255,9 +255,9 @@ priv fn json_has_id(stdout: str, id: str) -> bool {
 priv fn json_first_author_username(stdout: str) -> str {
     match parse_json(stdout) {
         .Some(v) => {
-            let author: Option<std.json.Value> = bloodybird.lib.twitter_client_read.json_get(v, "author")
+            let author: Option<std.json.Value> = bird.lib.twitter_client_read.json_get(v, "author")
             match author {
-                .Some(a) => bloodybird.lib.twitter_client_read.json_get_str(a, "username") ?? "",
+                .Some(a) => bird.lib.twitter_client_read.json_get_str(a, "username") ?? "",
                 .None => "",
             }
         },
@@ -267,13 +267,13 @@ priv fn json_first_author_username(stdout: str) -> str {
 
 priv fn json_has_author(stdout: str, handle: str) -> bool {
     match parse_json(stdout) {
-        .Some(v) => match bloodybird.lib.twitter_client_read.json_as_list(v) {
+        .Some(v) => match bird.lib.twitter_client_read.json_as_list(v) {
             .Some(items) => {
                 for i in 0..items.len() {
-                    let author: Option<std.json.Value> = bloodybird.lib.twitter_client_read.json_get(items[i], "author")
+                    let author: Option<std.json.Value> = bird.lib.twitter_client_read.json_get(items[i], "author")
                     match author {
                         .Some(a) => {
-                            let u: str = bloodybird.lib.twitter_client_read.json_get_str(a, "username") ?? ""
+                            let u: str = bird.lib.twitter_client_read.json_get_str(a, "username") ?? ""
                             if std.text.eq_ignore_ascii_case(u, handle) {
                                 return true
                             }
@@ -291,12 +291,12 @@ priv fn json_has_author(stdout: str, handle: str) -> bool {
 
 priv fn json_paged_tweets_ok(stdout: str) -> bool {
     match parse_json(stdout) {
-        .Some(v) => match bloodybird.lib.twitter_client_read.json_get_list(v, "tweets") {
+        .Some(v) => match bird.lib.twitter_client_read.json_get_list(v, "tweets") {
             .Some(tweets) => {
                 if tweets.len() == 0 {
                     return false
                 }
-                let id: str = bloodybird.lib.twitter_client_read.json_get_str(tweets[0], "id") ?? ""
+                let id: str = bird.lib.twitter_client_read.json_get_str(tweets[0], "id") ?? ""
                 id.len() > 0
             },
             .None => false,
@@ -307,7 +307,7 @@ priv fn json_paged_tweets_ok(stdout: str) -> bool {
 
 priv fn json_cached_is_bool(stdout: str) -> bool {
     match parse_json(stdout) {
-        .Some(v) => bloodybird.lib.twitter_client_read.json_get_bool(v, "cached") is .Some(_),
+        .Some(v) => bird.lib.twitter_client_read.json_get_bool(v, "cached") is .Some(_),
         .None => false,
     }
 }
@@ -315,11 +315,11 @@ priv fn json_cached_is_bool(stdout: str) -> bool {
 priv fn json_query_ids_fresh_ok(stdout: str) -> bool {
     match parse_json(stdout) {
         .Some(v) => {
-            let cached: bool = bloodybird.lib.twitter_client_read.json_get_bool(v, "cached") ?? false
+            let cached: bool = bird.lib.twitter_client_read.json_get_bool(v, "cached") ?? false
             if !cached {
                 return false
             }
-            match bloodybird.lib.twitter_client_read.json_get(v, "ids") {
+            match bird.lib.twitter_client_read.json_get(v, "ids") {
                 .Some(ids) => std.json.Value.len(ids) > 0,
                 .None => false,
             }
@@ -331,16 +331,16 @@ priv fn json_query_ids_fresh_ok(stdout: str) -> bool {
 priv fn json_text_len(stdout: str) -> i64 {
     match parse_json(stdout) {
         .Some(v) => {
-            let text: str = bloodybird.lib.twitter_client_read.json_get_str(v, "text") ?? ""
+            let text: str = bird.lib.twitter_client_read.json_get_str(v, "text") ?? ""
             text.len().to_i64()
         },
         .None => -1,
     }
 }
 
-priv fn mutation_ok(res: bloodybird.lib.twitter_client_types.BookmarkMutationResult) -> bool {
+priv fn mutation_ok(res: bird.lib.twitter_client_types.BookmarkMutationResult) -> bool {
     match res {
-        bloodybird.lib.twitter_client_types.BookmarkMutationResult.Success => true,
+        bird.lib.twitter_client_types.BookmarkMutationResult.Success => true,
         _ => false,
     }
 }

@@ -1,4 +1,4 @@
-namespace bloodybird.lib.transport
+namespace bird.lib.transport
 
 /// One part of a `multipart/form-data` body.
 @derive(Eq)

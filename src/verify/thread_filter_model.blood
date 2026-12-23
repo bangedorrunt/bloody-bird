@@ -1,4 +1,4 @@
-namespace bloodybird.verify.thread_filter_model
+namespace bird.verify.thread_filter_model
 
 /// Abstract state of the thread filters (`filter_full_chain`, `filter_author_chain`,
 /// `filter_author_only`, `add_thread_metadata` in `lib/thread_filters.blood`) over a fixed
@@ -462,7 +462,7 @@ impl verify.Model<ThreadFilterState, ThreadFilterAct> for ThreadFilterModel {
 // SUT wrapping the real pure thread filter functions
 // ---------------------------------------------------------------------------
 
-priv fn tweet_for(id: u8) -> bloodybird.types.tweet.Tweet {
+priv fn tweet_for(id: u8) -> bird.types.tweet.Tweet {
     let author: str = if author_of(id) == 1u8 { "bob" } else { "alice" }
     let parent: u8 = parent_of(id)
     let created: str = match id {
@@ -476,26 +476,26 @@ priv fn tweet_for(id: u8) -> bloodybird.types.tweet.Tweet {
         _ => "2020-01-08T00:00:00Z",
     }
     let parent_opt: Option<str> = if parent == 0u8 { .None } else { .Some("${parent}") }
-    bloodybird.types.tweet.Tweet {
+    bird.types.tweet.Tweet {
         id: "${id}",
         text: "${id}",
-        author: bloodybird.types.tweet.Author { username: author.clone(), name: author.clone() },
+        author: bird.types.tweet.Author { username: author.clone(), name: author.clone() },
         created_at: .Some(created.clone()),
         in_reply_to_status_id: parent_opt,
         conversation_id: .Some("1"),
     }
 }
 
-priv fn script_tweets() -> Vec<bloodybird.types.tweet.Tweet> {
+priv fn script_tweets() -> Vec<bird.types.tweet.Tweet> {
     let ids: Vec<u8> = script_ids()
-    let out: Vec<bloodybird.types.tweet.Tweet> = []
+    let out: Vec<bird.types.tweet.Tweet> = []
     for i in 0..ids.len() {
         out.push(tweet_for(ids[i]))
     }
     out
 }
 
-priv fn find_tweet(tweets: Vec<bloodybird.types.tweet.Tweet>, id: u8) -> bloodybird.types.tweet.Tweet {
+priv fn find_tweet(tweets: Vec<bird.types.tweet.Tweet>, id: u8) -> bird.types.tweet.Tweet {
     let want: str = "${id}"
     for i in 0..tweets.len() {
         if tweets[i].id == want {
@@ -505,18 +505,18 @@ priv fn find_tweet(tweets: Vec<bloodybird.types.tweet.Tweet>, id: u8) -> bloodyb
     tweet_for(id)
 }
 
-priv fn position_code(pos: bloodybird.types.tweet.ThreadPosition) -> u8 {
+priv fn position_code(pos: bird.types.tweet.ThreadPosition) -> u8 {
     match pos {
-        bloodybird.types.tweet.ThreadPosition.Standalone => 0,
-        bloodybird.types.tweet.ThreadPosition.Root => 1,
-        bloodybird.types.tweet.ThreadPosition.Middle => 2,
-        bloodybird.types.tweet.ThreadPosition.End => 3,
+        bird.types.tweet.ThreadPosition.Standalone => 0,
+        bird.types.tweet.ThreadPosition.Root => 1,
+        bird.types.tweet.ThreadPosition.Middle => 2,
+        bird.types.tweet.ThreadPosition.End => 3,
     }
 }
 
 priv fn parse_id(s: Option<str>) -> u8 {
     match s {
-        .Some(v) => match bloodybird.lib.jsnum.parse_int_prefix(v) {
+        .Some(v) => match bird.lib.jsnum.parse_int_prefix(v) {
             .Some(n) => {
                 if n >= 0 && n <= 8 { n.to_u8() } else { 0 }
             },
@@ -555,11 +555,11 @@ impl verify.Sut<ThreadFilterState, ThreadFilterAct> for ThreadFilterSut {
             },
             ThreadFilterAct.Run => {
                 if sut.state.ran { fail verify.Refused {} }
-                let tweets: Vec<bloodybird.types.tweet.Tweet> = script_tweets()
+                let tweets: Vec<bird.types.tweet.Tweet> = script_tweets()
                 let target: u8 = sut.state.target
-                let bookmarked: bloodybird.types.tweet.Tweet = find_tweet(tweets.clone(), target)
+                let bookmarked: bird.types.tweet.Tweet = find_tweet(tweets.clone(), target)
                 if sut.state.mode == 3 {
-                    let meta: bloodybird.types.tweet.TweetWithMeta = bloodybird.lib.thread_filters.add_thread_metadata(bookmarked, tweets)
+                    let meta: bird.types.tweet.TweetWithMeta = bird.lib.thread_filters.add_thread_metadata(bookmarked, tweets)
                     sut.state = ThreadFilterState {
                         ran: true,
                         result_mask: 0,
@@ -573,12 +573,12 @@ impl verify.Sut<ThreadFilterState, ThreadFilterAct> for ThreadFilterSut {
                     }
                     return
                 }
-                let result: Vec<bloodybird.types.tweet.Tweet> = if sut.state.mode == 0 {
-                    bloodybird.lib.thread_filters.filter_full_chain(tweets, bookmarked, bloodybird.lib.thread_filters.FullChainOptions { include_ancestor_branches: sut.state.include_branches })
+                let result: Vec<bird.types.tweet.Tweet> = if sut.state.mode == 0 {
+                    bird.lib.thread_filters.filter_full_chain(tweets, bookmarked, bird.lib.thread_filters.FullChainOptions { include_ancestor_branches: sut.state.include_branches })
                 } else if sut.state.mode == 1 {
-                    bloodybird.lib.thread_filters.filter_author_chain(tweets, bookmarked)
+                    bird.lib.thread_filters.filter_author_chain(tweets, bookmarked)
                 } else {
-                    bloodybird.lib.thread_filters.filter_author_only(tweets, bookmarked)
+                    bird.lib.thread_filters.filter_author_only(tweets, bookmarked)
                 }
                 let mask: u8 = 0
                 let order: u64 = 0

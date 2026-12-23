@@ -1,166 +1,166 @@
-namespace bloodybird.lib.twitter_client_search_tests
+namespace bird.lib.twitter_client_search_tests
 
 test "search: POSTs variables in URL and features in body" {
-    let body = bloodybird.lib.test_support.search_body([
-        bloodybird.lib.test_support.timeline_tweet_entry("1", "match one", "alice", "2024-01-01T00:00:00.000Z"),
-        bloodybird.lib.test_support.timeline_tweet_entry("2", "match two", "bob", "2024-01-02T00:00:00.000Z"),
+    let body = bird.lib.test_support.search_body([
+        bird.lib.test_support.timeline_tweet_entry("1", "match one", "alice", "2024-01-01T00:00:00.000Z"),
+        bird.lib.test_support.timeline_tweet_entry("2", "match two", "bob", "2024-01-02T00:00:00.000Z"),
     ])
-    let st = bloodybird.lib.test_support.fake_state([bloodybird.lib.test_support.ok_reply(200, body)])
+    let st = bird.lib.test_support.fake_state([bird.lib.test_support.ok_reply(200, body)])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
-        bloodybird.lib.test_support.seed_cache()
-        let client = bloodybird.lib.test_support.make_client()
-        let result = bloodybird.lib.twitter_client_search.search(mut client, "from:alice", 10, bloodybird.lib.twitter_client_types.SearchFetchOptions { include_raw: false })
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
+        bird.lib.test_support.seed_cache()
+        let client = bird.lib.test_support.make_client()
+        let result = bird.lib.twitter_client_search.search(mut client, "from:alice", 10, bird.lib.twitter_client_types.SearchFetchOptions { include_raw: false })
         assert result.success == true
         assert result.tweets.len() == 2
         assert result.tweets[0].id == "1"
         assert result.next_cursor == .None
     }
-    assert bloodybird.lib.test_support.request_count(handle) == 1
-    assert bloodybird.lib.test_support.request_method(handle, 0) == "POST"
-    let url = bloodybird.lib.test_support.request_url(handle, 0)
+    assert bird.lib.test_support.request_count(handle) == 1
+    assert bird.lib.test_support.request_method(handle, 0) == "POST"
+    let url = bird.lib.test_support.request_url(handle, 0)
     assert url.contains("/SearchTimeline?")
     assert url.contains("rawQuery")
-    let body = bloodybird.lib.test_support.request_body(handle, 0)
+    let body = bird.lib.test_support.request_body(handle, 0)
     assert body.contains("\"features\"")
     assert body.contains("\"queryId\"")
 }
 
 test "search: paginates with cursor and dedups" {
-    let p1 = bloodybird.lib.test_support.search_body([
-        bloodybird.lib.test_support.timeline_tweet_entry("1", "a", "alice", "2024-01-01T00:00:00.000Z"),
-        bloodybird.lib.test_support.bottom_cursor("c2"),
+    let p1 = bird.lib.test_support.search_body([
+        bird.lib.test_support.timeline_tweet_entry("1", "a", "alice", "2024-01-01T00:00:00.000Z"),
+        bird.lib.test_support.bottom_cursor("c2"),
     ])
-    let p2 = bloodybird.lib.test_support.search_body([
-        bloodybird.lib.test_support.timeline_tweet_entry("1", "a", "alice", "2024-01-01T00:00:00.000Z"),
-        bloodybird.lib.test_support.timeline_tweet_entry("2", "b", "bob", "2024-01-02T00:00:00.000Z"),
-        bloodybird.lib.test_support.bottom_cursor("c3"),
+    let p2 = bird.lib.test_support.search_body([
+        bird.lib.test_support.timeline_tweet_entry("1", "a", "alice", "2024-01-01T00:00:00.000Z"),
+        bird.lib.test_support.timeline_tweet_entry("2", "b", "bob", "2024-01-02T00:00:00.000Z"),
+        bird.lib.test_support.bottom_cursor("c3"),
     ])
-    let p3 = bloodybird.lib.test_support.search_body([
-        bloodybird.lib.test_support.timeline_tweet_entry("3", "c", "carol", "2024-01-03T00:00:00.000Z"),
+    let p3 = bird.lib.test_support.search_body([
+        bird.lib.test_support.timeline_tweet_entry("3", "c", "carol", "2024-01-03T00:00:00.000Z"),
     ])
-    let st = bloodybird.lib.test_support.fake_state([
-        bloodybird.lib.test_support.ok_reply(200, p1),
-        bloodybird.lib.test_support.ok_reply(200, p2),
-        bloodybird.lib.test_support.ok_reply(200, p3),
+    let st = bird.lib.test_support.fake_state([
+        bird.lib.test_support.ok_reply(200, p1),
+        bird.lib.test_support.ok_reply(200, p2),
+        bird.lib.test_support.ok_reply(200, p3),
     ])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
-        bloodybird.lib.test_support.seed_cache()
-        let client = bloodybird.lib.test_support.make_client()
-        let result = bloodybird.lib.twitter_client_search.get_all_search_results(mut client, "test", bloodybird.lib.twitter_client_types.SearchPaginationOptions { include_raw: false, max_pages: .None, cursor: .None })
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
+        bird.lib.test_support.seed_cache()
+        let client = bird.lib.test_support.make_client()
+        let result = bird.lib.twitter_client_search.get_all_search_results(mut client, "test", bird.lib.twitter_client_types.SearchPaginationOptions { include_raw: false, max_pages: .None, cursor: .None })
         assert result.success == true
         assert result.tweets.len() == 3
         assert result.next_cursor == .None
     }
-    assert bloodybird.lib.test_support.request_count(handle) == 3
-    assert bloodybird.lib.test_support.request_url(handle, 1).contains("c2")
+    assert bird.lib.test_support.request_count(handle) == 3
+    assert bird.lib.test_support.request_url(handle, 1).contains("c2")
 }
 
 test "search: max_pages stops and returns next cursor" {
-    let p1 = bloodybird.lib.test_support.search_body([
-        bloodybird.lib.test_support.timeline_tweet_entry("1", "a", "alice", "2024-01-01T00:00:00.000Z"),
-        bloodybird.lib.test_support.bottom_cursor("c2"),
+    let p1 = bird.lib.test_support.search_body([
+        bird.lib.test_support.timeline_tweet_entry("1", "a", "alice", "2024-01-01T00:00:00.000Z"),
+        bird.lib.test_support.bottom_cursor("c2"),
     ])
-    let st = bloodybird.lib.test_support.fake_state([bloodybird.lib.test_support.ok_reply(200, p1)])
+    let st = bird.lib.test_support.fake_state([bird.lib.test_support.ok_reply(200, p1)])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
-        bloodybird.lib.test_support.seed_cache()
-        let client = bloodybird.lib.test_support.make_client()
-        let result = bloodybird.lib.twitter_client_search.get_all_search_results(mut client, "test", bloodybird.lib.twitter_client_types.SearchPaginationOptions { include_raw: false, max_pages: .Some(1), cursor: .None })
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
+        bird.lib.test_support.seed_cache()
+        let client = bird.lib.test_support.make_client()
+        let result = bird.lib.twitter_client_search.get_all_search_results(mut client, "test", bird.lib.twitter_client_types.SearchPaginationOptions { include_raw: false, max_pages: .Some(1), cursor: .None })
         assert result.success == true
         assert result.tweets.len() == 1
         assert result.next_cursor == .Some("c2")
     }
-    assert bloodybird.lib.test_support.request_count(handle) == 1
+    assert bird.lib.test_support.request_count(handle) == 1
 }
 
 test "search: 404 across query ids refreshes and retries" {
-    let body = bloodybird.lib.test_support.search_body([
-        bloodybird.lib.test_support.timeline_tweet_entry("1", "after refresh", "alice", "2024-01-01T00:00:00.000Z"),
+    let body = bird.lib.test_support.search_body([
+        bird.lib.test_support.timeline_tweet_entry("1", "after refresh", "alice", "2024-01-01T00:00:00.000Z"),
     ])
-    let replies: Vec<bloodybird.lib.transport.FakeReply> = []
+    let replies: Vec<bird.lib.transport.FakeReply> = []
     for _ in 0..3 {
-        replies.push(bloodybird.lib.test_support.ok_reply(404, "not found"))
+        replies.push(bird.lib.test_support.ok_reply(404, "not found"))
     }
     for _ in 0..4 {
-        replies.push(bloodybird.lib.test_support.ok_reply(404, "not found"))
+        replies.push(bird.lib.test_support.ok_reply(404, "not found"))
     }
-    replies.push(bloodybird.lib.test_support.ok_reply(200, body))
-    let st = bloodybird.lib.test_support.fake_state(replies)
+    replies.push(bird.lib.test_support.ok_reply(200, body))
+    let st = bird.lib.test_support.fake_state(replies)
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
-        bloodybird.lib.test_support.seed_cache()
-        let client = bloodybird.lib.test_support.make_client()
-        let result = bloodybird.lib.twitter_client_search.search(mut client, "test", 10, bloodybird.lib.twitter_client_types.SearchFetchOptions { include_raw: false })
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
+        bird.lib.test_support.seed_cache()
+        let client = bird.lib.test_support.make_client()
+        let result = bird.lib.twitter_client_search.search(mut client, "test", 10, bird.lib.twitter_client_types.SearchFetchOptions { include_raw: false })
         assert result.success == true
         assert result.tweets.len() == 1
     }
-    assert bloodybird.lib.test_support.request_count(handle) == 8
+    assert bird.lib.test_support.request_count(handle) == 8
 }
 
 test "search: validation failure refreshes query ids" {
     let mismatch = "{\"errors\":[{\"message\":\"bad query\",\"extensions\":{\"code\":\"GRAPHQL_VALIDATION_FAILED\"}}]}"
-    let body = bloodybird.lib.test_support.search_body([
-        bloodybird.lib.test_support.timeline_tweet_entry("1", "ok", "alice", "2024-01-01T00:00:00.000Z"),
+    let body = bird.lib.test_support.search_body([
+        bird.lib.test_support.timeline_tweet_entry("1", "ok", "alice", "2024-01-01T00:00:00.000Z"),
     ])
-    let replies: Vec<bloodybird.lib.transport.FakeReply> = []
-    replies.push(bloodybird.lib.test_support.ok_reply(200, mismatch))
+    let replies: Vec<bird.lib.transport.FakeReply> = []
+    replies.push(bird.lib.test_support.ok_reply(200, mismatch))
     for _ in 0..4 {
-        replies.push(bloodybird.lib.test_support.ok_reply(404, "not found"))
+        replies.push(bird.lib.test_support.ok_reply(404, "not found"))
     }
-    replies.push(bloodybird.lib.test_support.ok_reply(200, body))
-    let st = bloodybird.lib.test_support.fake_state(replies)
+    replies.push(bird.lib.test_support.ok_reply(200, body))
+    let st = bird.lib.test_support.fake_state(replies)
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
-        bloodybird.lib.test_support.seed_cache()
-        let client = bloodybird.lib.test_support.make_client()
-        let result = bloodybird.lib.twitter_client_search.search(mut client, "test", 10, bloodybird.lib.twitter_client_types.SearchFetchOptions { include_raw: false })
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
+        bird.lib.test_support.seed_cache()
+        let client = bird.lib.test_support.make_client()
+        let result = bird.lib.twitter_client_search.search(mut client, "test", 10, bird.lib.twitter_client_types.SearchFetchOptions { include_raw: false })
         assert result.success == true
         assert result.tweets.len() == 1
     }
-    assert bloodybird.lib.test_support.request_count(handle) == 6
+    assert bird.lib.test_support.request_count(handle) == 6
 }
 
 test "search: empty results and HTTP errors" {
-    let empty = bloodybird.lib.test_support.search_body([])
-    let st = bloodybird.lib.test_support.fake_state([
-        bloodybird.lib.test_support.ok_reply(200, empty),
-        bloodybird.lib.test_support.ok_reply(500, "boom"),
+    let empty = bird.lib.test_support.search_body([])
+    let st = bird.lib.test_support.fake_state([
+        bird.lib.test_support.ok_reply(200, empty),
+        bird.lib.test_support.ok_reply(500, "boom"),
     ])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
-        bloodybird.lib.test_support.seed_cache()
-        let client = bloodybird.lib.test_support.make_client()
-        let first = bloodybird.lib.twitter_client_search.search(mut client, "nothing", 10, bloodybird.lib.twitter_client_types.SearchFetchOptions { include_raw: false })
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
+        bird.lib.test_support.seed_cache()
+        let client = bird.lib.test_support.make_client()
+        let first = bird.lib.twitter_client_search.search(mut client, "nothing", 10, bird.lib.twitter_client_types.SearchFetchOptions { include_raw: false })
         assert first.success == true
         assert first.tweets.len() == 0
-        let second = bloodybird.lib.twitter_client_search.search(mut client, "boom", 10, bloodybird.lib.twitter_client_types.SearchFetchOptions { include_raw: false })
+        let second = bird.lib.twitter_client_search.search(mut client, "boom", 10, bird.lib.twitter_client_types.SearchFetchOptions { include_raw: false })
         assert second.success == false
         assert (second.error ?? "").contains("HTTP 500")
     }
 }
 
 test "search: rejects JSON null body" {
-    let st = bloodybird.lib.test_support.fake_state([
-        bloodybird.lib.test_support.ok_reply(200, "null"),
-        bloodybird.lib.test_support.ok_reply(200, "null"),
-        bloodybird.lib.test_support.ok_reply(200, "null"),
-        bloodybird.lib.test_support.ok_reply(200, "null"),
-        bloodybird.lib.test_support.ok_reply(200, "null"),
+    let st = bird.lib.test_support.fake_state([
+        bird.lib.test_support.ok_reply(200, "null"),
+        bird.lib.test_support.ok_reply(200, "null"),
+        bird.lib.test_support.ok_reply(200, "null"),
+        bird.lib.test_support.ok_reply(200, "null"),
+        bird.lib.test_support.ok_reply(200, "null"),
     ])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
-        bloodybird.lib.test_support.seed_cache()
-        let client = bloodybird.lib.test_support.make_client()
-        let result = bloodybird.lib.twitter_client_search.search(mut client, "test", 10, bloodybird.lib.twitter_client_types.SearchFetchOptions { include_raw: false })
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
+        bird.lib.test_support.seed_cache()
+        let client = bird.lib.test_support.make_client()
+        let result = bird.lib.twitter_client_search.search(mut client, "test", 10, bird.lib.twitter_client_types.SearchFetchOptions { include_raw: false })
         assert result.success == false
         assert result.error == .Some("Invalid JSON response")
     }

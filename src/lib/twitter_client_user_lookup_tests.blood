@@ -1,196 +1,196 @@
-namespace bloodybird.lib.twitter_client_user_lookup_tests
+namespace bird.lib.twitter_client_user_lookup_tests
 
 test "user lookup: GraphQL UserByScreenName maps user fields" {
     let body = "{\"data\":{\"user\":{\"result\":{\"__typename\":\"User\",\"rest_id\":\"42\",\"legacy\":{\"screen_name\":\"alice\",\"name\":\"Alice\"}}}}}"
-    let st = bloodybird.lib.test_support.fake_state([bloodybird.lib.test_support.ok_reply(200, body)])
+    let st = bird.lib.test_support.fake_state([bird.lib.test_support.ok_reply(200, body)])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    provide { std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
-        let client = bloodybird.lib.test_support.make_client()
-        let result = bloodybird.lib.twitter_client_user_lookup.get_user_id_by_username(mut client, "@alice")
+    provide { std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
+        let client = bird.lib.test_support.make_client()
+        let result = bird.lib.twitter_client_user_lookup.get_user_id_by_username(mut client, "@alice")
         assert result.success == true
         assert result.user_id == .Some("42")
         assert result.username == .Some("alice")
         assert result.name == .Some("Alice")
     }
-    assert bloodybird.lib.test_support.request_count(handle) == 1
-    assert bloodybird.lib.test_support.request_url(handle, 0).contains("/UserByScreenName?")
+    assert bird.lib.test_support.request_count(handle) == 1
+    assert bird.lib.test_support.request_url(handle, 0).contains("/UserByScreenName?")
 }
 
 test "user lookup: UserUnavailable stops without REST fallback" {
     let body = "{\"data\":{\"user\":{\"result\":{\"__typename\":\"UserUnavailable\"}}}}"
-    let st = bloodybird.lib.test_support.fake_state([bloodybird.lib.test_support.ok_reply(200, body)])
+    let st = bird.lib.test_support.fake_state([bird.lib.test_support.ok_reply(200, body)])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    provide { std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
-        let client = bloodybird.lib.test_support.make_client()
-        let result = bloodybird.lib.twitter_client_user_lookup.get_user_id_by_username(mut client, "alice")
+    provide { std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
+        let client = bird.lib.test_support.make_client()
+        let result = bird.lib.twitter_client_user_lookup.get_user_id_by_username(mut client, "alice")
         assert result.success == false
         assert result.error == .Some("User @alice not found or unavailable")
     }
-    assert bloodybird.lib.test_support.request_count(handle) == 1
+    assert bird.lib.test_support.request_count(handle) == 1
 }
 
 test "user lookup: GraphQL failure falls back to REST show.json" {
     let rest = "{\"id_str\":\"42\",\"screen_name\":\"alice\",\"name\":\"Alice\"}"
-    let st = bloodybird.lib.test_support.fake_state([
-        bloodybird.lib.test_support.ok_reply(500, "e1"),
-        bloodybird.lib.test_support.ok_reply(500, "e2"),
-        bloodybird.lib.test_support.ok_reply(500, "e3"),
-        bloodybird.lib.test_support.ok_reply(200, rest),
+    let st = bird.lib.test_support.fake_state([
+        bird.lib.test_support.ok_reply(500, "e1"),
+        bird.lib.test_support.ok_reply(500, "e2"),
+        bird.lib.test_support.ok_reply(500, "e3"),
+        bird.lib.test_support.ok_reply(200, rest),
     ])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    provide { std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
-        let client = bloodybird.lib.test_support.make_client()
-        let result = bloodybird.lib.twitter_client_user_lookup.get_user_id_by_username(mut client, "alice")
+    provide { std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
+        let client = bird.lib.test_support.make_client()
+        let result = bird.lib.twitter_client_user_lookup.get_user_id_by_username(mut client, "alice")
         assert result.success == true
         assert result.user_id == .Some("42")
         assert result.username == .Some("alice")
     }
-    assert bloodybird.lib.test_support.request_count(handle) == 4
-    assert bloodybird.lib.test_support.request_url(handle, 3).contains("users/show.json?screen_name=alice")
+    assert bird.lib.test_support.request_count(handle) == 4
+    assert bird.lib.test_support.request_url(handle, 3).contains("users/show.json?screen_name=alice")
 }
 
 test "user lookup: REST 404 reports not found" {
-    let st = bloodybird.lib.test_support.fake_state([
-        bloodybird.lib.test_support.ok_reply(500, "e1"),
-        bloodybird.lib.test_support.ok_reply(500, "e2"),
-        bloodybird.lib.test_support.ok_reply(500, "e3"),
-        bloodybird.lib.test_support.ok_reply(404, "missing"),
+    let st = bird.lib.test_support.fake_state([
+        bird.lib.test_support.ok_reply(500, "e1"),
+        bird.lib.test_support.ok_reply(500, "e2"),
+        bird.lib.test_support.ok_reply(500, "e3"),
+        bird.lib.test_support.ok_reply(404, "missing"),
     ])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    provide { std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
-        let client = bloodybird.lib.test_support.make_client()
-        let result = bloodybird.lib.twitter_client_user_lookup.get_user_id_by_username(mut client, "ghost")
+    provide { std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
+        let client = bird.lib.test_support.make_client()
+        let result = bird.lib.twitter_client_user_lookup.get_user_id_by_username(mut client, "ghost")
         assert result.success == false
         assert result.error == .Some("User @ghost not found")
     }
 }
 
 test "user lookup: invalid username is rejected before transport" {
-    let st = bloodybird.lib.test_support.fake_state([])
+    let st = bird.lib.test_support.fake_state([])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    provide { std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
-        let client = bloodybird.lib.test_support.make_client()
-        let result = bloodybird.lib.twitter_client_user_lookup.get_user_id_by_username(mut client, "   ")
+    provide { std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
+        let client = bird.lib.test_support.make_client()
+        let result = bird.lib.twitter_client_user_lookup.get_user_id_by_username(mut client, "   ")
         assert result.success == false
         assert (result.error ?? "").contains("Invalid username")
     }
-    assert bloodybird.lib.test_support.request_count(handle) == 0
+    assert bird.lib.test_support.request_count(handle) == 0
 }
 
 test "user lookup: about account maps profile fields" {
     let body = "{\"data\":{\"user_result_by_screen_name\":{\"result\":{\"about_profile\":{\"account_based_in\":\"US\",\"source\":\"app\",\"created_country_accurate\":true,\"location_accurate\":false,\"learn_more_url\":\"https://x.com/about\"}}}}}"
-    let st = bloodybird.lib.test_support.fake_state([bloodybird.lib.test_support.ok_reply(200, body)])
+    let st = bird.lib.test_support.fake_state([bird.lib.test_support.ok_reply(200, body)])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
-        bloodybird.lib.test_support.seed_cache()
-        let client = bloodybird.lib.test_support.make_client()
-        let result = bloodybird.lib.twitter_client_user_lookup.get_user_about_account(mut client, "@alice")
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
+        bird.lib.test_support.seed_cache()
+        let client = bird.lib.test_support.make_client()
+        let result = bird.lib.twitter_client_user_lookup.get_user_about_account(mut client, "@alice")
         assert result.success == true
-        let profile = result.about_profile ?? bloodybird.lib.twitter_client_types.AboutAccountProfile {}
+        let profile = result.about_profile ?? bird.lib.twitter_client_types.AboutAccountProfile {}
         assert profile.account_based_in == .Some("US")
         assert profile.source == .Some("app")
         assert profile.created_country_accurate == .Some(true)
         assert profile.location_accurate == .Some(false)
         assert profile.learn_more_url == .Some("https://x.com/about")
     }
-    assert bloodybird.lib.test_support.request_count(handle) == 1
-    assert bloodybird.lib.test_support.request_url(handle, 0).contains("/AboutAccountQuery?")
+    assert bird.lib.test_support.request_count(handle) == 1
+    assert bird.lib.test_support.request_url(handle, 0).contains("/AboutAccountQuery?")
 }
 
 test "user lookup: about account 404 refreshes and retries" {
     let body = "{\"data\":{\"user_result_by_screen_name\":{\"result\":{\"about_profile\":{\"account_based_in\":\"GB\"}}}}}"
-    let replies: Vec<bloodybird.lib.transport.FakeReply> = []
-    replies.push(bloodybird.lib.test_support.ok_reply(404, "not found"))
+    let replies: Vec<bird.lib.transport.FakeReply> = []
+    replies.push(bird.lib.test_support.ok_reply(404, "not found"))
     for _ in 0..4 {
-        replies.push(bloodybird.lib.test_support.ok_reply(404, "not found"))
+        replies.push(bird.lib.test_support.ok_reply(404, "not found"))
     }
-    replies.push(bloodybird.lib.test_support.ok_reply(200, body))
-    let st = bloodybird.lib.test_support.fake_state(replies)
+    replies.push(bird.lib.test_support.ok_reply(200, body))
+    let st = bird.lib.test_support.fake_state(replies)
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
-        bloodybird.lib.test_support.seed_cache()
-        let client = bloodybird.lib.test_support.make_client()
-        let result = bloodybird.lib.twitter_client_user_lookup.get_user_about_account(mut client, "alice")
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
+        bird.lib.test_support.seed_cache()
+        let client = bird.lib.test_support.make_client()
+        let result = bird.lib.twitter_client_user_lookup.get_user_about_account(mut client, "alice")
         assert result.success == true
-        let profile = result.about_profile ?? bloodybird.lib.twitter_client_types.AboutAccountProfile {}
+        let profile = result.about_profile ?? bird.lib.twitter_client_types.AboutAccountProfile {}
         assert profile.account_based_in == .Some("GB")
     }
-    assert bloodybird.lib.test_support.request_count(handle) == 6
+    assert bird.lib.test_support.request_count(handle) == 6
 }
 
 test "user lookup: about account surfaces HTTP errors" {
-    let st = bloodybird.lib.test_support.fake_state([bloodybird.lib.test_support.ok_reply(500, "boom")])
+    let st = bird.lib.test_support.fake_state([bird.lib.test_support.ok_reply(500, "boom")])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
-        bloodybird.lib.test_support.seed_cache()
-        let client = bloodybird.lib.test_support.make_client()
-        let result = bloodybird.lib.twitter_client_user_lookup.get_user_about_account(mut client, "alice")
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
+        bird.lib.test_support.seed_cache()
+        let client = bird.lib.test_support.make_client()
+        let result = bird.lib.twitter_client_user_lookup.get_user_about_account(mut client, "alice")
         assert result.success == false
         assert (result.error ?? "").contains("HTTP 500")
     }
 }
 
 test "user lookup: REST fallback keeps empty id_str and formats numeric id" {
-    let st = bloodybird.lib.test_support.fake_state([
-        bloodybird.lib.test_support.ok_reply(500, "e1"),
-        bloodybird.lib.test_support.ok_reply(500, "e2"),
-        bloodybird.lib.test_support.ok_reply(500, "e3"),
-        bloodybird.lib.test_support.ok_reply(200, "{\"id_str\":\"\",\"id\":123,\"screen_name\":\"alice\"}"),
-        bloodybird.lib.test_support.ok_reply(200, "{\"id\":1000.0,\"screen_name\":\"bob\"}"),
+    let st = bird.lib.test_support.fake_state([
+        bird.lib.test_support.ok_reply(500, "e1"),
+        bird.lib.test_support.ok_reply(500, "e2"),
+        bird.lib.test_support.ok_reply(500, "e3"),
+        bird.lib.test_support.ok_reply(200, "{\"id_str\":\"\",\"id\":123,\"screen_name\":\"alice\"}"),
+        bird.lib.test_support.ok_reply(200, "{\"id\":1000.0,\"screen_name\":\"bob\"}"),
     ])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    provide { std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
-        let client = bloodybird.lib.test_support.make_client()
-        let result = bloodybird.lib.twitter_client_user_lookup.get_user_id_by_username(mut client, "alice")
+    provide { std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
+        let client = bird.lib.test_support.make_client()
+        let result = bird.lib.twitter_client_user_lookup.get_user_id_by_username(mut client, "alice")
         assert result.success == true
         assert result.user_id == .Some("1000")
         assert result.username == .Some("bob")
     }
-    assert bloodybird.lib.test_support.request_count(handle) == 5
+    assert bird.lib.test_support.request_count(handle) == 5
 }
 
 test "user lookup: REST fallback rejects zero id and accepts string id" {
-    let st = bloodybird.lib.test_support.fake_state([
-        bloodybird.lib.test_support.ok_reply(500, "e1"),
-        bloodybird.lib.test_support.ok_reply(500, "e2"),
-        bloodybird.lib.test_support.ok_reply(500, "e3"),
-        bloodybird.lib.test_support.ok_reply(200, "{\"id\":0,\"screen_name\":\"zero\"}"),
-        bloodybird.lib.test_support.ok_reply(200, "{\"id\":\"77\",\"screen_name\":\"str\"}"),
+    let st = bird.lib.test_support.fake_state([
+        bird.lib.test_support.ok_reply(500, "e1"),
+        bird.lib.test_support.ok_reply(500, "e2"),
+        bird.lib.test_support.ok_reply(500, "e3"),
+        bird.lib.test_support.ok_reply(200, "{\"id\":0,\"screen_name\":\"zero\"}"),
+        bird.lib.test_support.ok_reply(200, "{\"id\":\"77\",\"screen_name\":\"str\"}"),
     ])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    provide { std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
-        let client = bloodybird.lib.test_support.make_client()
-        let result = bloodybird.lib.twitter_client_user_lookup.get_user_id_by_username(mut client, "alice")
+    provide { std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
+        let client = bird.lib.test_support.make_client()
+        let result = bird.lib.twitter_client_user_lookup.get_user_id_by_username(mut client, "alice")
         assert result.success == true
         assert result.user_id == .Some("77")
         assert result.username == .Some("str")
     }
-    assert bloodybird.lib.test_support.request_count(handle) == 5
+    assert bird.lib.test_support.request_count(handle) == 5
 }
 
 test "user lookup: rejects JSON null bodies" {
-    let st = bloodybird.lib.test_support.fake_state([
-        bloodybird.lib.test_support.ok_reply(200, "null"),
-        bloodybird.lib.test_support.ok_reply(200, "null"),
-        bloodybird.lib.test_support.ok_reply(200, "null"),
-        bloodybird.lib.test_support.ok_reply(200, "null"),
-        bloodybird.lib.test_support.ok_reply(200, "null"),
+    let st = bird.lib.test_support.fake_state([
+        bird.lib.test_support.ok_reply(200, "null"),
+        bird.lib.test_support.ok_reply(200, "null"),
+        bird.lib.test_support.ok_reply(200, "null"),
+        bird.lib.test_support.ok_reply(200, "null"),
+        bird.lib.test_support.ok_reply(200, "null"),
     ])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    provide { std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
-        let client = bloodybird.lib.test_support.make_client()
-        let result = bloodybird.lib.twitter_client_user_lookup.get_user_id_by_username(mut client, "alice")
+    provide { std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
+        let client = bird.lib.test_support.make_client()
+        let result = bird.lib.twitter_client_user_lookup.get_user_id_by_username(mut client, "alice")
         assert result.success == false
         assert result.error == .Some("Invalid JSON response")
     }

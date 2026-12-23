@@ -1,418 +1,418 @@
-namespace bloodybird.commands.commands_tests
+namespace bird.commands.commands_tests
 
-fn parsed(args: Vec<str>) -> bloodybird.cli.program.ParsedCommand {
-    match bloodybird.cli.program.parse_args(args) {
+fn parsed(args: Vec<str>) -> bird.cli.program.ParsedCommand {
+    match bird.cli.program.parse_args(args) {
         .Ok(p) => p,
-        .Err(_) => bloodybird.cli.program.ParsedCommand { command: "", positionals: [], options: Map.new(), flags: Map.new(), repeated: Map.new(), help: false, version: false },
+        .Err(_) => bird.cli.program.ParsedCommand { command: "", positionals: [], options: Map.new(), flags: Map.new(), repeated: Map.new(), help: false, version: false },
     }
 }
 
-fn ctx_for(args: Vec<str>, env: Map<str, str>) -> bloodybird.cli.shared.CliContext {
-    bloodybird.lib.test_support.make_ctx(parsed(args), env)
+fn ctx_for(args: Vec<str>, env: Map<str, str>) -> bird.cli.shared.CliContext {
+    bird.lib.test_support.make_ctx(parsed(args), env)
 }
 
 fn no_creds_env() -> Map<str, str> {
     let env: Map<str, str> = Map.new()
     env.insert("HOME", "/home/test")
     env.insert("PWD", "/work")
-    env.insert("BIRD_QUERY_IDS_CACHE", bloodybird.lib.test_support.CACHE_PATH.clone())
+    env.insert("BIRD_QUERY_IDS_CACHE", bird.lib.test_support.CACHE_PATH.clone())
     env
 }
 
 test "commands: read renders plain and json output" {
-    let body = bloodybird.lib.test_support.tweet_result_body(bloodybird.lib.test_support.tweet_result("123", "hello world", "alice", "2024-01-01T00:00:00.000Z"))
-    let st = bloodybird.lib.test_support.fake_state([
-        bloodybird.lib.test_support.ok_reply(200, body.clone()),
-        bloodybird.lib.test_support.ok_reply(200, body),
+    let body = bird.lib.test_support.tweet_result_body(bird.lib.test_support.tweet_result("123", "hello world", "alice", "2024-01-01T00:00:00.000Z"))
+    let st = bird.lib.test_support.fake_state([
+        bird.lib.test_support.ok_reply(200, body.clone()),
+        bird.lib.test_support.ok_reply(200, body),
     ])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    let env = bloodybird.lib.test_support.test_env()
-    provide { std.sys.Env.Fixed(bloodybird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st), bloodybird.lib.cookies.BrowserCookieProvider.Fake(bloodybird.lib.cookies.FakeBrowserCookies {}) } {
-        bloodybird.lib.test_support.seed_cache()
-        let sink = bloodybird.cli.shared.CliSink {}
-        let code = bloodybird.commands.read.run_read(parsed(["read", "123", "--plain"]), ctx_for(["read", "123", "--plain"], env.clone()), mut sink)
+    let env = bird.lib.test_support.test_env()
+    provide { std.sys.Env.Fixed(bird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st), bird.lib.cookies.BrowserCookieProvider.Fake(bird.lib.cookies.FakeBrowserCookies {}) } {
+        bird.lib.test_support.seed_cache()
+        let sink = bird.cli.shared.CliSink {}
+        let code = bird.commands.read.run_read(parsed(["read", "123", "--plain"]), ctx_for(["read", "123", "--plain"], env.clone()), mut sink)
         assert code == 0
-        let out = bloodybird.lib.test_support.sink_stdout(sink)
+        let out = bird.lib.test_support.sink_stdout(sink)
         assert out.contains("@alice (alice):")
         assert out.contains("hello world")
-        let jsink = bloodybird.cli.shared.CliSink {}
-        let jcode = bloodybird.commands.read.run_read(parsed(["read", "123", "--json"]), ctx_for(["read", "123", "--json"], env), mut jsink)
+        let jsink = bird.cli.shared.CliSink {}
+        let jcode = bird.commands.read.run_read(parsed(["read", "123", "--json"]), ctx_for(["read", "123", "--json"], env), mut jsink)
         assert jcode == 0
-        assert bloodybird.lib.test_support.sink_stdout(jsink).contains("\"id\": \"123\"")
+        assert bird.lib.test_support.sink_stdout(jsink).contains("\"id\": \"123\"")
     }
-    assert bloodybird.lib.test_support.request_count(handle) == 2
+    assert bird.lib.test_support.request_count(handle) == 2
 }
 
 test "commands: read reports failures and missing credentials" {
-    let st = bloodybird.lib.test_support.fake_state([bloodybird.lib.test_support.ok_reply(500, "boom")])
+    let st = bird.lib.test_support.fake_state([bird.lib.test_support.ok_reply(500, "boom")])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    let env = bloodybird.lib.test_support.test_env()
-    provide { std.sys.Env.Fixed(bloodybird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st), bloodybird.lib.cookies.BrowserCookieProvider.Fake(bloodybird.lib.cookies.FakeBrowserCookies {}) } {
-        bloodybird.lib.test_support.seed_cache()
-        let sink = bloodybird.cli.shared.CliSink {}
-        let code = bloodybird.commands.read.run_read(parsed(["read", "123", "--plain"]), ctx_for(["read", "123", "--plain"], env), mut sink)
+    let env = bird.lib.test_support.test_env()
+    provide { std.sys.Env.Fixed(bird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st), bird.lib.cookies.BrowserCookieProvider.Fake(bird.lib.cookies.FakeBrowserCookies {}) } {
+        bird.lib.test_support.seed_cache()
+        let sink = bird.cli.shared.CliSink {}
+        let code = bird.commands.read.run_read(parsed(["read", "123", "--plain"]), ctx_for(["read", "123", "--plain"], env), mut sink)
         assert code == 1
-        assert bloodybird.lib.test_support.sink_stderr(sink).contains("Failed to read tweet: HTTP 500")
+        assert bird.lib.test_support.sink_stderr(sink).contains("Failed to read tweet: HTTP 500")
     }
-    let st2 = bloodybird.lib.test_support.fake_state([])
+    let st2 = bird.lib.test_support.fake_state([])
     let handle2 = std.sync.Shared.share(st2)
     defer std.sync.Shared.release_mutex(handle2)
     let env2 = no_creds_env()
-    provide { std.sys.Env.Fixed(bloodybird.lib.test_support.env_fixed(env2.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st2), bloodybird.lib.cookies.BrowserCookieProvider.Fake(bloodybird.lib.cookies.FakeBrowserCookies {}) } {
-        let sink = bloodybird.cli.shared.CliSink {}
-        let code = bloodybird.commands.read.run_read(parsed(["read", "123", "--plain"]), ctx_for(["read", "123", "--plain"], env2), mut sink)
+    provide { std.sys.Env.Fixed(bird.lib.test_support.env_fixed(env2.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st2), bird.lib.cookies.BrowserCookieProvider.Fake(bird.lib.cookies.FakeBrowserCookies {}) } {
+        let sink = bird.cli.shared.CliSink {}
+        let code = bird.commands.read.run_read(parsed(["read", "123", "--plain"]), ctx_for(["read", "123", "--plain"], env2), mut sink)
         assert code == 1
-        assert bloodybird.lib.test_support.sink_stderr(sink).contains("Missing required credentials")
+        assert bird.lib.test_support.sink_stderr(sink).contains("Missing required credentials")
     }
 }
 
 test "commands: replies and thread validate pagination and render" {
-    let reply = bloodybird.lib.test_support.tweet_result_reply("101", "a reply", "bob", "2024-01-01T00:01:00.000Z", "100", "100")
-    let body = bloodybird.lib.test_support.tweet_detail_body([bloodybird.lib.test_support.detail_entry(reply, "1")])
-    let st = bloodybird.lib.test_support.fake_state([
-        bloodybird.lib.test_support.ok_reply(200, body.clone()),
-        bloodybird.lib.test_support.ok_reply(200, body),
+    let reply = bird.lib.test_support.tweet_result_reply("101", "a reply", "bob", "2024-01-01T00:01:00.000Z", "100", "100")
+    let body = bird.lib.test_support.tweet_detail_body([bird.lib.test_support.detail_entry(reply, "1")])
+    let st = bird.lib.test_support.fake_state([
+        bird.lib.test_support.ok_reply(200, body.clone()),
+        bird.lib.test_support.ok_reply(200, body),
     ])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    let env = bloodybird.lib.test_support.test_env()
-    provide { std.sys.Env.Fixed(bloodybird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st), bloodybird.lib.cookies.BrowserCookieProvider.Fake(bloodybird.lib.cookies.FakeBrowserCookies {}) } {
-        bloodybird.lib.test_support.seed_cache()
-        let sink = bloodybird.cli.shared.CliSink {}
-        let code = bloodybird.commands.read.run_replies(parsed(["replies", "100", "--plain"]), ctx_for(["replies", "100", "--plain"], env.clone()), mut sink)
+    let env = bird.lib.test_support.test_env()
+    provide { std.sys.Env.Fixed(bird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st), bird.lib.cookies.BrowserCookieProvider.Fake(bird.lib.cookies.FakeBrowserCookies {}) } {
+        bird.lib.test_support.seed_cache()
+        let sink = bird.cli.shared.CliSink {}
+        let code = bird.commands.read.run_replies(parsed(["replies", "100", "--plain"]), ctx_for(["replies", "100", "--plain"], env.clone()), mut sink)
         assert code == 0
-        assert bloodybird.lib.test_support.sink_stdout(sink).contains("a reply")
-        let tsink = bloodybird.cli.shared.CliSink {}
-        let tcode = bloodybird.commands.read.run_thread(parsed(["thread", "100", "--plain"]), ctx_for(["thread", "100", "--plain"], env), mut tsink)
+        assert bird.lib.test_support.sink_stdout(sink).contains("a reply")
+        let tsink = bird.cli.shared.CliSink {}
+        let tcode = bird.commands.read.run_thread(parsed(["thread", "100", "--plain"]), ctx_for(["thread", "100", "--plain"], env), mut tsink)
         assert tcode == 0
-        assert bloodybird.lib.test_support.sink_stdout(tsink).contains("a reply")
+        assert bird.lib.test_support.sink_stdout(tsink).contains("a reply")
     }
 }
 
 test "commands: search validates flags and paginates json" {
-    let p1 = bloodybird.lib.test_support.search_body([
-        bloodybird.lib.test_support.timeline_tweet_entry("1", "first", "alice", "2024-01-01T00:00:00.000Z"),
-        bloodybird.lib.test_support.bottom_cursor("c2"),
+    let p1 = bird.lib.test_support.search_body([
+        bird.lib.test_support.timeline_tweet_entry("1", "first", "alice", "2024-01-01T00:00:00.000Z"),
+        bird.lib.test_support.bottom_cursor("c2"),
     ])
-    let p2 = bloodybird.lib.test_support.search_body([
-        bloodybird.lib.test_support.timeline_tweet_entry("2", "second", "bob", "2024-01-02T00:00:00.000Z"),
+    let p2 = bird.lib.test_support.search_body([
+        bird.lib.test_support.timeline_tweet_entry("2", "second", "bob", "2024-01-02T00:00:00.000Z"),
     ])
-    let st = bloodybird.lib.test_support.fake_state([
-        bloodybird.lib.test_support.ok_reply(200, p1),
-        bloodybird.lib.test_support.ok_reply(200, p2),
+    let st = bird.lib.test_support.fake_state([
+        bird.lib.test_support.ok_reply(200, p1),
+        bird.lib.test_support.ok_reply(200, p2),
     ])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    let env = bloodybird.lib.test_support.test_env()
-    provide { std.sys.Env.Fixed(bloodybird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st), bloodybird.lib.cookies.BrowserCookieProvider.Fake(bloodybird.lib.cookies.FakeBrowserCookies {}) } {
-        bloodybird.lib.test_support.seed_cache()
-        let bad = bloodybird.cli.shared.CliSink {}
-        let bad_code = bloodybird.commands.search.run_search(parsed(["search", "q", "--max-pages", "2", "--plain"]), ctx_for(["search", "q", "--max-pages", "2", "--plain"], env.clone()), mut bad)
+    let env = bird.lib.test_support.test_env()
+    provide { std.sys.Env.Fixed(bird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st), bird.lib.cookies.BrowserCookieProvider.Fake(bird.lib.cookies.FakeBrowserCookies {}) } {
+        bird.lib.test_support.seed_cache()
+        let bad = bird.cli.shared.CliSink {}
+        let bad_code = bird.commands.search.run_search(parsed(["search", "q", "--max-pages", "2", "--plain"]), ctx_for(["search", "q", "--max-pages", "2", "--plain"], env.clone()), mut bad)
         assert bad_code == 1
-        assert bloodybird.lib.test_support.sink_stderr(bad).contains("--max-pages requires --all or --cursor.")
-        let zero = bloodybird.cli.shared.CliSink {}
-        let zero_code = bloodybird.commands.search.run_search(parsed(["search", "q", "--count", "0", "--plain"]), ctx_for(["search", "q", "--count", "0", "--plain"], env.clone()), mut zero)
+        assert bird.lib.test_support.sink_stderr(bad).contains("--max-pages requires --all or --cursor.")
+        let zero = bird.cli.shared.CliSink {}
+        let zero_code = bird.commands.search.run_search(parsed(["search", "q", "--count", "0", "--plain"]), ctx_for(["search", "q", "--count", "0", "--plain"], env.clone()), mut zero)
         assert zero_code == 1
-        assert bloodybird.lib.test_support.sink_stderr(zero).contains("Invalid --count")
-        let sink = bloodybird.cli.shared.CliSink {}
-        let code = bloodybird.commands.search.run_search(parsed(["search", "q", "--all", "--json"]), ctx_for(["search", "q", "--all", "--json"], env), mut sink)
+        assert bird.lib.test_support.sink_stderr(zero).contains("Invalid --count")
+        let sink = bird.cli.shared.CliSink {}
+        let code = bird.commands.search.run_search(parsed(["search", "q", "--all", "--json"]), ctx_for(["search", "q", "--all", "--json"], env), mut sink)
         assert code == 0
-        let out = bloodybird.lib.test_support.sink_stdout(sink)
+        let out = bird.lib.test_support.sink_stdout(sink)
         assert out.contains("\"nextCursor\": null")
         assert out.contains("\"id\": \"1\"")
         assert out.contains("\"id\": \"2\"")
     }
-    assert bloodybird.lib.test_support.request_count(handle) == 2
+    assert bird.lib.test_support.request_count(handle) == 2
 }
 
 test "commands: mentions uses --user query and renders tweets" {
-    let body = bloodybird.lib.test_support.search_body([
-        bloodybird.lib.test_support.timeline_tweet_entry("1", "mention", "alice", "2024-01-01T00:00:00.000Z"),
+    let body = bird.lib.test_support.search_body([
+        bird.lib.test_support.timeline_tweet_entry("1", "mention", "alice", "2024-01-01T00:00:00.000Z"),
     ])
-    let st = bloodybird.lib.test_support.fake_state([bloodybird.lib.test_support.ok_reply(200, body)])
+    let st = bird.lib.test_support.fake_state([bird.lib.test_support.ok_reply(200, body)])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    let env = bloodybird.lib.test_support.test_env()
-    provide { std.sys.Env.Fixed(bloodybird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st), bloodybird.lib.cookies.BrowserCookieProvider.Fake(bloodybird.lib.cookies.FakeBrowserCookies {}) } {
-        bloodybird.lib.test_support.seed_cache()
-        let sink = bloodybird.cli.shared.CliSink {}
-        let code = bloodybird.commands.search.run_mentions(parsed(["mentions", "--user", "@alice", "--plain"]), ctx_for(["mentions", "--user", "@alice", "--plain"], env), mut sink)
+    let env = bird.lib.test_support.test_env()
+    provide { std.sys.Env.Fixed(bird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st), bird.lib.cookies.BrowserCookieProvider.Fake(bird.lib.cookies.FakeBrowserCookies {}) } {
+        bird.lib.test_support.seed_cache()
+        let sink = bird.cli.shared.CliSink {}
+        let code = bird.commands.search.run_mentions(parsed(["mentions", "--user", "@alice", "--plain"]), ctx_for(["mentions", "--user", "@alice", "--plain"], env), mut sink)
         assert code == 0
-        assert bloodybird.lib.test_support.sink_stdout(sink).contains("mention")
+        assert bird.lib.test_support.sink_stdout(sink).contains("mention")
     }
-    assert bloodybird.lib.test_support.request_url(handle, 0).contains("alice")
+    assert bird.lib.test_support.request_url(handle, 0).contains("alice")
 }
 
 test "commands: home renders timeline and selects following feed" {
-    let body = bloodybird.lib.test_support.home_body([
-        bloodybird.lib.test_support.timeline_tweet_entry("1", "home tweet", "alice", "2024-01-01T00:00:00.000Z"),
+    let body = bird.lib.test_support.home_body([
+        bird.lib.test_support.timeline_tweet_entry("1", "home tweet", "alice", "2024-01-01T00:00:00.000Z"),
     ])
-    let st = bloodybird.lib.test_support.fake_state([
-        bloodybird.lib.test_support.ok_reply(200, body.clone()),
-        bloodybird.lib.test_support.ok_reply(200, body),
+    let st = bird.lib.test_support.fake_state([
+        bird.lib.test_support.ok_reply(200, body.clone()),
+        bird.lib.test_support.ok_reply(200, body),
     ])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    let env = bloodybird.lib.test_support.test_env()
-    provide { std.sys.Env.Fixed(bloodybird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st), bloodybird.lib.cookies.BrowserCookieProvider.Fake(bloodybird.lib.cookies.FakeBrowserCookies {}) } {
-        bloodybird.lib.test_support.seed_cache()
-        let sink = bloodybird.cli.shared.CliSink {}
-        let code = bloodybird.commands.home.run_home(parsed(["home", "--count", "1", "--plain"]), ctx_for(["home", "--count", "1", "--plain"], env.clone()), mut sink)
+    let env = bird.lib.test_support.test_env()
+    provide { std.sys.Env.Fixed(bird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st), bird.lib.cookies.BrowserCookieProvider.Fake(bird.lib.cookies.FakeBrowserCookies {}) } {
+        bird.lib.test_support.seed_cache()
+        let sink = bird.cli.shared.CliSink {}
+        let code = bird.commands.home.run_home(parsed(["home", "--count", "1", "--plain"]), ctx_for(["home", "--count", "1", "--plain"], env.clone()), mut sink)
         assert code == 0
-        assert bloodybird.lib.test_support.sink_stdout(sink).contains("home tweet")
-        let fsink = bloodybird.cli.shared.CliSink {}
-        let fcode = bloodybird.commands.home.run_home(parsed(["home", "--count", "1", "--following", "--plain"]), ctx_for(["home", "--count", "1", "--following", "--plain"], env), mut fsink)
+        assert bird.lib.test_support.sink_stdout(sink).contains("home tweet")
+        let fsink = bird.cli.shared.CliSink {}
+        let fcode = bird.commands.home.run_home(parsed(["home", "--count", "1", "--following", "--plain"]), ctx_for(["home", "--count", "1", "--following", "--plain"], env), mut fsink)
         assert fcode == 0
-        assert bloodybird.lib.test_support.sink_stdout(fsink).contains("home tweet")
+        assert bird.lib.test_support.sink_stdout(fsink).contains("home tweet")
     }
-    assert bloodybird.lib.test_support.request_count(handle) == 2
-    assert bloodybird.lib.test_support.request_url(handle, 0).contains("/HomeTimeline?")
-    assert bloodybird.lib.test_support.request_url(handle, 1).contains("/HomeLatestTimeline?")
+    assert bird.lib.test_support.request_count(handle) == 2
+    assert bird.lib.test_support.request_url(handle, 0).contains("/HomeTimeline?")
+    assert bird.lib.test_support.request_url(handle, 1).contains("/HomeLatestTimeline?")
 }
 
 test "commands: user-tweets looks up user then renders tweets" {
     let lookup = "{\"data\":{\"user\":{\"result\":{\"__typename\":\"User\",\"rest_id\":\"42\",\"legacy\":{\"screen_name\":\"alice\",\"name\":\"Alice\"}}}}}"
-    let tweets = bloodybird.lib.test_support.user_tweets_body([
-        bloodybird.lib.test_support.timeline_tweet_entry("1", "user tweet", "alice", "2024-01-01T00:00:00.000Z"),
+    let tweets = bird.lib.test_support.user_tweets_body([
+        bird.lib.test_support.timeline_tweet_entry("1", "user tweet", "alice", "2024-01-01T00:00:00.000Z"),
     ])
-    let st = bloodybird.lib.test_support.fake_state([
-        bloodybird.lib.test_support.ok_reply(200, lookup),
-        bloodybird.lib.test_support.ok_reply(200, tweets),
+    let st = bird.lib.test_support.fake_state([
+        bird.lib.test_support.ok_reply(200, lookup),
+        bird.lib.test_support.ok_reply(200, tweets),
     ])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    let env = bloodybird.lib.test_support.test_env()
-    provide { std.sys.Env.Fixed(bloodybird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st), bloodybird.lib.cookies.BrowserCookieProvider.Fake(bloodybird.lib.cookies.FakeBrowserCookies {}) } {
-        bloodybird.lib.test_support.seed_cache()
-        let sink = bloodybird.cli.shared.CliSink {}
-        let code = bloodybird.commands.user_tweets.run_user_tweets(parsed(["user-tweets", "@alice", "--count", "1", "--plain"]), ctx_for(["user-tweets", "@alice", "--count", "1", "--plain"], env.clone()), mut sink)
+    let env = bird.lib.test_support.test_env()
+    provide { std.sys.Env.Fixed(bird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st), bird.lib.cookies.BrowserCookieProvider.Fake(bird.lib.cookies.FakeBrowserCookies {}) } {
+        bird.lib.test_support.seed_cache()
+        let sink = bird.cli.shared.CliSink {}
+        let code = bird.commands.user_tweets.run_user_tweets(parsed(["user-tweets", "@alice", "--count", "1", "--plain"]), ctx_for(["user-tweets", "@alice", "--count", "1", "--plain"], env.clone()), mut sink)
         assert code == 0
-        assert bloodybird.lib.test_support.sink_stderr(sink).contains("Looking up @alice...")
-        assert bloodybird.lib.test_support.sink_stderr(sink).contains("Fetching tweets from Alice (@alice)...")
-        assert bloodybird.lib.test_support.sink_stdout(sink).contains("user tweet")
-        let too_many = bloodybird.cli.shared.CliSink {}
-        let tcode = bloodybird.commands.user_tweets.run_user_tweets(parsed(["user-tweets", "@alice", "--count", "201", "--plain"]), ctx_for(["user-tweets", "@alice", "--count", "201", "--plain"], env), mut too_many)
+        assert bird.lib.test_support.sink_stderr(sink).contains("Looking up @alice...")
+        assert bird.lib.test_support.sink_stderr(sink).contains("Fetching tweets from Alice (@alice)...")
+        assert bird.lib.test_support.sink_stdout(sink).contains("user tweet")
+        let too_many = bird.cli.shared.CliSink {}
+        let tcode = bird.commands.user_tweets.run_user_tweets(parsed(["user-tweets", "@alice", "--count", "201", "--plain"]), ctx_for(["user-tweets", "@alice", "--count", "201", "--plain"], env), mut too_many)
         assert tcode == 2
-        assert bloodybird.lib.test_support.sink_stderr(too_many).contains("Max 200 tweets")
+        assert bird.lib.test_support.sink_stderr(too_many).contains("Max 200 tweets")
     }
-    assert bloodybird.lib.test_support.request_count(handle) == 2
+    assert bird.lib.test_support.request_count(handle) == 2
 }
 
 test "commands: following and followers render users and json" {
-    let body = bloodybird.lib.test_support.users_body([
-        bloodybird.lib.test_support.user_entry("1", "alice"),
-        bloodybird.lib.test_support.bottom_cursor("c2"),
+    let body = bird.lib.test_support.users_body([
+        bird.lib.test_support.user_entry("1", "alice"),
+        bird.lib.test_support.bottom_cursor("c2"),
     ])
-    let st = bloodybird.lib.test_support.fake_state([
-        bloodybird.lib.test_support.ok_reply(200, body.clone()),
-        bloodybird.lib.test_support.ok_reply(200, body),
+    let st = bird.lib.test_support.fake_state([
+        bird.lib.test_support.ok_reply(200, body.clone()),
+        bird.lib.test_support.ok_reply(200, body),
     ])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    let env = bloodybird.lib.test_support.test_env()
-    provide { std.sys.Env.Fixed(bloodybird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st), bloodybird.lib.cookies.BrowserCookieProvider.Fake(bloodybird.lib.cookies.FakeBrowserCookies {}) } {
-        bloodybird.lib.test_support.seed_cache()
-        let sink = bloodybird.cli.shared.CliSink {}
-        let code = bloodybird.commands.users.run_following(parsed(["following", "--user", "42", "--plain"]), ctx_for(["following", "--user", "42", "--plain"], env.clone()), mut sink)
+    let env = bird.lib.test_support.test_env()
+    provide { std.sys.Env.Fixed(bird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st), bird.lib.cookies.BrowserCookieProvider.Fake(bird.lib.cookies.FakeBrowserCookies {}) } {
+        bird.lib.test_support.seed_cache()
+        let sink = bird.cli.shared.CliSink {}
+        let code = bird.commands.users.run_following(parsed(["following", "--user", "42", "--plain"]), ctx_for(["following", "--user", "42", "--plain"], env.clone()), mut sink)
         assert code == 0
-        assert bloodybird.lib.test_support.sink_stdout(sink).contains("@alice (alice)")
-        assert bloodybird.lib.test_support.sink_stderr(sink).contains("Next cursor: c2")
-        let jsink = bloodybird.cli.shared.CliSink {}
-        let jcode = bloodybird.commands.users.run_followers(parsed(["followers", "--user", "42", "--json"]), ctx_for(["followers", "--user", "42", "--json"], env), mut jsink)
+        assert bird.lib.test_support.sink_stdout(sink).contains("@alice (alice)")
+        assert bird.lib.test_support.sink_stderr(sink).contains("Next cursor: c2")
+        let jsink = bird.cli.shared.CliSink {}
+        let jcode = bird.commands.users.run_followers(parsed(["followers", "--user", "42", "--json"]), ctx_for(["followers", "--user", "42", "--json"], env), mut jsink)
         assert jcode == 0
-        assert bloodybird.lib.test_support.sink_stdout(jsink).contains("\"username\": \"alice\"")
+        assert bird.lib.test_support.sink_stdout(jsink).contains("\"username\": \"alice\"")
     }
-    assert bloodybird.lib.test_support.request_count(handle) == 2
+    assert bird.lib.test_support.request_count(handle) == 2
 }
 
 test "commands: likes resolves current user and renders" {
     let user = "{\"user_id\":\"42\",\"screen_name\":\"me\",\"name\":\"Me\"}"
-    let body = bloodybird.lib.test_support.likes_body([
-        bloodybird.lib.test_support.timeline_tweet_entry("10", "liked tweet", "alice", "2024-01-01T00:00:00.000Z"),
+    let body = bird.lib.test_support.likes_body([
+        bird.lib.test_support.timeline_tweet_entry("10", "liked tweet", "alice", "2024-01-01T00:00:00.000Z"),
     ])
-    let st = bloodybird.lib.test_support.fake_state([
-        bloodybird.lib.test_support.ok_reply(200, user),
-        bloodybird.lib.test_support.ok_reply(200, body),
+    let st = bird.lib.test_support.fake_state([
+        bird.lib.test_support.ok_reply(200, user),
+        bird.lib.test_support.ok_reply(200, body),
     ])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    let env = bloodybird.lib.test_support.test_env()
-    provide { std.sys.Env.Fixed(bloodybird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st), bloodybird.lib.cookies.BrowserCookieProvider.Fake(bloodybird.lib.cookies.FakeBrowserCookies {}) } {
-        bloodybird.lib.test_support.seed_cache()
-        let sink = bloodybird.cli.shared.CliSink {}
-        let code = bloodybird.commands.users.run_likes(parsed(["likes", "--count", "1", "--plain"]), ctx_for(["likes", "--count", "1", "--plain"], env), mut sink)
+    let env = bird.lib.test_support.test_env()
+    provide { std.sys.Env.Fixed(bird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st), bird.lib.cookies.BrowserCookieProvider.Fake(bird.lib.cookies.FakeBrowserCookies {}) } {
+        bird.lib.test_support.seed_cache()
+        let sink = bird.cli.shared.CliSink {}
+        let code = bird.commands.users.run_likes(parsed(["likes", "--count", "1", "--plain"]), ctx_for(["likes", "--count", "1", "--plain"], env), mut sink)
         assert code == 0
-        assert bloodybird.lib.test_support.sink_stdout(sink).contains("liked tweet")
+        assert bird.lib.test_support.sink_stdout(sink).contains("liked tweet")
     }
-    assert bloodybird.lib.test_support.request_count(handle) == 2
+    assert bird.lib.test_support.request_count(handle) == 2
 }
 
 test "commands: whoami and about render account info" {
     let user = "{\"user_id\":\"42\",\"screen_name\":\"me\",\"name\":\"Me\"}"
     let about = "{\"data\":{\"user_result_by_screen_name\":{\"result\":{\"about_profile\":{\"account_based_in\":\"US\",\"source\":\"app\",\"created_country_accurate\":true,\"location_accurate\":false,\"learn_more_url\":\"https://x.com/about\"}}}}}"
-    let st = bloodybird.lib.test_support.fake_state([
-        bloodybird.lib.test_support.ok_reply(200, user),
-        bloodybird.lib.test_support.ok_reply(200, about.clone()),
-        bloodybird.lib.test_support.ok_reply(200, about),
+    let st = bird.lib.test_support.fake_state([
+        bird.lib.test_support.ok_reply(200, user),
+        bird.lib.test_support.ok_reply(200, about.clone()),
+        bird.lib.test_support.ok_reply(200, about),
     ])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    let env = bloodybird.lib.test_support.test_env()
-    provide { std.sys.Env.Fixed(bloodybird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st), bloodybird.lib.cookies.BrowserCookieProvider.Fake(bloodybird.lib.cookies.FakeBrowserCookies {}) } {
-        bloodybird.lib.test_support.seed_cache()
-        let sink = bloodybird.cli.shared.CliSink {}
-        let code = bloodybird.commands.users.run_whoami(parsed(["whoami", "--plain"]), ctx_for(["whoami", "--plain"], env.clone()), mut sink)
+    let env = bird.lib.test_support.test_env()
+    provide { std.sys.Env.Fixed(bird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st), bird.lib.cookies.BrowserCookieProvider.Fake(bird.lib.cookies.FakeBrowserCookies {}) } {
+        bird.lib.test_support.seed_cache()
+        let sink = bird.cli.shared.CliSink {}
+        let code = bird.commands.users.run_whoami(parsed(["whoami", "--plain"]), ctx_for(["whoami", "--plain"], env.clone()), mut sink)
         assert code == 0
-        assert bloodybird.lib.test_support.sink_stdout(sink).contains("@me (Me)")
-        assert bloodybird.lib.test_support.sink_stdout(sink).contains("42")
-        assert bloodybird.lib.test_support.sink_stdout(sink).contains("graphql")
-        let asink = bloodybird.cli.shared.CliSink {}
-        let acode = bloodybird.commands.users.run_about(parsed(["about", "alice", "--plain"]), ctx_for(["about", "alice", "--plain"], env.clone()), mut asink)
+        assert bird.lib.test_support.sink_stdout(sink).contains("@me (Me)")
+        assert bird.lib.test_support.sink_stdout(sink).contains("42")
+        assert bird.lib.test_support.sink_stdout(sink).contains("graphql")
+        let asink = bird.cli.shared.CliSink {}
+        let acode = bird.commands.users.run_about(parsed(["about", "alice", "--plain"]), ctx_for(["about", "alice", "--plain"], env.clone()), mut asink)
         assert acode == 0
-        assert bloodybird.lib.test_support.sink_stdout(asink).contains("Account information for @alice:")
-        assert bloodybird.lib.test_support.sink_stdout(asink).contains("Account based in: US")
-        let jsink = bloodybird.cli.shared.CliSink {}
-        let jcode = bloodybird.commands.users.run_about(parsed(["about", "alice", "--json"]), ctx_for(["about", "alice", "--json"], env), mut jsink)
+        assert bird.lib.test_support.sink_stdout(asink).contains("Account information for @alice:")
+        assert bird.lib.test_support.sink_stdout(asink).contains("Account based in: US")
+        let jsink = bird.cli.shared.CliSink {}
+        let jcode = bird.commands.users.run_about(parsed(["about", "alice", "--json"]), ctx_for(["about", "alice", "--json"], env), mut jsink)
         assert jcode == 0
-        assert bloodybird.lib.test_support.sink_stdout(jsink).contains("\"accountBasedIn\": \"US\"")
+        assert bird.lib.test_support.sink_stdout(jsink).contains("\"accountBasedIn\": \"US\"")
     }
-    assert bloodybird.lib.test_support.request_count(handle) == 3
+    assert bird.lib.test_support.request_count(handle) == 3
 }
 
 test "commands: lists and list-timeline render and validate" {
     let user = "{\"user_id\":\"42\",\"screen_name\":\"me\",\"name\":\"Me\"}"
-    let lists = bloodybird.lib.test_support.users_body([
-        bloodybird.lib.test_support.list_entry("99", "Tech", "Public"),
+    let lists = bird.lib.test_support.users_body([
+        bird.lib.test_support.list_entry("99", "Tech", "Public"),
     ])
-    let timeline = bloodybird.lib.test_support.list_timeline_body([
-        bloodybird.lib.test_support.timeline_tweet_entry("1", "list tweet", "alice", "2024-01-01T00:00:00.000Z"),
+    let timeline = bird.lib.test_support.list_timeline_body([
+        bird.lib.test_support.timeline_tweet_entry("1", "list tweet", "alice", "2024-01-01T00:00:00.000Z"),
     ])
-    let st = bloodybird.lib.test_support.fake_state([
-        bloodybird.lib.test_support.ok_reply(200, user),
-        bloodybird.lib.test_support.ok_reply(200, lists),
-        bloodybird.lib.test_support.ok_reply(200, timeline),
+    let st = bird.lib.test_support.fake_state([
+        bird.lib.test_support.ok_reply(200, user),
+        bird.lib.test_support.ok_reply(200, lists),
+        bird.lib.test_support.ok_reply(200, timeline),
     ])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    let env = bloodybird.lib.test_support.test_env()
-    provide { std.sys.Env.Fixed(bloodybird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st), bloodybird.lib.cookies.BrowserCookieProvider.Fake(bloodybird.lib.cookies.FakeBrowserCookies {}) } {
-        bloodybird.lib.test_support.seed_cache()
-        let sink = bloodybird.cli.shared.CliSink {}
-        let code = bloodybird.commands.lists.run_lists(parsed(["lists", "--plain"]), ctx_for(["lists", "--plain"], env.clone()), mut sink)
+    let env = bird.lib.test_support.test_env()
+    provide { std.sys.Env.Fixed(bird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st), bird.lib.cookies.BrowserCookieProvider.Fake(bird.lib.cookies.FakeBrowserCookies {}) } {
+        bird.lib.test_support.seed_cache()
+        let sink = bird.cli.shared.CliSink {}
+        let code = bird.commands.lists.run_lists(parsed(["lists", "--plain"]), ctx_for(["lists", "--plain"], env.clone()), mut sink)
         assert code == 0
-        assert bloodybird.lib.test_support.sink_stdout(sink).contains("Tech [public]")
-        let tsink = bloodybird.cli.shared.CliSink {}
-        let tcode = bloodybird.commands.lists.run_list_timeline(parsed(["list-timeline", "12345", "--count", "1", "--plain"]), ctx_for(["list-timeline", "12345", "--count", "1", "--plain"], env.clone()), mut tsink)
+        assert bird.lib.test_support.sink_stdout(sink).contains("Tech [public]")
+        let tsink = bird.cli.shared.CliSink {}
+        let tcode = bird.commands.lists.run_list_timeline(parsed(["list-timeline", "12345", "--count", "1", "--plain"]), ctx_for(["list-timeline", "12345", "--count", "1", "--plain"], env.clone()), mut tsink)
         assert tcode == 0
-        assert bloodybird.lib.test_support.sink_stdout(tsink).contains("list tweet")
-        let bad = bloodybird.cli.shared.CliSink {}
-        let bcode = bloodybird.commands.lists.run_list_timeline(parsed(["list-timeline", "not-a-list", "--plain"]), ctx_for(["list-timeline", "not-a-list", "--plain"], env), mut bad)
+        assert bird.lib.test_support.sink_stdout(tsink).contains("list tweet")
+        let bad = bird.cli.shared.CliSink {}
+        let bcode = bird.commands.lists.run_list_timeline(parsed(["list-timeline", "not-a-list", "--plain"]), ctx_for(["list-timeline", "not-a-list", "--plain"], env), mut bad)
         assert bcode == 2
-        assert bloodybird.lib.test_support.sink_stderr(bad).contains("Invalid list ID")
+        assert bird.lib.test_support.sink_stderr(bad).contains("Invalid list ID")
     }
-    assert bloodybird.lib.test_support.request_count(handle) == 3
+    assert bird.lib.test_support.request_count(handle) == 3
 }
 
 test "commands: bookmarks validates flags and renders with thread metadata" {
-    let page = bloodybird.lib.test_support.bookmarks_body([
-        bloodybird.lib.test_support.timeline_tweet_entry("1", "saved tweet", "alice", "2024-01-01T00:00:00.000Z"),
+    let page = bird.lib.test_support.bookmarks_body([
+        bird.lib.test_support.timeline_tweet_entry("1", "saved tweet", "alice", "2024-01-01T00:00:00.000Z"),
     ])
-    let thread = bloodybird.lib.test_support.tweet_detail_body([
-        bloodybird.lib.test_support.detail_entry(bloodybird.lib.test_support.tweet_result("1", "saved tweet", "alice", "2024-01-01T00:00:00.000Z"), "1"),
+    let thread = bird.lib.test_support.tweet_detail_body([
+        bird.lib.test_support.detail_entry(bird.lib.test_support.tweet_result("1", "saved tweet", "alice", "2024-01-01T00:00:00.000Z"), "1"),
     ])
-    let st = bloodybird.lib.test_support.fake_state([
-        bloodybird.lib.test_support.ok_reply(200, page.clone()),
-        bloodybird.lib.test_support.ok_reply(200, page),
-        bloodybird.lib.test_support.ok_reply(200, thread),
+    let st = bird.lib.test_support.fake_state([
+        bird.lib.test_support.ok_reply(200, page.clone()),
+        bird.lib.test_support.ok_reply(200, page),
+        bird.lib.test_support.ok_reply(200, thread),
     ])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    let env = bloodybird.lib.test_support.test_env()
-    provide { std.sys.Env.Fixed(bloodybird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st), bloodybird.lib.cookies.BrowserCookieProvider.Fake(bloodybird.lib.cookies.FakeBrowserCookies {}) } {
-        bloodybird.lib.test_support.seed_cache()
-        let sink = bloodybird.cli.shared.CliSink {}
-        let code = bloodybird.commands.bookmarks.run_bookmarks(parsed(["bookmarks", "--count", "1", "--plain"]), ctx_for(["bookmarks", "--count", "1", "--plain"], env.clone()), mut sink)
+    let env = bird.lib.test_support.test_env()
+    provide { std.sys.Env.Fixed(bird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st), bird.lib.cookies.BrowserCookieProvider.Fake(bird.lib.cookies.FakeBrowserCookies {}) } {
+        bird.lib.test_support.seed_cache()
+        let sink = bird.cli.shared.CliSink {}
+        let code = bird.commands.bookmarks.run_bookmarks(parsed(["bookmarks", "--count", "1", "--plain"]), ctx_for(["bookmarks", "--count", "1", "--plain"], env.clone()), mut sink)
         assert code == 0
-        assert bloodybird.lib.test_support.sink_stdout(sink).contains("saved tweet")
-        let jsink = bloodybird.cli.shared.CliSink {}
-        let jcode = bloodybird.commands.bookmarks.run_bookmarks(parsed(["bookmarks", "--count", "1", "--thread-meta", "--json"]), ctx_for(["bookmarks", "--count", "1", "--thread-meta", "--json"], env.clone()), mut jsink)
+        assert bird.lib.test_support.sink_stdout(sink).contains("saved tweet")
+        let jsink = bird.cli.shared.CliSink {}
+        let jcode = bird.commands.bookmarks.run_bookmarks(parsed(["bookmarks", "--count", "1", "--thread-meta", "--json"]), ctx_for(["bookmarks", "--count", "1", "--thread-meta", "--json"], env.clone()), mut jsink)
         assert jcode == 0
-        assert bloodybird.lib.test_support.sink_stdout(jsink).contains("\"isThread\"")
-        let bad = bloodybird.cli.shared.CliSink {}
-        let bcode = bloodybird.commands.bookmarks.run_bookmarks(parsed(["bookmarks", "--max-pages", "2", "--plain"]), ctx_for(["bookmarks", "--max-pages", "2", "--plain"], env.clone()), mut bad)
+        assert bird.lib.test_support.sink_stdout(jsink).contains("\"isThread\"")
+        let bad = bird.cli.shared.CliSink {}
+        let bcode = bird.commands.bookmarks.run_bookmarks(parsed(["bookmarks", "--max-pages", "2", "--plain"]), ctx_for(["bookmarks", "--max-pages", "2", "--plain"], env.clone()), mut bad)
         assert bcode == 1
-        assert bloodybird.lib.test_support.sink_stderr(bad).contains("--max-pages requires --all or --cursor.")
-        let bad2 = bloodybird.cli.shared.CliSink {}
-        let b2 = bloodybird.commands.bookmarks.run_bookmarks(parsed(["bookmarks", "--folder-id", "bad", "--plain"]), ctx_for(["bookmarks", "--folder-id", "bad", "--plain"], env.clone()), mut bad2)
+        assert bird.lib.test_support.sink_stderr(bad).contains("--max-pages requires --all or --cursor.")
+        let bad2 = bird.cli.shared.CliSink {}
+        let b2 = bird.commands.bookmarks.run_bookmarks(parsed(["bookmarks", "--folder-id", "bad", "--plain"]), ctx_for(["bookmarks", "--folder-id", "bad", "--plain"], env.clone()), mut bad2)
         assert b2 == 1
-        assert bloodybird.lib.test_support.sink_stderr(bad2).contains("Invalid --folder-id")
-        let bad3 = bloodybird.cli.shared.CliSink {}
-        let b3 = bloodybird.commands.bookmarks.run_bookmarks(parsed(["bookmarks", "--count", "0", "--plain"]), ctx_for(["bookmarks", "--count", "0", "--plain"], env), mut bad3)
+        assert bird.lib.test_support.sink_stderr(bad2).contains("Invalid --folder-id")
+        let bad3 = bird.cli.shared.CliSink {}
+        let b3 = bird.commands.bookmarks.run_bookmarks(parsed(["bookmarks", "--count", "0", "--plain"]), ctx_for(["bookmarks", "--count", "0", "--plain"], env), mut bad3)
         assert b3 == 1
-        assert bloodybird.lib.test_support.sink_stderr(bad3).contains("Invalid --count")
+        assert bird.lib.test_support.sink_stderr(bad3).contains("Invalid --count")
     }
-    assert bloodybird.lib.test_support.request_count(handle) == 3
+    assert bird.lib.test_support.request_count(handle) == 3
 }
 
 test "commands: news validates counts and renders items" {
     let content = "{\"name\":\"Big headline\",\"social_context\":{\"text\":\"News · 2 hours ago · 1.2K posts\"}}"
-    let body = bloodybird.lib.test_support.news_body([bloodybird.lib.test_support.news_entry("e1", content)])
-    let st = bloodybird.lib.test_support.fake_state([
-        bloodybird.lib.test_support.ok_reply(200, body.clone()),
-        bloodybird.lib.test_support.ok_reply(200, body),
+    let body = bird.lib.test_support.news_body([bird.lib.test_support.news_entry("e1", content)])
+    let st = bird.lib.test_support.fake_state([
+        bird.lib.test_support.ok_reply(200, body.clone()),
+        bird.lib.test_support.ok_reply(200, body),
     ])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    let env = bloodybird.lib.test_support.test_env()
-    provide { std.sys.Env.Fixed(bloodybird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st), bloodybird.lib.cookies.BrowserCookieProvider.Fake(bloodybird.lib.cookies.FakeBrowserCookies {}) } {
-        bloodybird.lib.test_support.seed_cache()
-        let sink = bloodybird.cli.shared.CliSink {}
-        let code = bloodybird.commands.news.run_news(parsed(["news", "--count", "1", "--plain"]), ctx_for(["news", "--count", "1", "--plain"], env.clone()), mut sink)
+    let env = bird.lib.test_support.test_env()
+    provide { std.sys.Env.Fixed(bird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st), bird.lib.cookies.BrowserCookieProvider.Fake(bird.lib.cookies.FakeBrowserCookies {}) } {
+        bird.lib.test_support.seed_cache()
+        let sink = bird.cli.shared.CliSink {}
+        let code = bird.commands.news.run_news(parsed(["news", "--count", "1", "--plain"]), ctx_for(["news", "--count", "1", "--plain"], env.clone()), mut sink)
         assert code == 0
-        assert bloodybird.lib.test_support.sink_stdout(sink).contains("[News] Big headline")
-        assert bloodybird.lib.test_support.sink_stdout(sink).contains("1.2K posts")
-        let jsink = bloodybird.cli.shared.CliSink {}
-        let jcode = bloodybird.commands.news.run_news(parsed(["news", "--count", "1", "--for-you", "--json"]), ctx_for(["news", "--count", "1", "--for-you", "--json"], env.clone()), mut jsink)
+        assert bird.lib.test_support.sink_stdout(sink).contains("[News] Big headline")
+        assert bird.lib.test_support.sink_stdout(sink).contains("1.2K posts")
+        let jsink = bird.cli.shared.CliSink {}
+        let jcode = bird.commands.news.run_news(parsed(["news", "--count", "1", "--for-you", "--json"]), ctx_for(["news", "--count", "1", "--for-you", "--json"], env.clone()), mut jsink)
         assert jcode == 0
-        assert bloodybird.lib.test_support.sink_stdout(jsink).contains("\"headline\": \"Big headline\"")
-        let bad = bloodybird.cli.shared.CliSink {}
-        let bcode = bloodybird.commands.news.run_news(parsed(["news", "--count", "0", "--plain"]), ctx_for(["news", "--count", "0", "--plain"], env.clone()), mut bad)
+        assert bird.lib.test_support.sink_stdout(jsink).contains("\"headline\": \"Big headline\"")
+        let bad = bird.cli.shared.CliSink {}
+        let bcode = bird.commands.news.run_news(parsed(["news", "--count", "0", "--plain"]), ctx_for(["news", "--count", "0", "--plain"], env.clone()), mut bad)
         assert bcode == 1
-        assert bloodybird.lib.test_support.sink_stderr(bad).contains("--count must be a positive number")
-        let bad2 = bloodybird.cli.shared.CliSink {}
-        let b2 = bloodybird.commands.news.run_news(parsed(["news", "--tweets-per-item", "0", "--plain"]), ctx_for(["news", "--tweets-per-item", "0", "--plain"], env), mut bad2)
+        assert bird.lib.test_support.sink_stderr(bad).contains("--count must be a positive number")
+        let bad2 = bird.cli.shared.CliSink {}
+        let b2 = bird.commands.news.run_news(parsed(["news", "--tweets-per-item", "0", "--plain"]), ctx_for(["news", "--tweets-per-item", "0", "--plain"], env), mut bad2)
         assert b2 == 1
-        assert bloodybird.lib.test_support.sink_stderr(bad2).contains("--tweets-per-item must be a positive number")
+        assert bird.lib.test_support.sink_stderr(bad2).contains("--tweets-per-item must be a positive number")
     }
-    assert bloodybird.lib.test_support.request_count(handle) == 2
+    assert bird.lib.test_support.request_count(handle) == 2
 }
 
 test "commands: check reports credentials and missing options" {
-    let st = bloodybird.lib.test_support.fake_state([])
+    let st = bird.lib.test_support.fake_state([])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    let env = bloodybird.lib.test_support.test_env()
-    provide { std.sys.Env.Fixed(bloodybird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st), bloodybird.lib.cookies.BrowserCookieProvider.Fake(bloodybird.lib.cookies.FakeBrowserCookies {}) } {
-        let sink = bloodybird.cli.shared.CliSink {}
-        let code = bloodybird.commands.check.run_check(parsed(["check", "--plain"]), ctx_for(["check", "--plain"], env), mut sink)
+    let env = bird.lib.test_support.test_env()
+    provide { std.sys.Env.Fixed(bird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st), bird.lib.cookies.BrowserCookieProvider.Fake(bird.lib.cookies.FakeBrowserCookies {}) } {
+        let sink = bird.cli.shared.CliSink {}
+        let code = bird.commands.check.run_check(parsed(["check", "--plain"]), ctx_for(["check", "--plain"], env), mut sink)
         assert code == 0
-        let out = bloodybird.lib.test_support.sink_stdout(sink)
+        let out = bird.lib.test_support.sink_stdout(sink)
         assert out.contains("Credential check")
         assert out.contains("auth_token: test_auth_...")
         assert out.contains("ct0: test_ct0_t...")
         assert out.contains("Ready to tweet!")
     }
-    let st2 = bloodybird.lib.test_support.fake_state([])
+    let st2 = bird.lib.test_support.fake_state([])
     let handle2 = std.sync.Shared.share(st2)
     defer std.sync.Shared.release_mutex(handle2)
     let env2 = no_creds_env()
-    provide { std.sys.Env.Fixed(bloodybird.lib.test_support.env_fixed(env2.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st2), bloodybird.lib.cookies.BrowserCookieProvider.Fake(bloodybird.lib.cookies.FakeBrowserCookies {}) } {
-        let sink = bloodybird.cli.shared.CliSink {}
-        let code = bloodybird.commands.check.run_check(parsed(["check", "--plain"]), ctx_for(["check", "--plain"], env2), mut sink)
+    provide { std.sys.Env.Fixed(bird.lib.test_support.env_fixed(env2.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st2), bird.lib.cookies.BrowserCookieProvider.Fake(bird.lib.cookies.FakeBrowserCookies {}) } {
+        let sink = bird.cli.shared.CliSink {}
+        let code = bird.commands.check.run_check(parsed(["check", "--plain"]), ctx_for(["check", "--plain"], env2), mut sink)
         assert code == 1
-        let out = bloodybird.lib.test_support.sink_stdout(sink)
+        let out = bird.lib.test_support.sink_stdout(sink)
         assert out.contains("auth_token: not found")
         assert out.contains("Missing credentials. Options:")
         assert out.contains("Warnings:")
@@ -420,282 +420,282 @@ test "commands: check reports credentials and missing options" {
 }
 
 test "commands: help renders root, command and unknown errors" {
-    let st = bloodybird.lib.test_support.fake_state([])
+    let st = bird.lib.test_support.fake_state([])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    let env = bloodybird.lib.test_support.test_env()
-    provide { std.sys.Env.Fixed(bloodybird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st), bloodybird.lib.cookies.BrowserCookieProvider.Fake(bloodybird.lib.cookies.FakeBrowserCookies {}) } {
-        let sink = bloodybird.cli.shared.CliSink {}
-        let code = bloodybird.commands.help.run_help(parsed(["help", "--plain"]), ctx_for(["help", "--plain"], env.clone()), mut sink)
+    let env = bird.lib.test_support.test_env()
+    provide { std.sys.Env.Fixed(bird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st), bird.lib.cookies.BrowserCookieProvider.Fake(bird.lib.cookies.FakeBrowserCookies {}) } {
+        let sink = bird.cli.shared.CliSink {}
+        let code = bird.commands.help.run_help(parsed(["help", "--plain"]), ctx_for(["help", "--plain"], env.clone()), mut sink)
         assert code == 0
-        assert bloodybird.lib.test_support.sink_stdout(sink).contains("Usage: bird")
-        let csink = bloodybird.cli.shared.CliSink {}
-        let ccode = bloodybird.commands.help.run_help(parsed(["help", "read", "--plain"]), ctx_for(["help", "read", "--plain"], env.clone()), mut csink)
+        assert bird.lib.test_support.sink_stdout(sink).contains("Usage: bird")
+        let csink = bird.cli.shared.CliSink {}
+        let ccode = bird.commands.help.run_help(parsed(["help", "read", "--plain"]), ctx_for(["help", "read", "--plain"], env.clone()), mut csink)
         assert ccode == 0
-        assert bloodybird.lib.test_support.sink_stdout(csink).contains("Usage: bird read")
-        let usink = bloodybird.cli.shared.CliSink {}
-        let ucode = bloodybird.commands.help.run_help(parsed(["help", "nope", "--plain"]), ctx_for(["help", "nope", "--plain"], env), mut usink)
+        assert bird.lib.test_support.sink_stdout(csink).contains("Usage: bird read")
+        let usink = bird.cli.shared.CliSink {}
+        let ucode = bird.commands.help.run_help(parsed(["help", "nope", "--plain"]), ctx_for(["help", "nope", "--plain"], env), mut usink)
         assert ucode == 2
-        assert bloodybird.lib.test_support.sink_stderr(usink).contains("Unknown command: nope")
+        assert bird.lib.test_support.sink_stderr(usink).contains("Unknown command: nope")
     }
 }
 
 test "commands: query-ids reports cache state and refreshes" {
-    let st = bloodybird.lib.test_support.fake_state([
-        bloodybird.lib.test_support.ok_reply(404, "not found"),
-        bloodybird.lib.test_support.ok_reply(404, "not found"),
-        bloodybird.lib.test_support.ok_reply(404, "not found"),
-        bloodybird.lib.test_support.ok_reply(404, "not found"),
+    let st = bird.lib.test_support.fake_state([
+        bird.lib.test_support.ok_reply(404, "not found"),
+        bird.lib.test_support.ok_reply(404, "not found"),
+        bird.lib.test_support.ok_reply(404, "not found"),
+        bird.lib.test_support.ok_reply(404, "not found"),
     ])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    let env = bloodybird.lib.test_support.test_env()
-    provide { std.sys.Env.Fixed(bloodybird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st), bloodybird.lib.cookies.BrowserCookieProvider.Fake(bloodybird.lib.cookies.FakeBrowserCookies {}) } {
-        let empty = bloodybird.cli.shared.CliSink {}
-        let ecode = bloodybird.commands.query_ids.run_query_ids(parsed(["query-ids", "--plain"]), ctx_for(["query-ids", "--plain"], env.clone()), mut empty)
+    let env = bird.lib.test_support.test_env()
+    provide { std.sys.Env.Fixed(bird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st), bird.lib.cookies.BrowserCookieProvider.Fake(bird.lib.cookies.FakeBrowserCookies {}) } {
+        let empty = bird.cli.shared.CliSink {}
+        let ecode = bird.commands.query_ids.run_query_ids(parsed(["query-ids", "--plain"]), ctx_for(["query-ids", "--plain"], env.clone()), mut empty)
         assert ecode == 0
-        assert bloodybird.lib.test_support.sink_stdout(empty).contains("No cached query IDs yet.")
-        let ej = bloodybird.cli.shared.CliSink {}
-        let ejcode = bloodybird.commands.query_ids.run_query_ids(parsed(["query-ids", "--json"]), ctx_for(["query-ids", "--json"], env.clone()), mut ej)
+        assert bird.lib.test_support.sink_stdout(empty).contains("No cached query IDs yet.")
+        let ej = bird.cli.shared.CliSink {}
+        let ejcode = bird.commands.query_ids.run_query_ids(parsed(["query-ids", "--json"]), ctx_for(["query-ids", "--json"], env.clone()), mut ej)
         assert ejcode == 0
-        assert bloodybird.lib.test_support.sink_stdout(ej).contains("\"cached\": false")
-        bloodybird.lib.test_support.seed_cache()
-        let sink = bloodybird.cli.shared.CliSink {}
-        let code = bloodybird.commands.query_ids.run_query_ids(parsed(["query-ids", "--plain"]), ctx_for(["query-ids", "--plain"], env.clone()), mut sink)
+        assert bird.lib.test_support.sink_stdout(ej).contains("\"cached\": false")
+        bird.lib.test_support.seed_cache()
+        let sink = bird.cli.shared.CliSink {}
+        let code = bird.commands.query_ids.run_query_ids(parsed(["query-ids", "--plain"]), ctx_for(["query-ids", "--plain"], env.clone()), mut sink)
         assert code == 0
-        let out = bloodybird.lib.test_support.sink_stdout(sink)
+        let out = bird.lib.test_support.sink_stdout(sink)
         assert out.contains("GraphQL query IDs cached")
         assert out.contains("fresh: yes")
         assert out.contains("ops: 29")
-        let jsink = bloodybird.cli.shared.CliSink {}
-        let jcode = bloodybird.commands.query_ids.run_query_ids(parsed(["query-ids", "--json"]), ctx_for(["query-ids", "--json"], env.clone()), mut jsink)
+        let jsink = bird.cli.shared.CliSink {}
+        let jcode = bird.commands.query_ids.run_query_ids(parsed(["query-ids", "--json"]), ctx_for(["query-ids", "--json"], env.clone()), mut jsink)
         assert jcode == 0
-        assert bloodybird.lib.test_support.sink_stdout(jsink).contains("\"cached\": true")
-        assert bloodybird.lib.test_support.sink_stdout(jsink).contains("\"isFresh\": true")
-        let fresh = bloodybird.cli.shared.CliSink {}
-        let fcode = bloodybird.commands.query_ids.run_query_ids(parsed(["query-ids", "--fresh", "--plain"]), ctx_for(["query-ids", "--fresh", "--plain"], env), mut fresh)
+        assert bird.lib.test_support.sink_stdout(jsink).contains("\"cached\": true")
+        assert bird.lib.test_support.sink_stdout(jsink).contains("\"isFresh\": true")
+        let fresh = bird.cli.shared.CliSink {}
+        let fcode = bird.commands.query_ids.run_query_ids(parsed(["query-ids", "--fresh", "--plain"]), ctx_for(["query-ids", "--fresh", "--plain"], env), mut fresh)
         assert fcode == 0
-        assert bloodybird.lib.test_support.sink_stderr(fresh).contains("Refreshing GraphQL query IDs…")
-        assert bloodybird.lib.test_support.sink_stderr(fresh).contains("Refreshing feature overrides…")
+        assert bird.lib.test_support.sink_stderr(fresh).contains("Refreshing GraphQL query IDs…")
+        assert bird.lib.test_support.sink_stderr(fresh).contains("Refreshing feature overrides…")
     }
-    assert bloodybird.lib.test_support.request_count(handle) == 4
+    assert bird.lib.test_support.request_count(handle) == 4
 }
 
 test "commands: tweet posts with media upload and prints success" {
-    let st = bloodybird.lib.test_support.fake_state([
-        bloodybird.lib.test_support.ok_reply(200, "{\"media_id_string\":\"999\"}"),
-        bloodybird.lib.test_support.ok_reply(200, ""),
-        bloodybird.lib.test_support.ok_reply(200, "{}"),
-        bloodybird.lib.test_support.ok_reply(200, ""),
-        bloodybird.lib.test_support.ok_reply(200, "{\"screen_name\":\"tester\",\"user_id\":\"42\",\"name\":\"Tester\"}"),
-        bloodybird.lib.test_support.ok_reply(200, "{\"data\":{\"create_tweet\":{\"tweet_results\":{\"result\":{\"rest_id\":\"1234567890\"}}}}}"),
+    let st = bird.lib.test_support.fake_state([
+        bird.lib.test_support.ok_reply(200, "{\"media_id_string\":\"999\"}"),
+        bird.lib.test_support.ok_reply(200, ""),
+        bird.lib.test_support.ok_reply(200, "{}"),
+        bird.lib.test_support.ok_reply(200, ""),
+        bird.lib.test_support.ok_reply(200, "{\"screen_name\":\"tester\",\"user_id\":\"42\",\"name\":\"Tester\"}"),
+        bird.lib.test_support.ok_reply(200, "{\"data\":{\"create_tweet\":{\"tweet_results\":{\"result\":{\"rest_id\":\"1234567890\"}}}}}"),
     ])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    let env = bloodybird.lib.test_support.test_env()
-    provide { std.sys.Env.Fixed(bloodybird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st), bloodybird.lib.cookies.BrowserCookieProvider.Fake(bloodybird.lib.cookies.FakeBrowserCookies {}) } {
-        bloodybird.lib.test_support.seed_cache()
+    let env = bird.lib.test_support.test_env()
+    provide { std.sys.Env.Fixed(bird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st), bird.lib.cookies.BrowserCookieProvider.Fake(bird.lib.cookies.FakeBrowserCookies {}) } {
+        bird.lib.test_support.seed_cache()
         std.sys.write_text("/pic.png", "abcd")?
-        let sink = bloodybird.cli.shared.CliSink {}
-        let code = bloodybird.commands.post.run_tweet(parsed(["tweet", "Hello world!", "--media", "/pic.png", "--alt", "alt text", "--plain"]), ctx_for(["tweet", "Hello world!", "--media", "/pic.png", "--alt", "alt text", "--plain"], env), mut sink)
+        let sink = bird.cli.shared.CliSink {}
+        let code = bird.commands.post.run_tweet(parsed(["tweet", "Hello world!", "--media", "/pic.png", "--alt", "alt text", "--plain"]), ctx_for(["tweet", "Hello world!", "--media", "/pic.png", "--alt", "alt text", "--plain"], env), mut sink)
         assert code == 0
-        assert bloodybird.lib.test_support.sink_stdout(sink).contains("[ok] Tweet posted successfully!")
-        assert bloodybird.lib.test_support.sink_stdout(sink).contains("https://x.com/i/status/1234567890")
-        assert bloodybird.lib.test_support.sink_stderr(sink).contains("source: env AUTH_TOKEN")
+        assert bird.lib.test_support.sink_stdout(sink).contains("[ok] Tweet posted successfully!")
+        assert bird.lib.test_support.sink_stdout(sink).contains("https://x.com/i/status/1234567890")
+        assert bird.lib.test_support.sink_stderr(sink).contains("source: env AUTH_TOKEN")
     }
-    assert bloodybird.lib.test_support.request_count(handle) == 6
-    assert bloodybird.lib.test_support.request_body(handle, 0).contains("command=INIT")
-    assert bloodybird.lib.test_support.request_url(handle, 4).contains("account/settings.json")
-    assert bloodybird.lib.test_support.request_url(handle, 5).contains("CreateTweet")
-    let body = bloodybird.lib.test_support.request_body(handle, 5)
+    assert bird.lib.test_support.request_count(handle) == 6
+    assert bird.lib.test_support.request_body(handle, 0).contains("command=INIT")
+    assert bird.lib.test_support.request_url(handle, 4).contains("account/settings.json")
+    assert bird.lib.test_support.request_url(handle, 5).contains("CreateTweet")
+    let body = bird.lib.test_support.request_body(handle, 5)
     assert body.contains("\"tweet_text\":\"Hello world!\"")
     assert body.contains("\"media_id\":\"999\"")
 }
 
 test "commands: tweet validates media, credentials and failures" {
-    let st = bloodybird.lib.test_support.fake_state([
-        bloodybird.lib.test_support.ok_reply(200, "{\"screen_name\":\"tester\",\"user_id\":\"42\",\"name\":\"Tester\"}"),
-        bloodybird.lib.test_support.ok_reply(500, "boom"),
-        bloodybird.lib.test_support.ok_reply(500, "nope"),
+    let st = bird.lib.test_support.fake_state([
+        bird.lib.test_support.ok_reply(200, "{\"screen_name\":\"tester\",\"user_id\":\"42\",\"name\":\"Tester\"}"),
+        bird.lib.test_support.ok_reply(500, "boom"),
+        bird.lib.test_support.ok_reply(500, "nope"),
     ])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    let env = bloodybird.lib.test_support.test_env()
-    provide { std.sys.Env.Fixed(bloodybird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st), bloodybird.lib.cookies.BrowserCookieProvider.Fake(bloodybird.lib.cookies.FakeBrowserCookies {}) } {
-        bloodybird.lib.test_support.seed_cache()
+    let env = bird.lib.test_support.test_env()
+    provide { std.sys.Env.Fixed(bird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st), bird.lib.cookies.BrowserCookieProvider.Fake(bird.lib.cookies.FakeBrowserCookies {}) } {
+        bird.lib.test_support.seed_cache()
         std.sys.write_text("/pic.png", "abcd")?
-        let bad = bloodybird.cli.shared.CliSink {}
-        let bad_code = bloodybird.commands.post.run_tweet(parsed(["tweet", "hi", "--media", "/a.txt", "--plain"]), ctx_for(["tweet", "hi", "--media", "/a.txt", "--plain"], env.clone()), mut bad)
+        let bad = bird.cli.shared.CliSink {}
+        let bad_code = bird.commands.post.run_tweet(parsed(["tweet", "hi", "--media", "/a.txt", "--plain"]), ctx_for(["tweet", "hi", "--media", "/a.txt", "--plain"], env.clone()), mut bad)
         assert bad_code == 1
-        assert bloodybird.lib.test_support.sink_stderr(bad).contains("Unsupported media type for /a.txt")
-        let fail = bloodybird.cli.shared.CliSink {}
-        let fail_code = bloodybird.commands.post.run_tweet(parsed(["tweet", "hi", "--plain"]), ctx_for(["tweet", "hi", "--plain"], env.clone()), mut fail)
+        assert bird.lib.test_support.sink_stderr(bad).contains("Unsupported media type for /a.txt")
+        let fail = bird.cli.shared.CliSink {}
+        let fail_code = bird.commands.post.run_tweet(parsed(["tweet", "hi", "--plain"]), ctx_for(["tweet", "hi", "--plain"], env.clone()), mut fail)
         assert fail_code == 1
-        assert bloodybird.lib.test_support.sink_stderr(fail).contains("Failed to post tweet: HTTP 500")
-        let upload = bloodybird.cli.shared.CliSink {}
-        let upload_code = bloodybird.commands.post.run_tweet(parsed(["tweet", "hi", "--media", "/pic.png", "--plain"]), ctx_for(["tweet", "hi", "--media", "/pic.png", "--plain"], env), mut upload)
+        assert bird.lib.test_support.sink_stderr(fail).contains("Failed to post tweet: HTTP 500")
+        let upload = bird.cli.shared.CliSink {}
+        let upload_code = bird.commands.post.run_tweet(parsed(["tweet", "hi", "--media", "/pic.png", "--plain"]), ctx_for(["tweet", "hi", "--media", "/pic.png", "--plain"], env), mut upload)
         assert upload_code == 1
-        assert bloodybird.lib.test_support.sink_stderr(upload).contains("Media upload failed: HTTP 500")
+        assert bird.lib.test_support.sink_stderr(upload).contains("Media upload failed: HTTP 500")
     }
-    assert bloodybird.lib.test_support.request_count(handle) == 3
-    let st2 = bloodybird.lib.test_support.fake_state([])
+    assert bird.lib.test_support.request_count(handle) == 3
+    let st2 = bird.lib.test_support.fake_state([])
     let handle2 = std.sync.Shared.share(st2)
     defer std.sync.Shared.release_mutex(handle2)
     let env2 = no_creds_env()
-    provide { std.sys.Env.Fixed(bloodybird.lib.test_support.env_fixed(env2.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st2), bloodybird.lib.cookies.BrowserCookieProvider.Fake(bloodybird.lib.cookies.FakeBrowserCookies {}) } {
-        let sink = bloodybird.cli.shared.CliSink {}
-        let code = bloodybird.commands.post.run_tweet(parsed(["tweet", "hi", "--plain"]), ctx_for(["tweet", "hi", "--plain"], env2), mut sink)
+    provide { std.sys.Env.Fixed(bird.lib.test_support.env_fixed(env2.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st2), bird.lib.cookies.BrowserCookieProvider.Fake(bird.lib.cookies.FakeBrowserCookies {}) } {
+        let sink = bird.cli.shared.CliSink {}
+        let code = bird.commands.post.run_tweet(parsed(["tweet", "hi", "--plain"]), ctx_for(["tweet", "hi", "--plain"], env2), mut sink)
         assert code == 1
-        assert bloodybird.lib.test_support.sink_stderr(sink).contains("Missing required credentials")
+        assert bird.lib.test_support.sink_stderr(sink).contains("Missing required credentials")
     }
 }
 
 test "commands: reply extracts tweet id, prints info line and posts" {
-    let st = bloodybird.lib.test_support.fake_state([
-        bloodybird.lib.test_support.ok_reply(200, "{\"screen_name\":\"tester\",\"user_id\":\"42\",\"name\":\"Tester\"}"),
-        bloodybird.lib.test_support.ok_reply(200, "{\"data\":{\"create_tweet\":{\"tweet_results\":{\"result\":{\"rest_id\":\"9876543210\"}}}}}"),
-        bloodybird.lib.test_support.ok_reply(200, "{\"screen_name\":\"tester\",\"user_id\":\"42\",\"name\":\"Tester\"}"),
-        bloodybird.lib.test_support.ok_reply(500, "boom"),
+    let st = bird.lib.test_support.fake_state([
+        bird.lib.test_support.ok_reply(200, "{\"screen_name\":\"tester\",\"user_id\":\"42\",\"name\":\"Tester\"}"),
+        bird.lib.test_support.ok_reply(200, "{\"data\":{\"create_tweet\":{\"tweet_results\":{\"result\":{\"rest_id\":\"9876543210\"}}}}}"),
+        bird.lib.test_support.ok_reply(200, "{\"screen_name\":\"tester\",\"user_id\":\"42\",\"name\":\"Tester\"}"),
+        bird.lib.test_support.ok_reply(500, "boom"),
     ])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    let env = bloodybird.lib.test_support.test_env()
-    provide { std.sys.Env.Fixed(bloodybird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st), bloodybird.lib.cookies.BrowserCookieProvider.Fake(bloodybird.lib.cookies.FakeBrowserCookies {}) } {
-        bloodybird.lib.test_support.seed_cache()
-        let sink = bloodybird.cli.shared.CliSink {}
-        let code = bloodybird.commands.post.run_reply(parsed(["reply", "https://x.com/alice/status/1234567890", "This is a reply", "--plain"]), ctx_for(["reply", "https://x.com/alice/status/1234567890", "This is a reply", "--plain"], env.clone()), mut sink)
+    let env = bird.lib.test_support.test_env()
+    provide { std.sys.Env.Fixed(bird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st), bird.lib.cookies.BrowserCookieProvider.Fake(bird.lib.cookies.FakeBrowserCookies {}) } {
+        bird.lib.test_support.seed_cache()
+        let sink = bird.cli.shared.CliSink {}
+        let code = bird.commands.post.run_reply(parsed(["reply", "https://x.com/alice/status/1234567890", "This is a reply", "--plain"]), ctx_for(["reply", "https://x.com/alice/status/1234567890", "This is a reply", "--plain"], env.clone()), mut sink)
         assert code == 0
-        assert bloodybird.lib.test_support.sink_stdout(sink).contains("[ok] Reply posted successfully!")
-        assert bloodybird.lib.test_support.sink_stdout(sink).contains("https://x.com/i/status/9876543210")
-        assert bloodybird.lib.test_support.sink_stderr(sink).contains("[info] Replying to tweet: 1234567890")
-        assert bloodybird.lib.test_support.sink_stderr(sink).contains("source: env AUTH_TOKEN")
-        let fail = bloodybird.cli.shared.CliSink {}
-        let fail_code = bloodybird.commands.post.run_reply(parsed(["reply", "1234567890", "nope", "--plain"]), ctx_for(["reply", "1234567890", "nope", "--plain"], env), mut fail)
+        assert bird.lib.test_support.sink_stdout(sink).contains("[ok] Reply posted successfully!")
+        assert bird.lib.test_support.sink_stdout(sink).contains("https://x.com/i/status/9876543210")
+        assert bird.lib.test_support.sink_stderr(sink).contains("[info] Replying to tweet: 1234567890")
+        assert bird.lib.test_support.sink_stderr(sink).contains("source: env AUTH_TOKEN")
+        let fail = bird.cli.shared.CliSink {}
+        let fail_code = bird.commands.post.run_reply(parsed(["reply", "1234567890", "nope", "--plain"]), ctx_for(["reply", "1234567890", "nope", "--plain"], env), mut fail)
         assert fail_code == 1
-        assert bloodybird.lib.test_support.sink_stderr(fail).contains("Failed to post reply: HTTP 500")
+        assert bird.lib.test_support.sink_stderr(fail).contains("Failed to post reply: HTTP 500")
     }
-    assert bloodybird.lib.test_support.request_count(handle) == 4
-    let body = bloodybird.lib.test_support.request_body(handle, 1)
+    assert bird.lib.test_support.request_count(handle) == 4
+    let body = bird.lib.test_support.request_body(handle, 1)
     assert body.contains("\"in_reply_to_tweet_id\":\"1234567890\"")
     assert body.contains("\"tweet_text\":\"This is a reply\"")
 }
 
 test "commands: unbookmark handles multiple ids and failures" {
-    let st = bloodybird.lib.test_support.fake_state([
-        bloodybird.lib.test_support.ok_reply(200, "{\"data\":{}}"),
-        bloodybird.lib.test_support.ok_reply(200, "{\"data\":{}}"),
-        bloodybird.lib.test_support.ok_reply(200, "{\"errors\":[{\"message\":\"not allowed\"}]}"),
+    let st = bird.lib.test_support.fake_state([
+        bird.lib.test_support.ok_reply(200, "{\"data\":{}}"),
+        bird.lib.test_support.ok_reply(200, "{\"data\":{}}"),
+        bird.lib.test_support.ok_reply(200, "{\"errors\":[{\"message\":\"not allowed\"}]}"),
     ])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    let env = bloodybird.lib.test_support.test_env()
-    provide { std.sys.Env.Fixed(bloodybird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st), bloodybird.lib.cookies.BrowserCookieProvider.Fake(bloodybird.lib.cookies.FakeBrowserCookies {}) } {
-        bloodybird.lib.test_support.seed_cache()
-        let sink = bloodybird.cli.shared.CliSink {}
-        let code = bloodybird.commands.unbookmark.run_unbookmark(parsed(["unbookmark", "123", "https://x.com/alice/status/456", "789", "--plain"]), ctx_for(["unbookmark", "123", "https://x.com/alice/status/456", "789", "--plain"], env), mut sink)
+    let env = bird.lib.test_support.test_env()
+    provide { std.sys.Env.Fixed(bird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st), bird.lib.cookies.BrowserCookieProvider.Fake(bird.lib.cookies.FakeBrowserCookies {}) } {
+        bird.lib.test_support.seed_cache()
+        let sink = bird.cli.shared.CliSink {}
+        let code = bird.commands.unbookmark.run_unbookmark(parsed(["unbookmark", "123", "https://x.com/alice/status/456", "789", "--plain"]), ctx_for(["unbookmark", "123", "https://x.com/alice/status/456", "789", "--plain"], env), mut sink)
         assert code == 1
-        assert bloodybird.lib.test_support.sink_stdout(sink).contains("[ok] Removed bookmark for 123")
-        assert bloodybird.lib.test_support.sink_stdout(sink).contains("Removed bookmark for 456")
-        assert bloodybird.lib.test_support.sink_stderr(sink).contains("[err] Failed to remove bookmark for 789: not allowed")
+        assert bird.lib.test_support.sink_stdout(sink).contains("[ok] Removed bookmark for 123")
+        assert bird.lib.test_support.sink_stdout(sink).contains("Removed bookmark for 456")
+        assert bird.lib.test_support.sink_stderr(sink).contains("[err] Failed to remove bookmark for 789: not allowed")
     }
-    assert bloodybird.lib.test_support.request_count(handle) == 3
-    assert bloodybird.lib.test_support.request_body(handle, 1).contains("\"tweet_id\":\"456\"")
+    assert bird.lib.test_support.request_count(handle) == 3
+    assert bird.lib.test_support.request_body(handle, 1).contains("\"tweet_id\":\"456\"")
 }
 
 test "commands: follow resolves usernames and numeric fallbacks" {
-    let st = bloodybird.lib.test_support.fake_state([
-        bloodybird.lib.test_support.ok_reply(200, "{\"data\":{\"user\":{\"result\":{\"__typename\":\"User\",\"rest_id\":\"42\",\"legacy\":{\"screen_name\":\"alice\",\"name\":\"Alice\"}}}}}"),
-        bloodybird.lib.test_support.ok_reply(200, "{\"screen_name\":\"tester\",\"user_id\":\"1\",\"name\":\"Tester\"}"),
-        bloodybird.lib.test_support.ok_reply(200, "{\"id_str\":\"42\",\"screen_name\":\"alice\"}"),
+    let st = bird.lib.test_support.fake_state([
+        bird.lib.test_support.ok_reply(200, "{\"data\":{\"user\":{\"result\":{\"__typename\":\"User\",\"rest_id\":\"42\",\"legacy\":{\"screen_name\":\"alice\",\"name\":\"Alice\"}}}}}"),
+        bird.lib.test_support.ok_reply(200, "{\"screen_name\":\"tester\",\"user_id\":\"1\",\"name\":\"Tester\"}"),
+        bird.lib.test_support.ok_reply(200, "{\"id_str\":\"42\",\"screen_name\":\"alice\"}"),
     ])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    let env = bloodybird.lib.test_support.test_env()
-    provide { std.sys.Env.Fixed(bloodybird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st), bloodybird.lib.cookies.BrowserCookieProvider.Fake(bloodybird.lib.cookies.FakeBrowserCookies {}) } {
-        bloodybird.lib.test_support.seed_cache()
-        let sink = bloodybird.cli.shared.CliSink {}
-        let code = bloodybird.commands.follow.run_follow(parsed(["follow", "@alice", "--plain"]), ctx_for(["follow", "@alice", "--plain"], env.clone()), mut sink)
+    let env = bird.lib.test_support.test_env()
+    provide { std.sys.Env.Fixed(bird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st), bird.lib.cookies.BrowserCookieProvider.Fake(bird.lib.cookies.FakeBrowserCookies {}) } {
+        bird.lib.test_support.seed_cache()
+        let sink = bird.cli.shared.CliSink {}
+        let code = bird.commands.follow.run_follow(parsed(["follow", "@alice", "--plain"]), ctx_for(["follow", "@alice", "--plain"], env.clone()), mut sink)
         assert code == 0
-        assert bloodybird.lib.test_support.sink_stdout(sink).contains("[ok] Now following @alice")
-        let bad = bloodybird.cli.shared.CliSink {}
-        let bad_code = bloodybird.commands.follow.run_follow(parsed(["follow", "bad name!", "--plain"]), ctx_for(["follow", "bad name!", "--plain"], env), mut bad)
+        assert bird.lib.test_support.sink_stdout(sink).contains("[ok] Now following @alice")
+        let bad = bird.cli.shared.CliSink {}
+        let bad_code = bird.commands.follow.run_follow(parsed(["follow", "bad name!", "--plain"]), ctx_for(["follow", "bad name!", "--plain"], env), mut bad)
         assert bad_code == 1
-        assert bloodybird.lib.test_support.sink_stderr(bad).contains("Invalid username: bad name!")
+        assert bird.lib.test_support.sink_stderr(bad).contains("Invalid username: bad name!")
     }
-    assert bloodybird.lib.test_support.request_count(handle) == 3
-    assert bloodybird.lib.test_support.request_url(handle, 0).contains("UserByScreenName")
-    assert bloodybird.lib.test_support.request_url(handle, 2).contains("friendships/create.json")
+    assert bird.lib.test_support.request_count(handle) == 3
+    assert bird.lib.test_support.request_url(handle, 0).contains("UserByScreenName")
+    assert bird.lib.test_support.request_url(handle, 2).contains("friendships/create.json")
 }
 
 test "commands: follow prefers username lookup for numeric handles and falls back to id" {
-    let st = bloodybird.lib.test_support.fake_state([
-        bloodybird.lib.test_support.ok_reply(200, "{\"data\":{\"user\":{\"result\":{\"__typename\":\"User\",\"rest_id\":\"999\",\"legacy\":{\"screen_name\":\"12345\",\"name\":\"12345\"}}}}}"),
-        bloodybird.lib.test_support.ok_reply(200, "{\"screen_name\":\"tester\",\"user_id\":\"1\",\"name\":\"Tester\"}"),
-        bloodybird.lib.test_support.ok_reply(200, "{\"id_str\":\"999\",\"screen_name\":\"12345\"}"),
-        bloodybird.lib.test_support.ok_reply(500, "e1"),
-        bloodybird.lib.test_support.ok_reply(500, "e2"),
-        bloodybird.lib.test_support.ok_reply(500, "e3"),
-        bloodybird.lib.test_support.ok_reply(404, "missing"),
-        bloodybird.lib.test_support.ok_reply(200, "{\"screen_name\":\"tester\",\"user_id\":\"1\",\"name\":\"Tester\"}"),
-        bloodybird.lib.test_support.ok_reply(200, "{\"id_str\":\"12345\",\"screen_name\":\"12345\"}"),
+    let st = bird.lib.test_support.fake_state([
+        bird.lib.test_support.ok_reply(200, "{\"data\":{\"user\":{\"result\":{\"__typename\":\"User\",\"rest_id\":\"999\",\"legacy\":{\"screen_name\":\"12345\",\"name\":\"12345\"}}}}}"),
+        bird.lib.test_support.ok_reply(200, "{\"screen_name\":\"tester\",\"user_id\":\"1\",\"name\":\"Tester\"}"),
+        bird.lib.test_support.ok_reply(200, "{\"id_str\":\"999\",\"screen_name\":\"12345\"}"),
+        bird.lib.test_support.ok_reply(500, "e1"),
+        bird.lib.test_support.ok_reply(500, "e2"),
+        bird.lib.test_support.ok_reply(500, "e3"),
+        bird.lib.test_support.ok_reply(404, "missing"),
+        bird.lib.test_support.ok_reply(200, "{\"screen_name\":\"tester\",\"user_id\":\"1\",\"name\":\"Tester\"}"),
+        bird.lib.test_support.ok_reply(200, "{\"id_str\":\"12345\",\"screen_name\":\"12345\"}"),
     ])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    let env = bloodybird.lib.test_support.test_env()
-    provide { std.sys.Env.Fixed(bloodybird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st), bloodybird.lib.cookies.BrowserCookieProvider.Fake(bloodybird.lib.cookies.FakeBrowserCookies {}) } {
-        bloodybird.lib.test_support.seed_cache()
-        let sink = bloodybird.cli.shared.CliSink {}
-        let code = bloodybird.commands.follow.run_follow(parsed(["follow", "12345", "--plain"]), ctx_for(["follow", "12345", "--plain"], env.clone()), mut sink)
+    let env = bird.lib.test_support.test_env()
+    provide { std.sys.Env.Fixed(bird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st), bird.lib.cookies.BrowserCookieProvider.Fake(bird.lib.cookies.FakeBrowserCookies {}) } {
+        bird.lib.test_support.seed_cache()
+        let sink = bird.cli.shared.CliSink {}
+        let code = bird.commands.follow.run_follow(parsed(["follow", "12345", "--plain"]), ctx_for(["follow", "12345", "--plain"], env.clone()), mut sink)
         assert code == 0
-        assert bloodybird.lib.test_support.sink_stdout(sink).contains("Now following @12345")
-        let fallback = bloodybird.cli.shared.CliSink {}
-        let fcode = bloodybird.commands.follow.run_follow(parsed(["follow", "12345", "--plain"]), ctx_for(["follow", "12345", "--plain"], env), mut fallback)
+        assert bird.lib.test_support.sink_stdout(sink).contains("Now following @12345")
+        let fallback = bird.cli.shared.CliSink {}
+        let fcode = bird.commands.follow.run_follow(parsed(["follow", "12345", "--plain"]), ctx_for(["follow", "12345", "--plain"], env), mut fallback)
         assert fcode == 0
-        assert bloodybird.lib.test_support.sink_stdout(fallback).contains("Now following @12345")
+        assert bird.lib.test_support.sink_stdout(fallback).contains("Now following @12345")
     }
-    assert bloodybird.lib.test_support.request_count(handle) == 9
-    assert bloodybird.lib.test_support.request_url(handle, 0).contains("UserByScreenName")
-    assert bloodybird.lib.test_support.request_url(handle, 8).contains("friendships/create.json")
+    assert bird.lib.test_support.request_count(handle) == 9
+    assert bird.lib.test_support.request_url(handle, 0).contains("UserByScreenName")
+    assert bird.lib.test_support.request_url(handle, 8).contains("friendships/create.json")
 }
 
 test "commands: unfollow and follow failure output" {
-    let st = bloodybird.lib.test_support.fake_state([
-        bloodybird.lib.test_support.ok_reply(200, "{\"data\":{\"user\":{\"result\":{\"__typename\":\"User\",\"rest_id\":\"42\",\"legacy\":{\"screen_name\":\"alice\",\"name\":\"Alice\"}}}}}"),
-        bloodybird.lib.test_support.ok_reply(200, "{\"screen_name\":\"tester\",\"user_id\":\"1\",\"name\":\"Tester\"}"),
-        bloodybird.lib.test_support.ok_reply(200, "{\"id_str\":\"42\",\"screen_name\":\"alice\"}"),
-        bloodybird.lib.test_support.ok_reply(200, "{\"data\":{\"user\":{\"result\":{\"__typename\":\"User\",\"rest_id\":\"42\",\"legacy\":{\"screen_name\":\"alice\",\"name\":\"Alice\"}}}}}"),
-        bloodybird.lib.test_support.ok_reply(200, "{\"screen_name\":\"tester\",\"user_id\":\"1\",\"name\":\"Tester\"}"),
-        bloodybird.lib.test_support.ok_reply(500, "boom"),
-        bloodybird.lib.test_support.ok_reply(500, "boom"),
-        bloodybird.lib.test_support.ok_reply(200, "{\"errors\":[{\"message\":\"e1\"}]}"),
-        bloodybird.lib.test_support.ok_reply(200, "{\"errors\":[{\"message\":\"e2\"}]}"),
+    let st = bird.lib.test_support.fake_state([
+        bird.lib.test_support.ok_reply(200, "{\"data\":{\"user\":{\"result\":{\"__typename\":\"User\",\"rest_id\":\"42\",\"legacy\":{\"screen_name\":\"alice\",\"name\":\"Alice\"}}}}}"),
+        bird.lib.test_support.ok_reply(200, "{\"screen_name\":\"tester\",\"user_id\":\"1\",\"name\":\"Tester\"}"),
+        bird.lib.test_support.ok_reply(200, "{\"id_str\":\"42\",\"screen_name\":\"alice\"}"),
+        bird.lib.test_support.ok_reply(200, "{\"data\":{\"user\":{\"result\":{\"__typename\":\"User\",\"rest_id\":\"42\",\"legacy\":{\"screen_name\":\"alice\",\"name\":\"Alice\"}}}}}"),
+        bird.lib.test_support.ok_reply(200, "{\"screen_name\":\"tester\",\"user_id\":\"1\",\"name\":\"Tester\"}"),
+        bird.lib.test_support.ok_reply(500, "boom"),
+        bird.lib.test_support.ok_reply(500, "boom"),
+        bird.lib.test_support.ok_reply(200, "{\"errors\":[{\"message\":\"e1\"}]}"),
+        bird.lib.test_support.ok_reply(200, "{\"errors\":[{\"message\":\"e2\"}]}"),
     ])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    let env = bloodybird.lib.test_support.test_env()
-    provide { std.sys.Env.Fixed(bloodybird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st), bloodybird.lib.cookies.BrowserCookieProvider.Fake(bloodybird.lib.cookies.FakeBrowserCookies {}) } {
-        bloodybird.lib.test_support.seed_cache()
-        let sink = bloodybird.cli.shared.CliSink {}
-        let code = bloodybird.commands.follow.run_unfollow(parsed(["unfollow", "alice", "--plain"]), ctx_for(["unfollow", "alice", "--plain"], env.clone()), mut sink)
+    let env = bird.lib.test_support.test_env()
+    provide { std.sys.Env.Fixed(bird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st), bird.lib.cookies.BrowserCookieProvider.Fake(bird.lib.cookies.FakeBrowserCookies {}) } {
+        bird.lib.test_support.seed_cache()
+        let sink = bird.cli.shared.CliSink {}
+        let code = bird.commands.follow.run_unfollow(parsed(["unfollow", "alice", "--plain"]), ctx_for(["unfollow", "alice", "--plain"], env.clone()), mut sink)
         assert code == 0
-        assert bloodybird.lib.test_support.sink_stdout(sink).contains("[ok] Unfollowed @alice")
-        let fail = bloodybird.cli.shared.CliSink {}
-        let fcode = bloodybird.commands.follow.run_follow(parsed(["follow", "alice", "--plain"]), ctx_for(["follow", "alice", "--plain", ], env), mut fail)
+        assert bird.lib.test_support.sink_stdout(sink).contains("[ok] Unfollowed @alice")
+        let fail = bird.cli.shared.CliSink {}
+        let fcode = bird.commands.follow.run_follow(parsed(["follow", "alice", "--plain"]), ctx_for(["follow", "alice", "--plain", ], env), mut fail)
         assert fcode == 1
-        assert bloodybird.lib.test_support.sink_stderr(fail).contains("Failed to follow @alice: e2")
+        assert bird.lib.test_support.sink_stderr(fail).contains("Failed to follow @alice: e2")
     }
-    assert bloodybird.lib.test_support.request_count(handle) == 9
-    assert bloodybird.lib.test_support.request_url(handle, 2).contains("friendships/destroy.json")
+    assert bird.lib.test_support.request_count(handle) == 9
+    assert bird.lib.test_support.request_url(handle, 2).contains("friendships/destroy.json")
 }
 
 test "commands: help lists all 24 commands" {
     let version = "0.8.0"
-    let colors = bloodybird.cli.colors.CliColors { enabled: false }
-    let help = match bloodybird.cli.program.render_help_for(.None, version, colors) {
+    let colors = bird.cli.colors.CliColors { enabled: false }
+    let help = match bird.cli.program.render_help_for(.None, version, colors) {
         .Ok(t) => t,
         .Err(_) => "",
     }
-    let cmds = bloodybird.cli.program.commands()
+    let cmds = bird.cli.program.commands()
     assert cmds.len() == 24
     for i in 0..cmds.len() {
         assert help.contains(cmds[i].name.clone())
@@ -703,21 +703,21 @@ test "commands: help lists all 24 commands" {
 }
 
 test "commands: bookmarks sort-chronological treats invalid dates as equal" {
-    let page = bloodybird.lib.test_support.bookmarks_body([
-        bloodybird.lib.test_support.timeline_tweet_entry("3", "third", "alice", "2024-01-03T00:00:00.000Z"),
-        bloodybird.lib.test_support.timeline_tweet_entry("1", "invalid", "bob", "not-a-date"),
-        bloodybird.lib.test_support.timeline_tweet_entry("2", "second", "carol", "2024-01-01T00:00:00.000Z"),
+    let page = bird.lib.test_support.bookmarks_body([
+        bird.lib.test_support.timeline_tweet_entry("3", "third", "alice", "2024-01-03T00:00:00.000Z"),
+        bird.lib.test_support.timeline_tweet_entry("1", "invalid", "bob", "not-a-date"),
+        bird.lib.test_support.timeline_tweet_entry("2", "second", "carol", "2024-01-01T00:00:00.000Z"),
     ])
-    let st = bloodybird.lib.test_support.fake_state([bloodybird.lib.test_support.ok_reply(200, page)])
+    let st = bird.lib.test_support.fake_state([bird.lib.test_support.ok_reply(200, page)])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    let env = bloodybird.lib.test_support.test_env()
-    provide { std.sys.Env.Fixed(bloodybird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st), bloodybird.lib.cookies.BrowserCookieProvider.Fake(bloodybird.lib.cookies.FakeBrowserCookies {}) } {
-        bloodybird.lib.test_support.seed_cache()
-        let sink = bloodybird.cli.shared.CliSink {}
-        let code = bloodybird.commands.bookmarks.run_bookmarks(parsed(["bookmarks", "--count", "3", "--sort-chronological", "--json"]), ctx_for(["bookmarks", "--count", "3", "--sort-chronological", "--json"], env), mut sink)
+    let env = bird.lib.test_support.test_env()
+    provide { std.sys.Env.Fixed(bird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st), bird.lib.cookies.BrowserCookieProvider.Fake(bird.lib.cookies.FakeBrowserCookies {}) } {
+        bird.lib.test_support.seed_cache()
+        let sink = bird.cli.shared.CliSink {}
+        let code = bird.commands.bookmarks.run_bookmarks(parsed(["bookmarks", "--count", "3", "--sort-chronological", "--json"]), ctx_for(["bookmarks", "--count", "3", "--sort-chronological", "--json"], env), mut sink)
         assert code == 0
-        let out: str = bloodybird.lib.test_support.sink_stdout(sink)
+        let out: str = bird.lib.test_support.sink_stdout(sink)
         let p3: u64 = try { out.find("\"id\": \"3\"")? } catch { NotFound { .. } => 999999u64 }
         let p1: u64 = try { out.find("\"id\": \"1\"")? } catch { NotFound { .. } => 999999u64 }
         let p2: u64 = try { out.find("\"id\": \"2\"")? } catch { NotFound { .. } => 999999u64 }
@@ -726,32 +726,32 @@ test "commands: bookmarks sort-chronological treats invalid dates as equal" {
 }
 
 test "commands: user-tweets validates flags in TypeScript order" {
-    let st = bloodybird.lib.test_support.fake_state([])
+    let st = bird.lib.test_support.fake_state([])
     let handle = std.sync.Shared.share(st)
     defer std.sync.Shared.release_mutex(handle)
-    let env = bloodybird.lib.test_support.test_env()
-    provide { std.sys.Env.Fixed(bloodybird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st), bloodybird.lib.cookies.BrowserCookieProvider.Fake(bloodybird.lib.cookies.FakeBrowserCookies {}) } {
-        bloodybird.lib.test_support.seed_cache()
-        let s1 = bloodybird.cli.shared.CliSink {}
-        let c1 = bloodybird.commands.user_tweets.run_user_tweets(parsed(["user-tweets", "@alice", "--max-pages", "11", "--delay", "abc"]), ctx_for(["user-tweets", "@alice", "--max-pages", "11", "--delay", "abc"], env.clone()), mut s1)
+    let env = bird.lib.test_support.test_env()
+    provide { std.sys.Env.Fixed(bird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st), bird.lib.cookies.BrowserCookieProvider.Fake(bird.lib.cookies.FakeBrowserCookies {}) } {
+        bird.lib.test_support.seed_cache()
+        let s1 = bird.cli.shared.CliSink {}
+        let c1 = bird.commands.user_tweets.run_user_tweets(parsed(["user-tweets", "@alice", "--max-pages", "11", "--delay", "abc"]), ctx_for(["user-tweets", "@alice", "--max-pages", "11", "--delay", "abc"], env.clone()), mut s1)
         assert c1 == 2
-        assert bloodybird.lib.test_support.sink_stderr(s1).contains("Invalid --delay")
-        let s2 = bloodybird.cli.shared.CliSink {}
-        let c2 = bloodybird.commands.user_tweets.run_user_tweets(parsed(["user-tweets", "@alice", "--max-pages", "11", "--count", "0"]), ctx_for(["user-tweets", "@alice", "--max-pages", "11", "--count", "0"], env.clone()), mut s2)
+        assert bird.lib.test_support.sink_stderr(s1).contains("Invalid --delay")
+        let s2 = bird.cli.shared.CliSink {}
+        let c2 = bird.commands.user_tweets.run_user_tweets(parsed(["user-tweets", "@alice", "--max-pages", "11", "--count", "0"]), ctx_for(["user-tweets", "@alice", "--max-pages", "11", "--count", "0"], env.clone()), mut s2)
         assert c2 == 2
-        assert bloodybird.lib.test_support.sink_stderr(s2).contains("Invalid --count. Expected a positive integer.")
-        let s3 = bloodybird.cli.shared.CliSink {}
-        let c3 = bloodybird.commands.user_tweets.run_user_tweets(parsed(["user-tweets", "@alice", "--max-pages", "11", "--count", "201"]), ctx_for(["user-tweets", "@alice", "--max-pages", "11", "--count", "201"], env.clone()), mut s3)
+        assert bird.lib.test_support.sink_stderr(s2).contains("Invalid --count. Expected a positive integer.")
+        let s3 = bird.cli.shared.CliSink {}
+        let c3 = bird.commands.user_tweets.run_user_tweets(parsed(["user-tweets", "@alice", "--max-pages", "11", "--count", "201"]), ctx_for(["user-tweets", "@alice", "--max-pages", "11", "--count", "201"], env.clone()), mut s3)
         assert c3 == 2
-        assert bloodybird.lib.test_support.sink_stderr(s3).contains("Max 200 tweets")
-        let s4 = bloodybird.cli.shared.CliSink {}
-        let c4 = bloodybird.commands.user_tweets.run_user_tweets(parsed(["user-tweets", "@alice", "--max-pages", "11"]), ctx_for(["user-tweets", "@alice", "--max-pages", "11"], env.clone()), mut s4)
+        assert bird.lib.test_support.sink_stderr(s3).contains("Max 200 tweets")
+        let s4 = bird.cli.shared.CliSink {}
+        let c4 = bird.commands.user_tweets.run_user_tweets(parsed(["user-tweets", "@alice", "--max-pages", "11"]), ctx_for(["user-tweets", "@alice", "--max-pages", "11"], env.clone()), mut s4)
         assert c4 == 2
-        assert bloodybird.lib.test_support.sink_stderr(s4).contains("max: 10")
-        let s5 = bloodybird.cli.shared.CliSink {}
-        let c5 = bloodybird.commands.user_tweets.run_user_tweets(parsed(["user-tweets", "@alice", "--max-pages", "0", "--delay", "abc"]), ctx_for(["user-tweets", "@alice", "--max-pages", "0", "--delay", "abc"], env), mut s5)
+        assert bird.lib.test_support.sink_stderr(s4).contains("max: 10")
+        let s5 = bird.cli.shared.CliSink {}
+        let c5 = bird.commands.user_tweets.run_user_tweets(parsed(["user-tweets", "@alice", "--max-pages", "0", "--delay", "abc"]), ctx_for(["user-tweets", "@alice", "--max-pages", "0", "--delay", "abc"], env), mut s5)
         assert c5 == 2
-        assert bloodybird.lib.test_support.sink_stderr(s5).contains("Invalid --max-pages. Expected a positive integer.")
+        assert bird.lib.test_support.sink_stderr(s5).contains("Invalid --max-pages. Expected a positive integer.")
     }
-    assert bloodybird.lib.test_support.request_count(handle) == 0
+    assert bird.lib.test_support.request_count(handle) == 0
 }

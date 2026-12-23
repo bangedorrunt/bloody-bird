@@ -1,29 +1,29 @@
-namespace bloodybird.lib.extract_bookmark_folder_id_tests
+namespace bird.lib.extract_bookmark_folder_id_tests
 
 test "extractBookmarkFolderId: x.com bookmarks URL" {
     let url = "https://x.com/i/bookmarks/1976792203235119344"
-    assert bloodybird.lib.extract_bookmark_folder_id.extract_bookmark_folder_id(url) == .Some("1976792203235119344")
+    assert bird.lib.extract_bookmark_folder_id.extract_bookmark_folder_id(url) == .Some("1976792203235119344")
 }
 
 test "extractBookmarkFolderId: twitter.com bookmarks URL" {
     let url = "https://twitter.com/i/bookmarks/1976792203235119344"
-    assert bloodybird.lib.extract_bookmark_folder_id.extract_bookmark_folder_id(url) == .Some("1976792203235119344")
+    assert bird.lib.extract_bookmark_folder_id.extract_bookmark_folder_id(url) == .Some("1976792203235119344")
 }
 
 test "extractBookmarkFolderId: numeric ID as-is" {
     let id = "1976792203235119344"
-    assert bloodybird.lib.extract_bookmark_folder_id.extract_bookmark_folder_id(id) == .Some("1976792203235119344")
+    assert bird.lib.extract_bookmark_folder_id.extract_bookmark_folder_id(id) == .Some("1976792203235119344")
 }
 
 test "extractBookmarkFolderId: invalid values" {
-    assert bloodybird.lib.extract_bookmark_folder_id.extract_bookmark_folder_id("not-an-id") == .None
-    assert bloodybird.lib.extract_bookmark_folder_id.extract_bookmark_folder_id("") == .None
-    assert bloodybird.lib.extract_bookmark_folder_id.extract_bookmark_folder_id("1234") == .None
+    assert bird.lib.extract_bookmark_folder_id.extract_bookmark_folder_id("not-an-id") == .None
+    assert bird.lib.extract_bookmark_folder_id.extract_bookmark_folder_id("") == .None
+    assert bird.lib.extract_bookmark_folder_id.extract_bookmark_folder_id("1234") == .None
 }
 
 test "extractBookmarkFolderId: folder_id query URLs are rejected" {
     let url = "https://x.com/i/bookmarks?folder_id=1976792203235119344"
-    assert bloodybird.lib.extract_bookmark_folder_id.extract_bookmark_folder_id(url) == .None
+    assert bird.lib.extract_bookmark_folder_id.extract_bookmark_folder_id(url) == .None
 }
 
 test "extractBookmarkFolderId property: URL round-trips any digit run" {
@@ -35,6 +35,6 @@ test "extractBookmarkFolderId property: URL round-trips any digit run" {
             digits.push("${d}")
         }
         let url: str = "https://x.com/i/bookmarks/${digits}"
-        bloodybird.lib.extract_bookmark_folder_id.extract_bookmark_folder_id(url) == .Some(digits)
+        bird.lib.extract_bookmark_folder_id.extract_bookmark_folder_id(url) == .Some(digits)
     }
 }

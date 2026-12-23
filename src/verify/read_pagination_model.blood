@@ -1,4 +1,4 @@
-namespace bloodybird.verify.read_pagination_model
+namespace bird.verify.read_pagination_model
 
 /// Abstract state of the shared tweet pagination loop (`paginate_tweets_with_sleep` in
 /// `lib/twitter_client_read.blood`) over a fixed 4-page script plus a self-looping cursor.
@@ -91,14 +91,14 @@ priv fn page_items(code: u8) -> Vec<str> {
     out
 }
 
-priv fn page_tweets(code: u8) -> Vec<bloodybird.types.tweet.Tweet> {
+priv fn page_tweets(code: u8) -> Vec<bird.types.tweet.Tweet> {
     let ids: Vec<str> = page_items(code)
-    let out: Vec<bloodybird.types.tweet.Tweet> = []
+    let out: Vec<bird.types.tweet.Tweet> = []
     for i in 0..ids.len() {
-        out.push(bloodybird.types.tweet.Tweet {
+        out.push(bird.types.tweet.Tweet {
             id: ids[i].clone(),
             text: ids[i].clone(),
-            author: bloodybird.types.tweet.Author { username: "u", name: "U" },
+            author: bird.types.tweet.Author { username: "u", name: "U" },
         })
     }
     out
@@ -142,7 +142,7 @@ priv fn popcount(mask: u8) -> u8 {
     n
 }
 
-priv fn mask_for_tweets(tweets: Vec<bloodybird.types.tweet.Tweet>) -> u8 {
+priv fn mask_for_tweets(tweets: Vec<bird.types.tweet.Tweet>) -> u8 {
     let mask: u8 = 0
     for i in 0..tweets.len() {
         mask = mask | key_bit(tweets[i].id.clone())
@@ -393,7 +393,7 @@ impl verify.Sut<ReadPagState, ReadPagAct> for ReadPaginationSut {
                 let calls: u64 = 0
                 let pages_fetched: u64 = 0
                 let sleeps: u64 = 0
-                let result = bloodybird.lib.twitter_client_read.paginate_tweets_with_sleep(
+                let result = bird.lib.twitter_client_read.paginate_tweets_with_sleep(
                     limit_opt,
                     max_pages_opt,
                     start_cursor,
@@ -403,10 +403,10 @@ impl verify.Sut<ReadPagState, ReadPagAct> for ReadPaginationSut {
                         calls += 1
                         let code: u8 = cursor_from_str(cursor)
                         if fail_at != 0 && code + 1 == fail_at {
-                            bloodybird.lib.twitter_client_read.page_err("boom")
+                            bird.lib.twitter_client_read.page_err("boom")
                         } else {
                             pages_fetched += 1
-                            bloodybird.lib.twitter_client_read.page_ok(page_tweets(code), cursor_to_str(page_next(code)))
+                            bird.lib.twitter_client_read.page_ok(page_tweets(code), cursor_to_str(page_next(code)))
                         }
                     } },
                     { ms: u64 => {

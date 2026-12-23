@@ -1,4 +1,4 @@
-namespace bloodybird.lib.cookies
+namespace bird.lib.cookies
 
 fn test_env_map(pairs: Vec<(str, str)>) -> Map<str, str> {
     let m: Map<str, str> = Map.new()
@@ -34,16 +34,16 @@ fn resolve_with_browsers(
         let _ = firefox_profile
         let _ = timeout
         match source {
-            bloodybird.lib.config.CookieSource.Safari => safari.clone(),
-            bloodybird.lib.config.CookieSource.Chrome => chrome.clone(),
-            bloodybird.lib.config.CookieSource.Firefox => firefox.clone(),
+            bird.lib.config.CookieSource.Safari => safari.clone(),
+            bird.lib.config.CookieSource.Chrome => chrome.clone(),
+            bird.lib.config.CookieSource.Firefox => firefox.clone(),
         }
     })
 }
 
 test "cookies: honors cookieSource=firefox even when Safari has cookies" {
     let options = CredentialsOptions {
-        cookie_source: .Some([bloodybird.lib.config.CookieSource.Firefox]),
+        cookie_source: .Some([bird.lib.config.CookieSource.Firefox]),
     }
     let result = resolve_with_browsers(options, test_env_map([]), browser_with("safari_auth", "safari_ct0"), empty_browser(), browser_with("firefox_auth", "firefox_ct0"))
     assert result.cookies.auth_token == .Some("firefox_auth")
@@ -53,7 +53,7 @@ test "cookies: honors cookieSource=firefox even when Safari has cookies" {
 
 test "cookies: honors cookieSource=safari" {
     let options = CredentialsOptions {
-        cookie_source: .Some([bloodybird.lib.config.CookieSource.Safari]),
+        cookie_source: .Some([bird.lib.config.CookieSource.Safari]),
     }
     let result = resolve_with_browsers(options, test_env_map([]), browser_with("safari_auth", "safari_ct0"), empty_browser(), empty_browser())
     assert result.cookies.auth_token == .Some("safari_auth")
@@ -64,7 +64,7 @@ test "cookies: honors cookieSource=safari" {
 
 test "cookies: firefox profile label" {
     let options = CredentialsOptions {
-        cookie_source: .Some([bloodybird.lib.config.CookieSource.Firefox]),
+        cookie_source: .Some([bird.lib.config.CookieSource.Firefox]),
         firefox_profile: .Some("abc.default-release"),
     }
     let result = resolve_with_browsers(options, test_env_map([]), empty_browser(), empty_browser(), browser_with("firefox_auth", "firefox_ct0"))
@@ -85,7 +85,7 @@ test "cookies: CLI arguments beat env vars" {
 }
 
 test "cookies: AUTH_TOKEN and CT0 env vars" {
-    let options = CredentialsOptions { cookie_source: .Some([bloodybird.lib.config.CookieSource.Safari]) }
+    let options = CredentialsOptions { cookie_source: .Some([bird.lib.config.CookieSource.Safari]) }
     let result = resolve_with_browsers(options, test_env_map([("AUTH_TOKEN", "test_auth_token"), ("CT0", "test_ct0")]), empty_browser(), empty_browser(), empty_browser())
     assert result.cookies.auth_token == .Some("test_auth_token")
     assert result.cookies.ct0 == .Some("test_ct0")
@@ -93,7 +93,7 @@ test "cookies: AUTH_TOKEN and CT0 env vars" {
 }
 
 test "cookies: TWITTER_AUTH_TOKEN and TWITTER_CT0 fallback" {
-    let options = CredentialsOptions { cookie_source: .Some([bloodybird.lib.config.CookieSource.Safari]) }
+    let options = CredentialsOptions { cookie_source: .Some([bird.lib.config.CookieSource.Safari]) }
     let result = resolve_with_browsers(options, test_env_map([("TWITTER_AUTH_TOKEN", "twitter_auth"), ("TWITTER_CT0", "twitter_ct0")]), empty_browser(), empty_browser(), empty_browser())
     assert result.cookies.auth_token == .Some("twitter_auth")
     assert result.cookies.ct0 == .Some("twitter_ct0")
@@ -101,18 +101,18 @@ test "cookies: TWITTER_AUTH_TOKEN and TWITTER_CT0 fallback" {
 }
 
 test "cookies: trims whitespace and treats empty strings as null" {
-    let options = CredentialsOptions { cookie_source: .Some([bloodybird.lib.config.CookieSource.Safari]) }
+    let options = CredentialsOptions { cookie_source: .Some([bird.lib.config.CookieSource.Safari]) }
     let trimmed = resolve_with_browsers(options, test_env_map([("AUTH_TOKEN", "  trimmed_auth  "), ("CT0", "  trimmed_ct0  ")]), empty_browser(), empty_browser(), empty_browser())
     assert trimmed.cookies.auth_token == .Some("trimmed_auth")
     assert trimmed.cookies.ct0 == .Some("trimmed_ct0")
-    let empty = resolve_with_browsers(CredentialsOptions { cookie_source: .Some([bloodybird.lib.config.CookieSource.Safari]) }, test_env_map([("AUTH_TOKEN", "   "), ("CT0", "")]), empty_browser(), empty_browser(), empty_browser())
+    let empty = resolve_with_browsers(CredentialsOptions { cookie_source: .Some([bird.lib.config.CookieSource.Safari]) }, test_env_map([("AUTH_TOKEN", "   "), ("CT0", "")]), empty_browser(), empty_browser(), empty_browser())
     assert empty.cookies.auth_token == .None
     assert empty.cookies.ct0 == .None
     assert empty.warnings.len() > 0
 }
 
 test "cookies: warns when credentials are missing" {
-    let options = CredentialsOptions { cookie_source: .Some([bloodybird.lib.config.CookieSource.Safari]) }
+    let options = CredentialsOptions { cookie_source: .Some([bird.lib.config.CookieSource.Safari]) }
     let result = resolve_with_browsers(options, test_env_map([]), empty_browser(), empty_browser(), empty_browser())
     assert result.warnings.contains("Missing auth_token - provide via --auth-token, AUTH_TOKEN env var, or login to x.com in Safari/Chrome/Firefox")
     assert result.warnings.contains("Missing ct0 - provide via --ct0, CT0 env var, or login to x.com in Safari/Chrome/Firefox")
@@ -133,7 +133,7 @@ test "cookies: prefers twitter.com cookies when x.com is missing and falls back 
             BrowserCookie { name: "ct0", value: "twitter_ct0", domain: .Some("twitter.com") },
         ],
     }
-    let options = CredentialsOptions { cookie_source: .Some([bloodybird.lib.config.CookieSource.Chrome]) }
+    let options = CredentialsOptions { cookie_source: .Some([bird.lib.config.CookieSource.Chrome]) }
     let result = resolve_with_browsers(options, test_env_map([]), empty_browser(), twitter, empty_browser())
     assert result.cookies.auth_token == .Some("twitter_auth")
     assert result.cookies.ct0 == .Some("twitter_ct0")
@@ -143,7 +143,7 @@ test "cookies: prefers twitter.com cookies when x.com is missing and falls back 
             BrowserCookie { name: "ct0", value: "first_ct0", domain: .Some("example.com") },
         ],
     }
-    let options2 = CredentialsOptions { cookie_source: .Some([bloodybird.lib.config.CookieSource.Firefox]) }
+    let options2 = CredentialsOptions { cookie_source: .Some([bird.lib.config.CookieSource.Firefox]) }
     let result2 = resolve_with_browsers(options2, test_env_map([]), empty_browser(), empty_browser(), first)
     assert result2.cookies.auth_token == .Some("first_auth")
     assert result2.cookies.ct0 == .Some("first_ct0")
@@ -153,7 +153,7 @@ test "cookies: partial browser cookies are not accepted" {
     let partial = BrowserCookieResult {
         cookies: [BrowserCookie { name: "auth_token", value: "only_auth", domain: .Some("x.com") }],
     }
-    let options = CredentialsOptions { cookie_source: .Some([bloodybird.lib.config.CookieSource.Chrome]) }
+    let options = CredentialsOptions { cookie_source: .Some([bird.lib.config.CookieSource.Chrome]) }
     let result = resolve_with_browsers(options, test_env_map([]), empty_browser(), partial, empty_browser())
     assert result.cookies.auth_token == .None
     assert result.cookies.ct0 == .None
@@ -161,7 +161,7 @@ test "cookies: partial browser cookies are not accepted" {
 }
 
 test "cookies: env partial falls through to browser and browser wins" {
-    let options = CredentialsOptions { cookie_source: .Some([bloodybird.lib.config.CookieSource.Chrome]) }
+    let options = CredentialsOptions { cookie_source: .Some([bird.lib.config.CookieSource.Chrome]) }
     let result = resolve_with_browsers(options, test_env_map([("AUTH_TOKEN", "env_auth")]), empty_browser(), browser_with("chrome_auth", "chrome_ct0"), empty_browser())
     assert result.cookies.auth_token == .Some("chrome_auth")
     assert result.cookies.ct0 == .Some("chrome_ct0")
@@ -438,7 +438,7 @@ test "cookies: normalize_expiration mirrors sweet-cookie" {
 }
 
 test "cookies: decrypt_chromium_cookie_value handles v10, v11, plaintext, hash prefix" {
-    let key: [u8; 16] = bloodybird.lib.aes_cbc.derive_aes128_cbc_key("secret")
+    let key: [u8; 16] = bird.lib.aes_cbc.derive_aes128_cbc_key("secret")
     let v10: Vec<u8> = hex_bytes("76313031b54c1f0f2166ec52139fd9712b061b5c01d4695daef00364a6d78f86134010")
     assert decrypt_chromium_cookie_value(v10.view_of(), key, false) == .Some("auth_token_value")
     let v11: Vec<u8> = hex_bytes("76313131b54c1f0f2166ec52139fd9712b061b5c01d4695daef00364a6d78f86134010")
@@ -461,7 +461,7 @@ test "cookies: decrypt_chromium_cookie_value handles v10, v11, plaintext, hash p
 }
 
 test "cookies: collect_chrome_cookies plaintext, preference, expiry, allowlist" {
-    let key: [u8; 16] = bloodybird.lib.aes_cbc.derive_aes128_cbc_key("secret")
+    let key: [u8; 16] = bird.lib.aes_cbc.derive_aes128_cbc_key("secret")
     let rows: Vec<ChromeRow> = [
         chrome_plain_row("auth_token", "x_auth", ".x.com", "/", 0),
         chrome_plain_row("ct0", "x_ct0", ".x.com", "/", 0),
@@ -481,7 +481,7 @@ test "cookies: collect_chrome_cookies plaintext, preference, expiry, allowlist" 
 }
 
 test "cookies: collect_chrome_cookies decrypts v10 and mixed plaintext" {
-    let key: [u8; 16] = bloodybird.lib.aes_cbc.derive_aes128_cbc_key("secret")
+    let key: [u8; 16] = bird.lib.aes_cbc.derive_aes128_cbc_key("secret")
     let rows: Vec<ChromeRow> = [
         chrome_enc_row("auth_token", "76313031b54c1f0f2166ec52139fd9712b061b5c01d4695daef00364a6d78f86134010", ".x.com"),
         chrome_enc_row("ct0", "763130ef338d88093670e4a11c9f5fbd61eea5", ".x.com"),
@@ -500,7 +500,7 @@ test "cookies: collect_chrome_cookies decrypts v10 and mixed plaintext" {
 }
 
 test "cookies: collect_chrome_cookies warns once for unsupported encrypted type" {
-    let key: [u8; 16] = bloodybird.lib.aes_cbc.derive_aes128_cbc_key("secret")
+    let key: [u8; 16] = bird.lib.aes_cbc.derive_aes128_cbc_key("secret")
     let rows: Vec<ChromeRow> = [
         ChromeRow {
             name: .Some("auth_token"),
@@ -530,7 +530,7 @@ test "cookies: collect_chrome_cookies warns once for unsupported encrypted type"
 }
 
 test "cookies: collect_chrome_cookies dedupes by name domain path" {
-    let key: [u8; 16] = bloodybird.lib.aes_cbc.derive_aes128_cbc_key("secret")
+    let key: [u8; 16] = bird.lib.aes_cbc.derive_aes128_cbc_key("secret")
     let rows: Vec<ChromeRow> = [
         chrome_plain_row("auth_token", "first", ".x.com", "/", 0),
         chrome_plain_row("auth_token", "second", ".x.com", "/", 0),
@@ -559,7 +559,7 @@ test "cookies: collect_firefox_cookies filters, expires, and dedupes" {
 }
 
 test "cookies: extract_chrome_with warnings and success" {
-    let key: [u8; 16] = bloodybird.lib.aes_cbc.derive_aes128_cbc_key("secret")
+    let key: [u8; 16] = bird.lib.aes_cbc.derive_aes128_cbc_key("secret")
     let rows: Vec<ChromeRow> = [
         chrome_plain_row("auth_token", "x_auth", ".x.com", "/", 0),
         chrome_plain_row("ct0", "x_ct0", ".x.com", "/", 0),
@@ -675,10 +675,10 @@ test "cookies: Live provider extracts Chrome cookies from fixture SQLite DB" {
         create_chrome_db(db_path, "23", "76313031b54c1f0f2166ec52139fd9712b061b5c01d4695daef00364a6d78f86134010", "763130ef338d88093670e4a11c9f5fbd61eea5")?
         let env = std.sys.EnvMap.empty().set("HOME", home)?
         provide { std.sys.Env.Fixed(env), KeychainProvider.Fake(fake_keychain_ok()), BrowserCookieProvider.Live } {
-            let result = BrowserCookieProvider.get_cookies(bloodybird.lib.config.CookieSource.Chrome, .None, .None, .None)
+            let result = BrowserCookieProvider.get_cookies(bird.lib.config.CookieSource.Chrome, .None, .None, .None)
             assert result.warnings.len() == 0
             assert result.cookies.len() == 2
-            let resolved = read_twitter_cookies_from_browser_pure(bloodybird.lib.config.CookieSource.Chrome, .None, .None, result)
+            let resolved = read_twitter_cookies_from_browser_pure(bird.lib.config.CookieSource.Chrome, .None, .None, result)
             assert resolved.cookies.auth_token == .Some("auth_token_value")
             assert resolved.cookies.ct0 == .Some("ct0_value")
             assert resolved.cookies.cookie_header == .Some("auth_token=auth_token_value; ct0=ct0_value")
@@ -696,9 +696,9 @@ test "cookies: Live provider extracts Brave cookies with Brave keychain" {
         create_chrome_db(db_path, "23", "763130b373c15051a0e0db9c7f5126386bf8a6", "7631308051f74ad869aacc4b3fd4d11bed3af7")?
         let env = std.sys.EnvMap.empty().set("HOME", home)?
         provide { std.sys.Env.Fixed(env), KeychainProvider.Fake(fake_keychain_ok()), BrowserCookieProvider.Live } {
-            let result = BrowserCookieProvider.get_cookies(bloodybird.lib.config.CookieSource.Chrome, .None, .None, .None)
+            let result = BrowserCookieProvider.get_cookies(bird.lib.config.CookieSource.Chrome, .None, .None, .None)
             assert result.warnings.len() == 0
-            let resolved = read_twitter_cookies_from_browser_pure(bloodybird.lib.config.CookieSource.Chrome, .None, .None, result)
+            let resolved = read_twitter_cookies_from_browser_pure(bird.lib.config.CookieSource.Chrome, .None, .None, result)
             assert resolved.cookies.auth_token == .Some("brave_auth")
             assert resolved.cookies.ct0 == .Some("brave_ct0")
             assert resolved.cookies.source == .Some("Chrome default profile")
@@ -718,9 +718,9 @@ test "cookies: Live provider extracts Firefox cookies from fixture SQLite DB" {
         create_firefox_db(other_db, "other_auth", "other_ct0")?
         let env = std.sys.EnvMap.empty().set("HOME", home)?
         provide { std.sys.Env.Fixed(env), KeychainProvider.Fake(fake_keychain_ok()), BrowserCookieProvider.Live } {
-            let result = BrowserCookieProvider.get_cookies(bloodybird.lib.config.CookieSource.Firefox, .None, .None, .None)
+            let result = BrowserCookieProvider.get_cookies(bird.lib.config.CookieSource.Firefox, .None, .None, .None)
             assert result.warnings.len() == 0
-            let resolved = read_twitter_cookies_from_browser_pure(bloodybird.lib.config.CookieSource.Firefox, .None, .None, result)
+            let resolved = read_twitter_cookies_from_browser_pure(bird.lib.config.CookieSource.Firefox, .None, .None, result)
             assert resolved.cookies.auth_token == .Some("firefox_auth")
             assert resolved.cookies.ct0 == .Some("firefox_ct0")
             assert resolved.cookies.source == .Some("Firefox default profile")
@@ -738,13 +738,13 @@ test "cookies: Live provider resolves Chrome named profile and profile dir" {
         create_chrome_db(db_path, "23", "76313031b54c1f0f2166ec52139fd9712b061b5c01d4695daef00364a6d78f86134010", "763130ef338d88093670e4a11c9f5fbd61eea5")?
         let env = std.sys.EnvMap.empty().set("HOME", home)?
         provide { std.sys.Env.Fixed(env), KeychainProvider.Fake(fake_keychain_ok()), BrowserCookieProvider.Live } {
-            let by_name = BrowserCookieProvider.get_cookies(bloodybird.lib.config.CookieSource.Chrome, .Some("Profile 1"), .None, .None)
+            let by_name = BrowserCookieProvider.get_cookies(bird.lib.config.CookieSource.Chrome, .Some("Profile 1"), .None, .None)
             assert by_name.cookies.len() == 2
-            let by_dir = BrowserCookieProvider.get_cookies(bloodybird.lib.config.CookieSource.Chrome, .Some(profile_dir.clone()), .None, .None)
+            let by_dir = BrowserCookieProvider.get_cookies(bird.lib.config.CookieSource.Chrome, .Some(profile_dir.clone()), .None, .None)
             assert by_dir.cookies.len() == 2
-            let by_file = BrowserCookieProvider.get_cookies(bloodybird.lib.config.CookieSource.Chrome, .Some(db_path.clone()), .None, .None)
+            let by_file = BrowserCookieProvider.get_cookies(bird.lib.config.CookieSource.Chrome, .Some(db_path.clone()), .None, .None)
             assert by_file.cookies.len() == 2
-            let resolved = read_twitter_cookies_from_browser_pure(bloodybird.lib.config.CookieSource.Chrome, .Some("Profile 1"), .None, by_name)
+            let resolved = read_twitter_cookies_from_browser_pure(bird.lib.config.CookieSource.Chrome, .Some("Profile 1"), .None, by_name)
             assert resolved.cookies.source == .Some("Chrome profile \"Profile 1\"")
         }
     }
@@ -760,13 +760,13 @@ test "cookies: Live provider resolves Firefox named profile and profile path" {
         create_firefox_db(db_path, "named_auth", "named_ct0")?
         let env = std.sys.EnvMap.empty().set("HOME", home)?
         provide { std.sys.Env.Fixed(env), KeychainProvider.Fake(fake_keychain_ok()), BrowserCookieProvider.Live } {
-            let by_name = BrowserCookieProvider.get_cookies(bloodybird.lib.config.CookieSource.Firefox, .None, .Some("named.profile"), .None)
+            let by_name = BrowserCookieProvider.get_cookies(bird.lib.config.CookieSource.Firefox, .None, .Some("named.profile"), .None)
             assert by_name.cookies.len() == 2
-            let by_dir = BrowserCookieProvider.get_cookies(bloodybird.lib.config.CookieSource.Firefox, .None, .Some(profile_dir.clone()), .None)
+            let by_dir = BrowserCookieProvider.get_cookies(bird.lib.config.CookieSource.Firefox, .None, .Some(profile_dir.clone()), .None)
             assert by_dir.cookies.len() == 2
-            let by_file = BrowserCookieProvider.get_cookies(bloodybird.lib.config.CookieSource.Firefox, .None, .Some(db_path.clone()), .None)
+            let by_file = BrowserCookieProvider.get_cookies(bird.lib.config.CookieSource.Firefox, .None, .Some(db_path.clone()), .None)
             assert by_file.cookies.len() == 2
-            let resolved = read_twitter_cookies_from_browser_pure(bloodybird.lib.config.CookieSource.Firefox, .None, .Some("named.profile"), by_name)
+            let resolved = read_twitter_cookies_from_browser_pure(bird.lib.config.CookieSource.Firefox, .None, .Some("named.profile"), by_name)
             assert resolved.cookies.source == .Some("Firefox profile \"named.profile\"")
         }
     }
@@ -779,9 +779,9 @@ test "cookies: Live provider warns on missing DBs and keychain failures" {
         let home: str = t.path()
         let env = std.sys.EnvMap.empty().set("HOME", home)?
         provide { std.sys.Env.Fixed(env.clone()), KeychainProvider.Fake(fake_keychain_ok()), BrowserCookieProvider.Live } {
-            let chrome = BrowserCookieProvider.get_cookies(bloodybird.lib.config.CookieSource.Chrome, .None, .None, .None)
+            let chrome = BrowserCookieProvider.get_cookies(bird.lib.config.CookieSource.Chrome, .None, .None, .None)
             assert chrome.warnings.contains("Chrome cookies database not found.")
-            let firefox = BrowserCookieProvider.get_cookies(bloodybird.lib.config.CookieSource.Firefox, .None, .None, .None)
+            let firefox = BrowserCookieProvider.get_cookies(bird.lib.config.CookieSource.Firefox, .None, .None, .None)
             assert firefox.warnings.contains("Firefox cookies database not found.")
         }
         let db_path: str = std.path.join(home, "Library/Application Support/Google/Chrome/Default/Cookies")
@@ -791,7 +791,7 @@ test "cookies: Live provider warns on missing DBs and keychain failures" {
             brave: KeychainResult { ok: true, password: "brave-secret", error: "" },
         }
         provide { std.sys.Env.Fixed(env.clone()), KeychainProvider.Fake(failing), BrowserCookieProvider.Live } {
-            let chrome = BrowserCookieProvider.get_cookies(bloodybird.lib.config.CookieSource.Chrome, .None, .None, .None)
+            let chrome = BrowserCookieProvider.get_cookies(bird.lib.config.CookieSource.Chrome, .None, .None, .None)
             assert chrome.cookies.len() == 0
             assert chrome.warnings[0] == "Failed to read macOS Keychain (Chrome Safe Storage): denied"
         }
@@ -800,7 +800,7 @@ test "cookies: Live provider warns on missing DBs and keychain failures" {
             brave: KeychainResult { ok: true, password: "   ", error: "" },
         }
         provide { std.sys.Env.Fixed(env), KeychainProvider.Fake(empty), BrowserCookieProvider.Live } {
-            let chrome = BrowserCookieProvider.get_cookies(bloodybird.lib.config.CookieSource.Chrome, .None, .None, .None)
+            let chrome = BrowserCookieProvider.get_cookies(bird.lib.config.CookieSource.Chrome, .None, .None, .None)
             assert chrome.cookies.len() == 0
             assert chrome.warnings[0] == "macOS Keychain returned an empty Chrome Safe Storage password."
         }

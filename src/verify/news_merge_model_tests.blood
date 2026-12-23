@@ -1,4 +1,4 @@
-namespace bloodybird.verify.news_merge_model
+namespace bird.verify.news_merge_model
 
 test "news merge model: exhaustive exploration and conformance" {
     let model = NewsMergeModel { bug: 0 }

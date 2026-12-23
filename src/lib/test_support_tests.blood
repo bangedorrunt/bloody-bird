@@ -1,9 +1,9 @@
-namespace bloodybird.lib.test_support
+namespace bird.lib.test_support
 
 // Shared fixtures for Phase 3a tests (client modules and commands). Not used by the CLI.
 
-pub fn valid_cookies() -> bloodybird.lib.cookies.TwitterCookies {
-    bloodybird.lib.cookies.TwitterCookies {
+pub fn valid_cookies() -> bird.lib.cookies.TwitterCookies {
+    bird.lib.cookies.TwitterCookies {
         auth_token: .Some("test_auth_token"),
         ct0: .Some("test_ct0_token"),
         cookie_header: .Some("auth_token=test_auth_token; ct0=test_ct0_token"),
@@ -11,59 +11,59 @@ pub fn valid_cookies() -> bloodybird.lib.cookies.TwitterCookies {
     }
 }
 
-pub fn ok_reply(status: u16, body: str) -> bloodybird.lib.transport.FakeReply {
-    bloodybird.lib.transport.FakeReply.Ok {
-        response: bloodybird.lib.transport.TransportResponse { status, headers: [], body: body.clone() },
+pub fn ok_reply(status: u16, body: str) -> bird.lib.transport.FakeReply {
+    bird.lib.transport.FakeReply.Ok {
+        response: bird.lib.transport.TransportResponse { status, headers: [], body: body.clone() },
     }
 }
 
-pub fn ok_reply_headers(status: u16, body: str, headers: Vec<(str, str)>) -> bloodybird.lib.transport.FakeReply {
-    bloodybird.lib.transport.FakeReply.Ok {
-        response: bloodybird.lib.transport.TransportResponse { status, headers: headers.clone(), body: body.clone() },
+pub fn ok_reply_headers(status: u16, body: str, headers: Vec<(str, str)>) -> bird.lib.transport.FakeReply {
+    bird.lib.transport.FakeReply.Ok {
+        response: bird.lib.transport.TransportResponse { status, headers: headers.clone(), body: body.clone() },
     }
 }
 
-pub fn err_reply(message: str) -> bloodybird.lib.transport.FakeReply {
-    bloodybird.lib.transport.FakeReply.Err { error: bloodybird.lib.transport.TransportError.Network { message: message.clone() } }
+pub fn err_reply(message: str) -> bird.lib.transport.FakeReply {
+    bird.lib.transport.FakeReply.Err { error: bird.lib.transport.TransportError.Network { message: message.clone() } }
 }
 
-pub fn fake_state(move replies: Vec<bloodybird.lib.transport.FakeReply>) -> std.sync.Shared<std.sync.Mutex<bloodybird.lib.transport.FakeState>> {
-    std.sync.Shared.new_mutex<bloodybird.lib.transport.FakeState>(bloodybird.lib.transport.FakeState { replies, index: 0, requests: [] })
+pub fn fake_state(move replies: Vec<bird.lib.transport.FakeReply>) -> std.sync.Shared<std.sync.Mutex<bird.lib.transport.FakeState>> {
+    std.sync.Shared.new_mutex<bird.lib.transport.FakeState>(bird.lib.transport.FakeState { replies, index: 0, requests: [] })
 }
 
-pub fn request_count(handle: std.sync.Shared<std.sync.Mutex<bloodybird.lib.transport.FakeState>>) -> u64 {
-    std.sync.Shared.with_mutex<bloodybird.lib.transport.FakeState, u64>(handle, |mut s: bloodybird.lib.transport.FakeState| -> u64 { s.requests.len() })
+pub fn request_count(handle: std.sync.Shared<std.sync.Mutex<bird.lib.transport.FakeState>>) -> u64 {
+    std.sync.Shared.with_mutex<bird.lib.transport.FakeState, u64>(handle, |mut s: bird.lib.transport.FakeState| -> u64 { s.requests.len() })
 }
 
-pub fn request_url(handle: std.sync.Shared<std.sync.Mutex<bloodybird.lib.transport.FakeState>>, index: u64) -> str {
-    std.sync.Shared.with_mutex<bloodybird.lib.transport.FakeState, str>(handle, |mut s: bloodybird.lib.transport.FakeState| -> str { s.requests[index].url.clone() })
+pub fn request_url(handle: std.sync.Shared<std.sync.Mutex<bird.lib.transport.FakeState>>, index: u64) -> str {
+    std.sync.Shared.with_mutex<bird.lib.transport.FakeState, str>(handle, |mut s: bird.lib.transport.FakeState| -> str { s.requests[index].url.clone() })
 }
 
-pub fn request_method(handle: std.sync.Shared<std.sync.Mutex<bloodybird.lib.transport.FakeState>>, index: u64) -> str {
-    std.sync.Shared.with_mutex<bloodybird.lib.transport.FakeState, str>(handle, |mut s: bloodybird.lib.transport.FakeState| -> str { s.requests[index].method.clone() })
+pub fn request_method(handle: std.sync.Shared<std.sync.Mutex<bird.lib.transport.FakeState>>, index: u64) -> str {
+    std.sync.Shared.with_mutex<bird.lib.transport.FakeState, str>(handle, |mut s: bird.lib.transport.FakeState| -> str { s.requests[index].method.clone() })
 }
 
-pub fn request_body(handle: std.sync.Shared<std.sync.Mutex<bloodybird.lib.transport.FakeState>>, index: u64) -> str {
-    std.sync.Shared.with_mutex<bloodybird.lib.transport.FakeState, str>(handle, |mut s: bloodybird.lib.transport.FakeState| -> str {
+pub fn request_body(handle: std.sync.Shared<std.sync.Mutex<bird.lib.transport.FakeState>>, index: u64) -> str {
+    std.sync.Shared.with_mutex<bird.lib.transport.FakeState, str>(handle, |mut s: bird.lib.transport.FakeState| -> str {
         match s.requests[index].body {
-            bloodybird.lib.transport.TransportBody.Json(b) => b.clone(),
-            bloodybird.lib.transport.TransportBody.Text(b) => b.clone(),
+            bird.lib.transport.TransportBody.Json(b) => b.clone(),
+            bird.lib.transport.TransportBody.Text(b) => b.clone(),
             _ => "",
         }
     })
 }
 
-pub fn request_multipart(handle: std.sync.Shared<std.sync.Mutex<bloodybird.lib.transport.FakeState>>, index: u64) -> Option<bloodybird.lib.transport.MultipartForm> {
-    std.sync.Shared.with_mutex<bloodybird.lib.transport.FakeState, Option<bloodybird.lib.transport.MultipartForm>>(handle, |mut s: bloodybird.lib.transport.FakeState| -> Option<bloodybird.lib.transport.MultipartForm> {
+pub fn request_multipart(handle: std.sync.Shared<std.sync.Mutex<bird.lib.transport.FakeState>>, index: u64) -> Option<bird.lib.transport.MultipartForm> {
+    std.sync.Shared.with_mutex<bird.lib.transport.FakeState, Option<bird.lib.transport.MultipartForm>>(handle, |mut s: bird.lib.transport.FakeState| -> Option<bird.lib.transport.MultipartForm> {
         match s.requests[index].body {
-            bloodybird.lib.transport.TransportBody.Multipart(form) => .Some(form.clone()),
+            bird.lib.transport.TransportBody.Multipart(form) => .Some(form.clone()),
             _ => .None,
         }
     })
 }
 
-pub fn request_header(handle: std.sync.Shared<std.sync.Mutex<bloodybird.lib.transport.FakeState>>, index: u64, name: str) -> Option<str> {
-    std.sync.Shared.with_mutex<bloodybird.lib.transport.FakeState, Option<str>>(handle, |mut s: bloodybird.lib.transport.FakeState| -> Option<str> {
+pub fn request_header(handle: std.sync.Shared<std.sync.Mutex<bird.lib.transport.FakeState>>, index: u64, name: str) -> Option<str> {
+    std.sync.Shared.with_mutex<bird.lib.transport.FakeState, Option<str>>(handle, |mut s: bird.lib.transport.FakeState| -> Option<str> {
         for i in 0..s.requests[index].headers.len() {
             if std.text.eq_ignore_ascii_case(s.requests[index].headers[i].0, name) {
                 return .Some(s.requests[index].headers[i].1.clone())
@@ -77,15 +77,15 @@ pub const CACHE_PATH: str = "/cache/query-ids.json"
 
 /// Writes a fresh query-ID cache containing every fallback operation into MemFs.
 pub fn seed_cache() needs { std.sys.Fs } {
-    let ids: Map<str, str> = bloodybird.lib.twitter_client_constants.fallback_query_ids()
-    let snapshot: bloodybird.lib.runtime_query_ids.QueryIdSnapshot = bloodybird.lib.runtime_query_ids.QueryIdSnapshot {
+    let ids: Map<str, str> = bird.lib.twitter_client_constants.fallback_query_ids()
+    let snapshot: bird.lib.runtime_query_ids.QueryIdSnapshot = bird.lib.runtime_query_ids.QueryIdSnapshot {
         fetched_at: "1970-01-01T00:00:00.000Z",
         ttl_ms: 60000.0,
         ids,
         pages: [],
         bundles: [],
     }
-    let raw: str = bloodybird.lib.runtime_query_ids.snapshot_to_json(snapshot)
+    let raw: str = bird.lib.runtime_query_ids.snapshot_to_json(snapshot)
     let _ = try {
         std.sys.Fs.make_dir_all("/cache")?
         std.sys.write_text(CACHE_PATH, raw)?
@@ -95,13 +95,13 @@ pub fn seed_cache() needs { std.sys.Fs } {
     }
 }
 
-pub fn make_client() -> bloodybird.lib.twitter_client_base.TwitterClient {
-    let store: bloodybird.lib.runtime_query_ids.QueryIdStore = bloodybird.lib.runtime_query_ids.QueryIdStore.new(CACHE_PATH, 60000.0)
-    let overrides: bloodybird.data.features.FeatureOverrides = bloodybird.lib.runtime_features.load_feature_overrides_pure(.None, .None)
-    let options: bloodybird.lib.twitter_client_types.TwitterClientOptions = bloodybird.lib.twitter_client_types.TwitterClientOptions { cookies: valid_cookies() }
-    match bloodybird.lib.twitter_client_base.new_with_ids(options, store, overrides, "uuid-1", "device-1") {
+pub fn make_client() -> bird.lib.twitter_client_base.TwitterClient {
+    let store: bird.lib.runtime_query_ids.QueryIdStore = bird.lib.runtime_query_ids.QueryIdStore.new(CACHE_PATH, 60000.0)
+    let overrides: bird.data.features.FeatureOverrides = bird.lib.runtime_features.load_feature_overrides_pure(.None, .None)
+    let options: bird.lib.twitter_client_types.TwitterClientOptions = bird.lib.twitter_client_types.TwitterClientOptions { cookies: valid_cookies() }
+    match bird.lib.twitter_client_base.new_with_ids(options, store, overrides, "uuid-1", "device-1") {
         .Ok(c) => c,
-        .Err(_) => bloodybird.lib.twitter_client_base.TwitterClient {
+        .Err(_) => bird.lib.twitter_client_base.TwitterClient {
             auth_token: "",
             ct0: "",
             cookie_header: "",
@@ -109,7 +109,7 @@ pub fn make_client() -> bloodybird.lib.twitter_client_base.TwitterClient {
             client_uuid: "",
             client_device_id: "",
             query_ids: store,
-            feature_overrides: bloodybird.lib.runtime_features.load_feature_overrides_pure(.None, .None),
+            feature_overrides: bird.lib.runtime_features.load_feature_overrides_pure(.None, .None),
         },
     }
 }
@@ -139,32 +139,32 @@ pub fn env_fixed(env: Map<str, str>) -> std.sys.EnvMap {
     m
 }
 
-pub fn make_ctx(parsed: bloodybird.cli.program.ParsedCommand, env: Map<str, str>) -> bloodybird.cli.shared.CliContext {
-    let config: bloodybird.lib.config.BirdConfig = bloodybird.lib.config.BirdConfig {}
-    bloodybird.cli.shared.create_cli_context(parsed, env, config, false)
+pub fn make_ctx(parsed: bird.cli.program.ParsedCommand, env: Map<str, str>) -> bird.cli.shared.CliContext {
+    let config: bird.lib.config.BirdConfig = bird.lib.config.BirdConfig {}
+    bird.cli.shared.create_cli_context(parsed, env, config, false)
 }
 
-pub fn tweet(id: str, text: str) -> bloodybird.types.tweet.Tweet {
-    bloodybird.types.tweet.Tweet {
+pub fn tweet(id: str, text: str) -> bird.types.tweet.Tweet {
+    bird.types.tweet.Tweet {
         id: id.clone(),
         text: text.clone(),
-        author: bloodybird.types.tweet.Author { username: "user", name: "User" },
+        author: bird.types.tweet.Author { username: "user", name: "User" },
     }
 }
 
-pub fn tweet_by(id: str, text: str, username: str) -> bloodybird.types.tweet.Tweet {
-    bloodybird.types.tweet.Tweet {
+pub fn tweet_by(id: str, text: str, username: str) -> bird.types.tweet.Tweet {
+    bird.types.tweet.Tweet {
         id: id.clone(),
         text: text.clone(),
-        author: bloodybird.types.tweet.Author { username: username.clone(), name: username.clone() },
+        author: bird.types.tweet.Author { username: username.clone(), name: username.clone() },
     }
 }
 
-pub fn tweet_at(id: str, text: str, username: str, created_at: str) -> bloodybird.types.tweet.Tweet {
-    bloodybird.types.tweet.Tweet {
+pub fn tweet_at(id: str, text: str, username: str, created_at: str) -> bird.types.tweet.Tweet {
+    bird.types.tweet.Tweet {
         id: id.clone(),
         text: text.clone(),
-        author: bloodybird.types.tweet.Author { username: username.clone(), name: username.clone() },
+        author: bird.types.tweet.Author { username: username.clone(), name: username.clone() },
         created_at: .Some(created_at.clone()),
     }
 }
@@ -294,7 +294,7 @@ pub fn news_body(entries: Vec<str>) -> str {
 }
 
 /// Everything a sink wrote to stdout, in order.
-pub fn sink_stdout(sink: bloodybird.cli.shared.CliSink) -> str {
+pub fn sink_stdout(sink: bird.cli.shared.CliSink) -> str {
     let parts: Vec<str> = []
     for i in 0..sink.chunks.len() {
         if !sink.chunks[i].is_err {
@@ -305,7 +305,7 @@ pub fn sink_stdout(sink: bloodybird.cli.shared.CliSink) -> str {
 }
 
 /// Everything a sink wrote to stderr, in order.
-pub fn sink_stderr(sink: bloodybird.cli.shared.CliSink) -> str {
+pub fn sink_stderr(sink: bird.cli.shared.CliSink) -> str {
     let parts: Vec<str> = []
     for i in 0..sink.chunks.len() {
         if sink.chunks[i].is_err {

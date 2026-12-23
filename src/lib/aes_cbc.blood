@@ -1,4 +1,4 @@
-namespace bloodybird.lib.aes_cbc
+namespace bird.lib.aes_cbc
 
 // Pure AES-128-CBC decryption and Chromium's PBKDF2-HMAC-SHA1 key derivation.
 // Mirrors `deriveAes128CbcKeyFromPassword` and `decryptChromiumAes128CbcCookieValue`

@@ -1,46 +1,46 @@
-namespace bloodybird.lib.normalize_handle_tests
+namespace bird.lib.normalize_handle_tests
 
 test "normalizeHandle: accepts bare handle" {
-    assert bloodybird.lib.normalize_handle.normalize_handle(.Some("steipete")) == .Some("steipete")
+    assert bird.lib.normalize_handle.normalize_handle(.Some("steipete")) == .Some("steipete")
 }
 
 test "normalizeHandle: accepts @handle and trims whitespace" {
-    assert bloodybird.lib.normalize_handle.normalize_handle(.Some("  @steipete  ")) == .Some("steipete")
+    assert bird.lib.normalize_handle.normalize_handle(.Some("  @steipete  ")) == .Some("steipete")
 }
 
 test "normalizeHandle: rejects empty input" {
-    assert bloodybird.lib.normalize_handle.normalize_handle(.Some("")) == .None
-    assert bloodybird.lib.normalize_handle.normalize_handle(.Some("   ")) == .None
-    assert bloodybird.lib.normalize_handle.normalize_handle(.None) == .None
+    assert bird.lib.normalize_handle.normalize_handle(.Some("")) == .None
+    assert bird.lib.normalize_handle.normalize_handle(.Some("   ")) == .None
+    assert bird.lib.normalize_handle.normalize_handle(.None) == .None
 }
 
 test "normalizeHandle: rejects invalid characters and too-long handles" {
-    assert bloodybird.lib.normalize_handle.normalize_handle(.Some("@stei-pete")) == .None
-    assert bloodybird.lib.normalize_handle.normalize_handle(.Some("@steipete!")) == .None
-    assert bloodybird.lib.normalize_handle.normalize_handle(.Some("aaaaaaaaaaaaaaaa")) == .None
+    assert bird.lib.normalize_handle.normalize_handle(.Some("@stei-pete")) == .None
+    assert bird.lib.normalize_handle.normalize_handle(.Some("@steipete!")) == .None
+    assert bird.lib.normalize_handle.normalize_handle(.Some("aaaaaaaaaaaaaaaa")) == .None
 }
 
 test "normalizeHandle: accepts 15 chars and underscore/digits" {
-    assert bloodybird.lib.normalize_handle.normalize_handle(.Some("a_b_c_1_2_3_4_5")) == .Some("a_b_c_1_2_3_4_5")
-    assert bloodybird.lib.normalize_handle.normalize_handle(.Some("@123456789012345")) == .Some("123456789012345")
+    assert bird.lib.normalize_handle.normalize_handle(.Some("a_b_c_1_2_3_4_5")) == .Some("a_b_c_1_2_3_4_5")
+    assert bird.lib.normalize_handle.normalize_handle(.Some("@123456789012345")) == .Some("123456789012345")
 }
 
 test "mentionsQueryFromUserOption: omitted option" {
-    let r = bloodybird.lib.normalize_handle.mentions_query_from_user_option(.None)
+    let r = bird.lib.normalize_handle.mentions_query_from_user_option(.None)
     assert r.query == .None && r.error == .None
 }
 
 test "mentionsQueryFromUserOption: valid handles" {
-    let a = bloodybird.lib.normalize_handle.mentions_query_from_user_option(.Some("@steipete"))
+    let a = bird.lib.normalize_handle.mentions_query_from_user_option(.Some("@steipete"))
     assert a.query == .Some("@steipete") && a.error == .None
-    let b = bloodybird.lib.normalize_handle.mentions_query_from_user_option(.Some(" steipete "))
+    let b = bird.lib.normalize_handle.mentions_query_from_user_option(.Some(" steipete "))
     assert b.query == .Some("@steipete") && b.error == .None
 }
 
 test "mentionsQueryFromUserOption: invalid handle" {
-    let r = bloodybird.lib.normalize_handle.mentions_query_from_user_option(.Some("@stei-pete"))
+    let r = bird.lib.normalize_handle.mentions_query_from_user_option(.Some("@stei-pete"))
     assert r.query == .None
-    assert r.error == .Some(bloodybird.lib.normalize_handle.INVALID_USER_HANDLE_ERROR)
+    assert r.error == .Some(bird.lib.normalize_handle.INVALID_USER_HANDLE_ERROR)
 }
 
 test "normalizeHandle property: valid handles round-trip with and without @" {
@@ -53,8 +53,8 @@ test "normalizeHandle property: valid handles round-trip with and without @" {
             let ch: view str = palette[idx..idx + 1]
             handle.push(ch)
         }
-        let bare = bloodybird.lib.normalize_handle.normalize_handle(.Some(handle.clone()))
-        let at = bloodybird.lib.normalize_handle.normalize_handle(.Some("@${handle}"))
+        let bare = bird.lib.normalize_handle.normalize_handle(.Some(handle.clone()))
+        let at = bird.lib.normalize_handle.normalize_handle(.Some("@${handle}"))
         bare == .Some(handle.clone()) && at == .Some(handle)
     }
 }
@@ -65,6 +65,6 @@ test "normalizeHandle property: invalid characters are rejected" {
         let idx: u64 = t.uint_span(0u64, 13u64)
         let ch: view str = bad[idx..idx + 1]
         let handle: str = "abc${ch}def"
-        bloodybird.lib.normalize_handle.normalize_handle(.Some(handle)) == .None
+        bird.lib.normalize_handle.normalize_handle(.Some(handle)) == .None
     }
 }

@@ -1,28 +1,28 @@
-namespace bloodybird.lib.thread_filters_tests
+namespace bird.lib.thread_filters_tests
 
-fn make_tweet(id: str, created_at: str, in_reply_to: Option<str>, conversation_id: str) -> bloodybird.types.tweet.Tweet {
-    bloodybird.types.tweet.Tweet {
+fn make_tweet(id: str, created_at: str, in_reply_to: Option<str>, conversation_id: str) -> bird.types.tweet.Tweet {
+    bird.types.tweet.Tweet {
         id: id.clone(),
         text: id.clone(),
-        author: bloodybird.types.tweet.Author { username: "alice", name: "Alice" },
+        author: bird.types.tweet.Author { username: "alice", name: "Alice" },
         created_at: .Some(created_at.clone()),
         in_reply_to_status_id: in_reply_to.clone(),
         conversation_id: .Some(conversation_id.clone()),
     }
 }
 
-fn make_tweet_by(author: str, id: str, created_at: str, in_reply_to: Option<str>) -> bloodybird.types.tweet.Tweet {
-    bloodybird.types.tweet.Tweet {
+fn make_tweet_by(author: str, id: str, created_at: str, in_reply_to: Option<str>) -> bird.types.tweet.Tweet {
+    bird.types.tweet.Tweet {
         id: id.clone(),
         text: id.clone(),
-        author: bloodybird.types.tweet.Author { username: author.clone(), name: author.clone() },
+        author: bird.types.tweet.Author { username: author.clone(), name: author.clone() },
         created_at: .Some(created_at.clone()),
         in_reply_to_status_id: in_reply_to.clone(),
         conversation_id: .Some("1"),
     }
 }
 
-fn ids(tweets: Vec<bloodybird.types.tweet.Tweet>) -> Vec<str> {
+fn ids(tweets: Vec<bird.types.tweet.Tweet>) -> Vec<str> {
     let out: Vec<str> = []
     for i in 0..tweets.len() {
         out.push(tweets[i].id.clone())
@@ -30,7 +30,7 @@ fn ids(tweets: Vec<bloodybird.types.tweet.Tweet>) -> Vec<str> {
     out
 }
 
-fn fixture() -> Vec<bloodybird.types.tweet.Tweet> {
+fn fixture() -> Vec<bird.types.tweet.Tweet> {
     let root = make_tweet("1", "2020-01-01T00:00:00Z", .None, "1")
     let reply_a = make_tweet("2", "2020-01-02T00:00:00Z", .Some("1"), "1")
     let bookmark = make_tweet("3", "2020-01-03T00:00:00Z", .Some("2"), "1")
@@ -38,7 +38,7 @@ fn fixture() -> Vec<bloodybird.types.tweet.Tweet> {
     let child_b = make_tweet("7", "2020-01-05T00:00:00Z", .Some("4"), "1")
     let sibling_of_ancestor = make_tweet("5", "2020-01-06T00:00:00Z", .Some("2"), "1")
     let sibling_of_root = make_tweet("6", "2020-01-07T00:00:00Z", .Some("1"), "1")
-    let out: Vec<bloodybird.types.tweet.Tweet> = []
+    let out: Vec<bird.types.tweet.Tweet> = []
     out.push(sibling_of_ancestor)
     out.push(child_b)
     out.push(root)
@@ -52,7 +52,7 @@ fn fixture() -> Vec<bloodybird.types.tweet.Tweet> {
 test "filterFullChain: returns ancestors + descendants from the bookmark only" {
     let tweets = fixture()
     let bookmark = make_tweet("3", "2020-01-03T00:00:00Z", .Some("2"), "1")
-    let result = bloodybird.lib.thread_filters.filter_full_chain(tweets, bookmark, .{})
+    let result = bird.lib.thread_filters.filter_full_chain(tweets, bookmark, .{})
     assert ids(result) == ["1", "2", "3", "4", "7"]
 }
 
@@ -64,7 +64,7 @@ test "filterFullChain: includes ancestor branches when requested" {
     let child_b = make_tweet("7", "2020-01-05T00:00:00Z", .Some("4"), "1")
     let sibling_of_ancestor = make_tweet("5", "2020-01-06T00:00:00Z", .Some("2"), "1")
     let sibling_of_root = make_tweet("6", "2020-01-07T00:00:00Z", .Some("1"), "1")
-    let tweets: Vec<bloodybird.types.tweet.Tweet> = []
+    let tweets: Vec<bird.types.tweet.Tweet> = []
     tweets.push(sibling_of_root)
     tweets.push(child_a)
     tweets.push(reply_a)
@@ -72,7 +72,7 @@ test "filterFullChain: includes ancestor branches when requested" {
     tweets.push(bookmark.clone())
     tweets.push(root)
     tweets.push(sibling_of_ancestor)
-    let result = bloodybird.lib.thread_filters.filter_full_chain(tweets, bookmark, .{ include_ancestor_branches: true })
+    let result = bird.lib.thread_filters.filter_full_chain(tweets, bookmark, .{ include_ancestor_branches: true })
     assert ids(result) == ["1", "2", "3", "4", "7", "5", "6"]
 }
 
@@ -83,14 +83,14 @@ test "filterAuthorChain: follows only the author's connected chain" {
     let child = make_tweet_by("alice", "4", "2020-01-04T00:00:00Z", .Some("3"))
     let bob_reply = make_tweet_by("bob", "5", "2020-01-05T00:00:00Z", .Some("3"))
     let alice_after_bob = make_tweet_by("alice", "6", "2020-01-06T00:00:00Z", .Some("5"))
-    let tweets: Vec<bloodybird.types.tweet.Tweet> = []
+    let tweets: Vec<bird.types.tweet.Tweet> = []
     tweets.push(bob_reply)
     tweets.push(child)
     tweets.push(root)
     tweets.push(alice_after_bob)
     tweets.push(bookmark.clone())
     tweets.push(reply)
-    let result = bloodybird.lib.thread_filters.filter_author_chain(tweets, bookmark)
+    let result = bird.lib.thread_filters.filter_author_chain(tweets, bookmark)
     assert ids(result) == ["1", "2", "3", "4"]
 }
 
@@ -98,75 +98,75 @@ test "filterAuthorOnly: keeps every tweet by the author in order" {
     let a = make_tweet_by("alice", "1", "2020-01-01T00:00:00Z", .None)
     let b = make_tweet_by("bob", "2", "2020-01-02T00:00:00Z", .None)
     let c = make_tweet_by("alice", "3", "2020-01-03T00:00:00Z", .None)
-    let tweets: Vec<bloodybird.types.tweet.Tweet> = []
+    let tweets: Vec<bird.types.tweet.Tweet> = []
     tweets.push(a)
     tweets.push(b)
     tweets.push(c)
     let bookmark = make_tweet_by("alice", "1", "2020-01-01T00:00:00Z", .None)
-    let result = bloodybird.lib.thread_filters.filter_author_only(tweets, bookmark)
+    let result = bird.lib.thread_filters.filter_author_only(tweets, bookmark)
     assert ids(result) == ["1", "3"]
 }
 
 test "addThreadMetadata: standalone, root, middle, end" {
     let standalone = make_tweet("1", "2020-01-01T00:00:00Z", .None, "1")
-    let one: Vec<bloodybird.types.tweet.Tweet> = []
+    let one: Vec<bird.types.tweet.Tweet> = []
     one.push(standalone.clone())
-    let meta_s = bloodybird.lib.thread_filters.add_thread_metadata(standalone, one)
-    assert meta_s.thread_position == bloodybird.types.tweet.ThreadPosition.Standalone
+    let meta_s = bird.lib.thread_filters.add_thread_metadata(standalone, one)
+    assert meta_s.thread_position == bird.types.tweet.ThreadPosition.Standalone
     assert !meta_s.is_thread && !meta_s.has_self_replies
     assert meta_s.thread_root_id == .Some("1")
 
     let root = make_tweet("1", "2020-01-01T00:00:00Z", .None, "1")
     let reply = make_tweet("2", "2020-01-02T00:00:00Z", .Some("1"), "1")
-    let pair: Vec<bloodybird.types.tweet.Tweet> = []
+    let pair: Vec<bird.types.tweet.Tweet> = []
     pair.push(root.clone())
     pair.push(reply.clone())
-    let meta_r = bloodybird.lib.thread_filters.add_thread_metadata(root, pair)
-    assert meta_r.thread_position == bloodybird.types.tweet.ThreadPosition.Root
+    let meta_r = bird.lib.thread_filters.add_thread_metadata(root, pair)
+    assert meta_r.thread_position == bird.types.tweet.ThreadPosition.Root
     assert meta_r.is_thread && meta_r.has_self_replies
 
     let child = make_tweet("3", "2020-01-03T00:00:00Z", .Some("2"), "1")
-    let pair2: Vec<bloodybird.types.tweet.Tweet> = []
+    let pair2: Vec<bird.types.tweet.Tweet> = []
     pair2.push(root.clone())
     pair2.push(reply.clone())
     pair2.push(child)
-    let meta_m = bloodybird.lib.thread_filters.add_thread_metadata(reply, pair2)
-    assert meta_m.thread_position == bloodybird.types.tweet.ThreadPosition.Middle
+    let meta_m = bird.lib.thread_filters.add_thread_metadata(reply, pair2)
+    assert meta_m.thread_position == bird.types.tweet.ThreadPosition.Middle
     assert meta_m.is_thread && meta_m.has_self_replies
 
     let end = make_tweet("2", "2020-01-02T00:00:00Z", .Some("1"), "1")
-    let pair3: Vec<bloodybird.types.tweet.Tweet> = []
+    let pair3: Vec<bird.types.tweet.Tweet> = []
     pair3.push(root.clone())
     pair3.push(end.clone())
-    let meta_e = bloodybird.lib.thread_filters.add_thread_metadata(end, pair3)
-    assert meta_e.thread_position == bloodybird.types.tweet.ThreadPosition.End
+    let meta_e = bird.lib.thread_filters.add_thread_metadata(end, pair3)
+    assert meta_e.thread_position == bird.types.tweet.ThreadPosition.End
     assert meta_e.is_thread && !meta_e.has_self_replies
 }
 
 test "addThreadMetadata: another author's reply is not a self reply" {
     let root = make_tweet_by("alice", "1", "2020-01-01T00:00:00Z", .None)
     let bob = make_tweet_by("bob", "2", "2020-01-02T00:00:00Z", .Some("1"))
-    let pair4: Vec<bloodybird.types.tweet.Tweet> = []
+    let pair4: Vec<bird.types.tweet.Tweet> = []
     pair4.push(root.clone())
     pair4.push(bob)
-    let meta = bloodybird.lib.thread_filters.add_thread_metadata(root, pair4)
-    assert meta.thread_position == bloodybird.types.tweet.ThreadPosition.Standalone
+    let meta = bird.lib.thread_filters.add_thread_metadata(root, pair4)
+    assert meta.thread_position == bird.types.tweet.ThreadPosition.Standalone
     assert !meta.has_self_replies
 }
 
 test "date parsing: ISO and Twitter formats" {
-    assert bloodybird.lib.date.parse_date_ms("2020-01-01T00:00:00Z") == .Some(1577836800000)
-    assert bloodybird.lib.date.parse_date_ms("2020-01-01T00:00:00.500Z") == .Some(1577836800500)
-    assert bloodybird.lib.date.parse_date_ms("2020-01-01T01:00:00+01:00") == .Some(1577836800000)
-    assert bloodybird.lib.date.parse_date_ms("Wed Oct 10 20:19:24 +0000 2018") == .Some(1539202764000)
-    assert bloodybird.lib.date.parse_date_ms("not a date") == .None
-    assert bloodybird.lib.date.parse_date_ms("") == .None
+    assert bird.lib.date.parse_date_ms("2020-01-01T00:00:00Z") == .Some(1577836800000)
+    assert bird.lib.date.parse_date_ms("2020-01-01T00:00:00.500Z") == .Some(1577836800500)
+    assert bird.lib.date.parse_date_ms("2020-01-01T01:00:00+01:00") == .Some(1577836800000)
+    assert bird.lib.date.parse_date_ms("Wed Oct 10 20:19:24 +0000 2018") == .Some(1539202764000)
+    assert bird.lib.date.parse_date_ms("not a date") == .None
+    assert bird.lib.date.parse_date_ms("") == .None
 }
 
 test "filterFullChain property: result is a sorted subset containing the bookmark" {
     verify.property(.{ seed: 171u64, trials: 120u64, name: "filter_full_chain_subset" }) { mut t =>
         let n: u64 = t.uint_span(1u64, 6u64)
-        let tweets: Vec<bloodybird.types.tweet.Tweet> = []
+        let tweets: Vec<bird.types.tweet.Tweet> = []
         for i in 0..n {
             let id: str = "${i + 1u64}"
             let parent: Option<str> = if i == 0u64 { .None } else { .Some("${i}") }
@@ -175,7 +175,7 @@ test "filterFullChain property: result is a sorted subset containing the bookmar
             tweets.push(make_tweet(id, created, parent, "1"))
         }
         let bookmark = make_tweet("${n}", "2020-01-0${n}T00:00:00Z", if n > 1u64 { .Some("${n - 1u64}") } else { .None }, "1")
-        let result = bloodybird.lib.thread_filters.filter_full_chain(tweets, bookmark, .{})
+        let result = bird.lib.thread_filters.filter_full_chain(tweets, bookmark, .{})
         let contains_bookmark: bool = false
         let sorted: bool = true
         let prev: i64 = -1
@@ -184,7 +184,7 @@ test "filterFullChain property: result is a sorted subset containing the bookmar
                 contains_bookmark = true
             }
             let ms: i64 = match result[i].created_at {
-                .Some(s) => bloodybird.lib.date.parse_date_ms(s) ?? 0,
+                .Some(s) => bird.lib.date.parse_date_ms(s) ?? 0,
                 .None => 0,
             }
             if ms < prev {
@@ -199,13 +199,13 @@ test "filterFullChain property: result is a sorted subset containing the bookmar
 test "filterAuthorOnly property: every result has the bookmark author" {
     verify.property(.{ seed: 172u64, trials: 120u64, name: "filter_author_only" }) { mut t =>
         let n: u64 = t.uint_span(1u64, 6u64)
-        let tweets: Vec<bloodybird.types.tweet.Tweet> = []
+        let tweets: Vec<bird.types.tweet.Tweet> = []
         for i in 0..n {
             let who: str = if t.bool() { "alice" } else { "bob" }
             tweets.push(make_tweet_by(who, "${i}", "2020-01-01T00:00:00Z", .None))
         }
         let bookmark = make_tweet_by("alice", "x", "2020-01-01T00:00:00Z", .None)
-        let result = bloodybird.lib.thread_filters.filter_author_only(tweets, bookmark)
+        let result = bird.lib.thread_filters.filter_author_only(tweets, bookmark)
         let all_alice: bool = true
         for i in 0..result.len() {
             if result[i].author.username != "alice" {
@@ -220,10 +220,10 @@ test "filterFullChain: invalid dates compare equal and preserve order" {
     let root = make_tweet("1", "not-a-date", .None, "1")
     let reply = make_tweet("2", "2020-01-02T00:00:00Z", .Some("1"), "1")
     let bookmark = make_tweet("3", "2020-01-03T00:00:00Z", .Some("2"), "1")
-    let tweets: Vec<bloodybird.types.tweet.Tweet> = []
+    let tweets: Vec<bird.types.tweet.Tweet> = []
     tweets.push(reply)
     tweets.push(root)
     tweets.push(bookmark.clone())
-    let result = bloodybird.lib.thread_filters.filter_full_chain(tweets, bookmark, .{})
+    let result = bird.lib.thread_filters.filter_full_chain(tweets, bookmark, .{})
     assert ids(result) == ["2", "1", "3"]
 }

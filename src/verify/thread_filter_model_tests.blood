@@ -1,4 +1,4 @@
-namespace bloodybird.verify.thread_filter_model
+namespace bird.verify.thread_filter_model
 
 test "thread filter model: exhaustive exploration and conformance" {
     let model = ThreadFilterModel { bug: 0 }
