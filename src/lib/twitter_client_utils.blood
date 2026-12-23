@@ -581,7 +581,7 @@ fn extract_article_text_r(r: bloodybird.lib.twitter_client_types.GraphqlTweetRes
 }
 
 /// Mirrors `extractNoteTweetText`.
-pub fn extract_note_tweet_text(result: Option<bloodybird.lib.twitter_client_types.GraphqlTweetResult>) -> Option<str> {
+priv fn extract_note_tweet_text(result: Option<bloodybird.lib.twitter_client_types.GraphqlTweetResult>) -> Option<str> {
     match result {
         .Some(r) => extract_note_tweet_text_r(r),
         .None => .None,
@@ -600,7 +600,7 @@ fn extract_note_tweet_text_r(r: bloodybird.lib.twitter_client_types.GraphqlTweet
 }
 
 /// Mirrors `extractTweetText`: article text, then note tweet, then legacy full_text.
-pub fn extract_tweet_text(result: Option<bloodybird.lib.twitter_client_types.GraphqlTweetResult>) -> Option<str> {
+priv fn extract_tweet_text(result: Option<bloodybird.lib.twitter_client_types.GraphqlTweetResult>) -> Option<str> {
     match result {
         .Some(r) => extract_tweet_text_r(r),
         .None => .None,
@@ -618,7 +618,7 @@ fn extract_tweet_text_r(r: bloodybird.lib.twitter_client_types.GraphqlTweetResul
 }
 
 /// Mirrors `extractArticleMetadata`.
-pub fn extract_article_metadata(result: Option<bloodybird.lib.twitter_client_types.GraphqlTweetResult>) -> Option<bloodybird.types.tweet.Article> {
+priv fn extract_article_metadata(result: Option<bloodybird.lib.twitter_client_types.GraphqlTweetResult>) -> Option<bloodybird.types.tweet.Article> {
     match result {
         .Some(r) => extract_article_metadata_r(r),
         .None => .None,
@@ -652,7 +652,7 @@ fn media_kind(type_name: str) -> Option<bloodybird.types.tweet.MediaKind> {
 }
 
 /// Mirrors `extractMedia`.
-pub fn extract_media(result: Option<bloodybird.lib.twitter_client_types.GraphqlTweetResult>) -> Vec<bloodybird.types.tweet.TweetMedia> {
+priv fn extract_media(result: Option<bloodybird.lib.twitter_client_types.GraphqlTweetResult>) -> Vec<bloodybird.types.tweet.TweetMedia> {
     match result {
         .Some(r) => extract_media_r(r),
         .None => [],

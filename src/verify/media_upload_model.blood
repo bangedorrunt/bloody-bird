@@ -347,7 +347,10 @@ impl verify.Sut<MediaState, MediaAct> for MediaUploadSut {
                     sut.state = finish_failure(sut.state, 4)
                     return
                 }
-                let info = bloodybird.lib.twitter_client_media.parse_processing_info(processing_body(state))
+                let info = match bloodybird.lib.twitter_client_media.parse_processing_info_checked(processing_body(state)) {
+                    .Ok(v) => v,
+                    .Err(_) => bloodybird.lib.twitter_client_media.ProcessingInfo { present: false },
+                }
                 if bloodybird.lib.twitter_client_media.initial_should_poll(info.clone()) {
                     match bloodybird.lib.twitter_client_media.poll_decision(info, 0) {
                         bloodybird.lib.twitter_client_media.ProcessingDecision.Fail { .. } => {
@@ -370,7 +373,10 @@ impl verify.Sut<MediaState, MediaAct> for MediaUploadSut {
                     sut.state = finish_failure(sut.state, 6)
                     return
                 }
-                let info = bloodybird.lib.twitter_client_media.parse_processing_info(processing_body(state))
+                let info = match bloodybird.lib.twitter_client_media.parse_processing_info_checked(processing_body(state)) {
+                    .Ok(v) => v,
+                    .Err(_) => bloodybird.lib.twitter_client_media.ProcessingInfo { present: false },
+                }
                 if !info.present {
                     sut.state = after_processing_ok(sut.state)
                     return

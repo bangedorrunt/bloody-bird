@@ -171,6 +171,13 @@ test "media: metadata failure and network error" {
     }
 }
 
+fn checked_info(body: str) -> bloodybird.lib.twitter_client_media.ProcessingInfo {
+    match bloodybird.lib.twitter_client_media.parse_processing_info_checked(body) {
+        .Ok(info) => info,
+        .Err(_) => bloodybird.lib.twitter_client_media.ProcessingInfo { present: false },
+    }
+}
+
 test "media: pure category, chunking, forms and processing decisions" {
     assert bloodybird.lib.twitter_client_media.media_category_for_mime("image/png") == .Some("tweet_image")
     assert bloodybird.lib.twitter_client_media.media_category_for_mime("image/gif") == .Some("tweet_gif")
@@ -183,16 +190,16 @@ test "media: pure category, chunking, forms and processing decisions" {
     assert bloodybird.lib.twitter_client_media.chunk_bounds(5 * 1024 * 1024 + 1, 1) == (5 * 1024 * 1024, 5 * 1024 * 1024 + 1)
     assert bloodybird.lib.twitter_client_media.parse_media_id("{\"media_id\":123}") == .Some("123")
     assert bloodybird.lib.twitter_client_media.parse_media_id("{}") == .None
-    let pending = bloodybird.lib.twitter_client_media.parse_processing_info("{\"processing_info\":{\"state\":\"pending\",\"check_after_secs\":0}}")
+    let pending = checked_info("{\"processing_info\":{\"state\":\"pending\",\"check_after_secs\":0}}")
     assert bloodybird.lib.twitter_client_media.initial_should_poll(pending.clone()) == true
     assert bloodybird.lib.twitter_client_media.poll_delay_ms(pending.clone()) == 1000
     assert bloodybird.lib.twitter_client_media.poll_decision(pending.clone(), 0) is bloodybird.lib.twitter_client_media.ProcessingDecision.Sleep { .. }
-    let failed = bloodybird.lib.twitter_client_media.parse_processing_info("{\"processing_info\":{\"state\":\"failed\",\"error\":{\"name\":\"BadMedia\"}}}")
+    let failed = checked_info("{\"processing_info\":{\"state\":\"failed\",\"error\":{\"name\":\"BadMedia\"}}}")
     match bloodybird.lib.twitter_client_media.poll_decision(failed, 0) {
         bloodybird.lib.twitter_client_media.ProcessingDecision.Fail { message } => assert message == "BadMedia",
         _ => assert false,
     }
-    let succeeded = bloodybird.lib.twitter_client_media.parse_processing_info("{\"processing_info\":{\"state\":\"succeeded\"}}")
+    let succeeded = checked_info("{\"processing_info\":{\"state\":\"succeeded\"}}")
     assert bloodybird.lib.twitter_client_media.initial_should_poll(succeeded.clone()) == false
     assert bloodybird.lib.twitter_client_media.status_should_continue(succeeded) == false
 }

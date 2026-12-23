@@ -1,4 +1,4 @@
-namespace bloodybird.lib.twitter_client_utils_tests
+namespace bloodybird.lib.twitter_client_utils
 
 fn parse(raw: str) -> std.json.Value {
     try {
@@ -160,31 +160,31 @@ test "utils: extract_article_text falls back to plain text and collected fields"
 
 test "utils: extract_note_tweet_text and extract_tweet_text precedence" {
     let note = result("{\"rest_id\":\"1\",\"legacy\":{\"full_text\":\"legacy\"},\"note_tweet\":{\"note_tweet_results\":{\"result\":{\"text\":\"note body\"}}}}")
-    assert bloodybird.lib.twitter_client_utils.extract_note_tweet_text(.Some(note.clone())) == .Some("note body")
-    assert bloodybird.lib.twitter_client_utils.extract_tweet_text(.Some(note)) == .Some("note body")
+    assert extract_note_tweet_text(.Some(note.clone())) == .Some("note body")
+    assert extract_tweet_text(.Some(note)) == .Some("note body")
     let legacy = result("{\"rest_id\":\"1\",\"legacy\":{\"full_text\":\"legacy\"}}")
-    assert bloodybird.lib.twitter_client_utils.extract_tweet_text(.Some(legacy)) == .Some("legacy")
+    assert extract_tweet_text(.Some(legacy)) == .Some("legacy")
     let article = result("{\"rest_id\":\"1\",\"legacy\":{\"full_text\":\"legacy\"},\"article\":{\"title\":\"A\",\"article_results\":{\"result\":{\"plain_text\":\"body\"}}}}")
-    assert bloodybird.lib.twitter_client_utils.extract_tweet_text(.Some(article)) == .Some("A\n\nbody")
-    assert bloodybird.lib.twitter_client_utils.extract_tweet_text(.None) == .None
+    assert extract_tweet_text(.Some(article)) == .Some("A\n\nbody")
+    assert extract_tweet_text(.None) == .None
 }
 
 test "utils: extract_article_metadata cases" {
-    assert bloodybird.lib.twitter_client_utils.extract_article_metadata(.None) == .None
+    assert extract_article_metadata(.None) == .None
     let no_article = result("{\"rest_id\":\"123\",\"legacy\":{\"full_text\":\"Hello world\"}}")
-    assert bloodybird.lib.twitter_client_utils.extract_article_metadata(.Some(no_article)) == .None
+    assert extract_article_metadata(.Some(no_article)) == .None
     let no_title = result("{\"rest_id\":\"123\",\"article\":{\"article_results\":{\"result\":{}}}}")
-    assert bloodybird.lib.twitter_client_utils.extract_article_metadata(.Some(no_title)) == .None
+    assert extract_article_metadata(.Some(no_title)) == .None
     let title_only = result("{\"rest_id\":\"123\",\"article\":{\"article_results\":{\"result\":{\"title\":\"Building Context Graphs for GTM\"}}}}")
-    let m1 = bloodybird.lib.twitter_client_utils.extract_article_metadata(.Some(title_only)) ?? bloodybird.types.tweet.Article { title: "", preview_text: .None }
+    let m1 = extract_article_metadata(.Some(title_only)) ?? bloodybird.types.tweet.Article { title: "", preview_text: .None }
     assert m1.title == "Building Context Graphs for GTM"
     assert m1.preview_text == .None
     let with_preview = result("{\"rest_id\":\"123\",\"article\":{\"article_results\":{\"result\":{\"title\":\"Building Context Graphs for GTM\",\"preview_text\":\"Foundation Capital recently argued that one of the next trillion-dollar opportunities in AI will come from context graphs.\"}}}}")
-    let m2 = bloodybird.lib.twitter_client_utils.extract_article_metadata(.Some(with_preview)) ?? bloodybird.types.tweet.Article { title: "", preview_text: .None }
+    let m2 = extract_article_metadata(.Some(with_preview)) ?? bloodybird.types.tweet.Article { title: "", preview_text: .None }
     assert m2.title == "Building Context Graphs for GTM"
     assert m2.preview_text == .Some("Foundation Capital recently argued that one of the next trillion-dollar opportunities in AI will come from context graphs.")
     let fallback = result("{\"rest_id\":\"123\",\"article\":{\"title\":\"Fallback Title\",\"article_results\":{\"result\":{}}}}")
-    let m3 = bloodybird.lib.twitter_client_utils.extract_article_metadata(.Some(fallback)) ?? bloodybird.types.tweet.Article { title: "", preview_text: .None }
+    let m3 = extract_article_metadata(.Some(fallback)) ?? bloodybird.types.tweet.Article { title: "", preview_text: .None }
     assert m3.title == "Fallback Title"
     assert m3.preview_text == .None
 }
@@ -194,15 +194,15 @@ test "utils: extract_article_metadata cases" {
 // ---------------------------------------------------------------------------
 
 test "utils: extract_media empty cases" {
-    assert bloodybird.lib.twitter_client_utils.extract_media(.None).len() == 0
-    assert bloodybird.lib.twitter_client_utils.extract_media(.Some(result("{}"))).len() == 0
-    assert bloodybird.lib.twitter_client_utils.extract_media(.Some(result("{\"legacy\":{}}"))).len() == 0
-    assert bloodybird.lib.twitter_client_utils.extract_media(.Some(result("{\"legacy\":{\"extended_entities\":{\"media\":[]}}}"))).len() == 0
+    assert extract_media(.None).len() == 0
+    assert extract_media(.Some(result("{}"))).len() == 0
+    assert extract_media(.Some(result("{\"legacy\":{}}"))).len() == 0
+    assert extract_media(.Some(result("{\"legacy\":{\"extended_entities\":{\"media\":[]}}}"))).len() == 0
 }
 
 test "utils: extract_media photo with dimensions and preview" {
     let r = result("{\"legacy\":{\"extended_entities\":{\"media\":[{\"type\":\"photo\",\"media_url_https\":\"https://pbs.twimg.com/media/test.jpg\",\"sizes\":{\"large\":{\"w\":1920,\"h\":1080,\"resize\":\"fit\"},\"small\":{\"w\":680,\"h\":383,\"resize\":\"fit\"}}}]}}}")
-    let media = bloodybird.lib.twitter_client_utils.extract_media(.Some(r))
+    let media = extract_media(.Some(r))
     assert media.len() == 1
     let item = media[0].clone()
     assert item.kind == bloodybird.types.tweet.MediaKind.Photo
@@ -216,7 +216,7 @@ test "utils: extract_media photo with dimensions and preview" {
 
 test "utils: extract_media falls back to medium size" {
     let r = result("{\"legacy\":{\"extended_entities\":{\"media\":[{\"type\":\"photo\",\"media_url_https\":\"https://pbs.twimg.com/media/test.jpg\",\"sizes\":{\"medium\":{\"w\":1200,\"h\":675,\"resize\":\"fit\"}}}]}}}")
-    let item = bloodybird.lib.twitter_client_utils.extract_media(.Some(r))[0].clone()
+    let item = extract_media(.Some(r))[0].clone()
     assert item.width == .Some(1200)
     assert item.height == .Some(675)
     assert item.preview_url == .None
@@ -224,7 +224,7 @@ test "utils: extract_media falls back to medium size" {
 
 test "utils: extract_media video highest bitrate mp4" {
     let r = result("{\"legacy\":{\"extended_entities\":{\"media\":[{\"type\":\"video\",\"media_url_https\":\"https://pbs.twimg.com/ext_tw_video_thumb/123/img/thumb.jpg\",\"sizes\":{\"large\":{\"w\":1280,\"h\":720,\"resize\":\"fit\"},\"small\":{\"w\":680,\"h\":383,\"resize\":\"fit\"}},\"video_info\":{\"duration_millis\":30000,\"variants\":[{\"bitrate\":256000,\"content_type\":\"video/mp4\",\"url\":\"https://video.twimg.com/low.mp4\"},{\"bitrate\":2176000,\"content_type\":\"video/mp4\",\"url\":\"https://video.twimg.com/high.mp4\"},{\"bitrate\":832000,\"content_type\":\"video/mp4\",\"url\":\"https://video.twimg.com/medium.mp4\"},{\"content_type\":\"application/x-mpegURL\",\"url\":\"https://video.twimg.com/pl.m3u8\"}]}}]}}}")
-    let item = bloodybird.lib.twitter_client_utils.extract_media(.Some(r))[0].clone()
+    let item = extract_media(.Some(r))[0].clone()
     assert item.kind == bloodybird.types.tweet.MediaKind.Video
     assert item.url == "https://pbs.twimg.com/ext_tw_video_thumb/123/img/thumb.jpg"
     assert item.width == .Some(1280)
@@ -236,34 +236,34 @@ test "utils: extract_media video highest bitrate mp4" {
 
 test "utils: extract_media video fallbacks and gif and zero duration" {
     let no_bitrate = result("{\"legacy\":{\"extended_entities\":{\"media\":[{\"type\":\"video\",\"media_url_https\":\"https://pbs.twimg.com/ext_tw_video_thumb/123/img/thumb.jpg\",\"video_info\":{\"variants\":[{\"content_type\":\"video/mp4\",\"url\":\"https://video.twimg.com/no-bitrate.mp4\"},{\"content_type\":\"application/x-mpegURL\",\"url\":\"https://video.twimg.com/pl.m3u8\"}]}}]}}}")
-    assert bloodybird.lib.twitter_client_utils.extract_media(.Some(no_bitrate))[0].video_url == .Some("https://video.twimg.com/no-bitrate.mp4")
+    assert extract_media(.Some(no_bitrate))[0].video_url == .Some("https://video.twimg.com/no-bitrate.mp4")
     let gif = result("{\"legacy\":{\"extended_entities\":{\"media\":[{\"type\":\"animated_gif\",\"media_url_https\":\"https://pbs.twimg.com/tweet_video_thumb/test.jpg\",\"sizes\":{\"large\":{\"w\":480,\"h\":270,\"resize\":\"fit\"},\"small\":{\"w\":480,\"h\":270,\"resize\":\"fit\"}},\"video_info\":{\"variants\":[{\"bitrate\":0,\"content_type\":\"video/mp4\",\"url\":\"https://video.twimg.com/tweet_video/test.mp4\"}]}}]}}}")
-    let g = bloodybird.lib.twitter_client_utils.extract_media(.Some(gif))[0].clone()
+    let g = extract_media(.Some(gif))[0].clone()
     assert g.kind == bloodybird.types.tweet.MediaKind.AnimatedGif
     assert g.video_url == .Some("https://video.twimg.com/tweet_video/test.mp4")
     assert g.duration_ms == .None
     let zero = result("{\"legacy\":{\"extended_entities\":{\"media\":[{\"type\":\"video\",\"media_url_https\":\"https://pbs.twimg.com/ext_tw_video_thumb/zero.jpg\",\"video_info\":{\"duration_millis\":0,\"variants\":[{\"content_type\":\"video/mp4\",\"url\":\"https://video.twimg.com/zero.mp4\"}]}}]}}}")
-    assert bloodybird.lib.twitter_client_utils.extract_media(.Some(zero))[0].duration_ms == .Some(0)
+    assert extract_media(.Some(zero))[0].duration_ms == .Some(0)
 }
 
 test "utils: extract_media multiple items, skips invalid, prefers extended_entities" {
     let multi = result("{\"legacy\":{\"extended_entities\":{\"media\":[{\"type\":\"photo\",\"media_url_https\":\"https://pbs.twimg.com/media/photo1.jpg\",\"sizes\":{\"large\":{\"w\":800,\"h\":600}}},{\"type\":\"photo\",\"media_url_https\":\"https://pbs.twimg.com/media/photo2.jpg\",\"sizes\":{\"large\":{\"w\":1024,\"h\":768}}},{\"type\":\"video\",\"media_url_https\":\"https://pbs.twimg.com/ext_tw_video_thumb/vid.jpg\",\"sizes\":{\"large\":{\"w\":1920,\"h\":1080}},\"video_info\":{\"duration_millis\":15000,\"variants\":[{\"bitrate\":1000000,\"content_type\":\"video/mp4\",\"url\":\"https://video.twimg.com/vid.mp4\"}]}}]}}}")
-    let media = bloodybird.lib.twitter_client_utils.extract_media(.Some(multi))
+    let media = extract_media(.Some(multi))
     assert media.len() == 3
     assert media[0].kind == bloodybird.types.tweet.MediaKind.Photo
     assert media[1].kind == bloodybird.types.tweet.MediaKind.Photo
     assert media[2].kind == bloodybird.types.tweet.MediaKind.Video
     assert media[2].video_url == .Some("https://video.twimg.com/vid.mp4")
     let invalid = result("{\"legacy\":{\"extended_entities\":{\"media\":[{\"type\":\"photo\"},{\"media_url_https\":\"https://pbs.twimg.com/media/test.jpg\"},{\"type\":\"photo\",\"media_url_https\":\"https://pbs.twimg.com/media/valid.jpg\",\"sizes\":{\"large\":{\"w\":100,\"h\":100}}}]}}}")
-    let valid = bloodybird.lib.twitter_client_utils.extract_media(.Some(invalid))
+    let valid = extract_media(.Some(invalid))
     assert valid.len() == 1
     assert valid[0].url == "https://pbs.twimg.com/media/valid.jpg"
     let prefer = result("{\"legacy\":{\"entities\":{\"media\":[{\"type\":\"photo\",\"media_url_https\":\"https://pbs.twimg.com/media/from_entities.jpg\",\"sizes\":{\"large\":{\"w\":100,\"h\":100}}}]},\"extended_entities\":{\"media\":[{\"type\":\"photo\",\"media_url_https\":\"https://pbs.twimg.com/media/from_extended.jpg\",\"sizes\":{\"large\":{\"w\":200,\"h\":200}}}]}}}")
-    assert bloodybird.lib.twitter_client_utils.extract_media(.Some(prefer))[0].url == "https://pbs.twimg.com/media/from_extended.jpg"
+    assert extract_media(.Some(prefer))[0].url == "https://pbs.twimg.com/media/from_extended.jpg"
     let fallback = result("{\"legacy\":{\"entities\":{\"media\":[{\"type\":\"photo\",\"media_url_https\":\"https://pbs.twimg.com/media/from_entities.jpg\",\"sizes\":{\"large\":{\"w\":100,\"h\":100}}}]}}}")
-    assert bloodybird.lib.twitter_client_utils.extract_media(.Some(fallback))[0].url == "https://pbs.twimg.com/media/from_entities.jpg"
+    assert extract_media(.Some(fallback))[0].url == "https://pbs.twimg.com/media/from_entities.jpg"
     let no_mp4 = result("{\"legacy\":{\"extended_entities\":{\"media\":[{\"type\":\"video\",\"media_url_https\":\"https://pbs.twimg.com/ext_tw_video_thumb/test.jpg\",\"sizes\":{\"large\":{\"w\":1280,\"h\":720}},\"video_info\":{\"duration_millis\":10000,\"variants\":[{\"content_type\":\"application/x-mpegURL\",\"url\":\"https://video.twimg.com/pl.m3u8\"}]}}]}}}")
-    let nm = bloodybird.lib.twitter_client_utils.extract_media(.Some(no_mp4))[0].clone()
+    let nm = extract_media(.Some(no_mp4))[0].clone()
     assert nm.kind == bloodybird.types.tweet.MediaKind.Video
     assert nm.video_url == .None
     assert nm.duration_ms == .Some(10000)
@@ -455,16 +455,16 @@ test "utils: include_raw propagates to quoted tweets and instruction parsing" {
 
 test "utils: extract_media nullish and falsy edge cases" {
     let null_ext = result("{\"legacy\":{\"extended_entities\":{\"media\":null},\"entities\":{\"media\":[{\"type\":\"photo\",\"media_url_https\":\"https://pbs.twimg.com/media/e.jpg\"}]}}}")
-    assert bloodybird.lib.twitter_client_utils.extract_media(.Some(null_ext))[0].url == "https://pbs.twimg.com/media/e.jpg"
+    assert extract_media(.Some(null_ext))[0].url == "https://pbs.twimg.com/media/e.jpg"
     let falsy_large = result("{\"legacy\":{\"extended_entities\":{\"media\":[{\"type\":\"photo\",\"media_url_https\":\"https://pbs.twimg.com/media/f.jpg\",\"sizes\":{\"large\":null,\"medium\":{\"w\":640,\"h\":480},\"small\":false}}]}}}")
-    let fl = bloodybird.lib.twitter_client_utils.extract_media(.Some(falsy_large))[0].clone()
+    let fl = extract_media(.Some(falsy_large))[0].clone()
     assert fl.width == .Some(640)
     assert fl.height == .Some(480)
     assert fl.preview_url == .None
     let no_variants = result("{\"legacy\":{\"extended_entities\":{\"media\":[{\"type\":\"video\",\"media_url_https\":\"https://pbs.twimg.com/thumb.jpg\",\"video_info\":{\"duration_millis\":5000}}]}}}")
-    let nv = bloodybird.lib.twitter_client_utils.extract_media(.Some(no_variants))[0].clone()
+    let nv = extract_media(.Some(no_variants))[0].clone()
     assert nv.video_url == .None
     assert nv.duration_ms == .None
     let null_variants = result("{\"legacy\":{\"extended_entities\":{\"media\":[{\"type\":\"video\",\"media_url_https\":\"https://pbs.twimg.com/thumb.jpg\",\"video_info\":{\"duration_millis\":5000,\"variants\":null}}]}}}")
-    assert bloodybird.lib.twitter_client_utils.extract_media(.Some(null_variants))[0].duration_ms == .None
+    assert extract_media(.Some(null_variants))[0].duration_ms == .None
 }

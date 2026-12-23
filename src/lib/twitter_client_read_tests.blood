@@ -226,7 +226,10 @@ fn bytes_to_str(bs: Vec<u8>) -> str {
     try {
         b.to_str()?
     } catch {
-        std.Malformed { .. } => "",
+        std.Malformed { .. } => {
+            assert false
+            ""
+        },
     }
 }
 

@@ -281,7 +281,7 @@ fn prefix_200(text: str) -> str {
     text[0..cut].clone()
 }
 
-fn json_str_field(v: std.json.Value, key: str) -> Option<str> {
+priv fn json_str_field(v: std.json.Value, key: str) -> Option<str> {
     match std.json.Value.get_view(v, key) {
         .Some(std.json.Value.Str { value }) => {
             if value.len() > 0 { .Some(value.clone()) } else { .None }

@@ -186,14 +186,6 @@ pub fn parse_processing_info_checked(body: str) -> Result<ProcessingInfo, str> {
     })
 }
 
-/// Mirrors reading `processing_info` from a FINALIZE or STATUS body.
-pub fn parse_processing_info(body: str) -> ProcessingInfo {
-    match parse_processing_info_checked(body) {
-        .Ok(info) => info,
-        .Err(_) => ProcessingInfo { present: false },
-    }
-}
-
 /// Mirrors `if (info?.state && info.state !== 'succeeded')`.
 pub fn initial_should_poll(info: ProcessingInfo) -> bool {
     if !info.present {

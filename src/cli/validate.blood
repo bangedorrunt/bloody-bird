@@ -43,7 +43,7 @@ pub fn validate_user_tweets_max_pages_positive(raw: Option<str>) -> Result<Optio
 }
 
 /// Mirrors the `user-tweets` max-pages validation (positive, max 10).
-pub fn validate_user_tweets_max_pages(raw: Option<str>) -> Result<Option<u64>, str> {
+priv fn validate_user_tweets_max_pages(raw: Option<str>) -> Result<Option<u64>, str> {
     match validate_user_tweets_max_pages_positive(raw) {
         .Ok(.Some(v)) => {
             if v > 10 {

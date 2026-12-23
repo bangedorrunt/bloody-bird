@@ -670,12 +670,12 @@ pub fn sort_tweets_by_created_at(tweets: Vec<bloodybird.types.tweet.Tweet>) -> V
     // Insertion sort keeps equal timestamps in their original order (JS Array.sort is stable).
     for i in 1..out.len() {
         let key: bloodybird.types.tweet.Tweet = out[i].clone()
-        let key_ms: Option<i64> = keys[i].clone()
+        let key_ms: Option<i64> = keys[i]
         let mut_j: i64 = i.to_i64()
         while mut_j > 0 {
             let prev: u64 = (mut_j - 1).to_u64()
-            let prev_ms: Option<i64> = keys[prev].clone()
-            let greater: bool = match (prev_ms.clone(), key_ms.clone()) {
+            let prev_ms: Option<i64> = keys[prev]
+            let greater: bool = match (prev_ms, key_ms) {
                 (.Some(x), .Some(y)) => x > y,
                 _ => false,
             }
