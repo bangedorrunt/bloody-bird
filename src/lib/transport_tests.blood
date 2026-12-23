@@ -97,3 +97,132 @@ test "transport: live transport returns non-2xx responses without failing" {
         assert resp.body == "not found"
     }
 }
+
+test "transport: live transport follows redirects like fetch" {
+    let loc: http.ClientHeaders = http.ClientHeaders.new()
+    loc.set("Location", "https://x.com/final")?
+    let cfg = http.ClientStubConfig.empty()
+        .with_route(http.StubRoute.ok(http.Method.Get, http.StubMatch.Url { url: "https://x.com/start" }, 302u16, move loc, std.bytes.of_str("")))
+        .with_route(http.StubRoute.text(http.Method.Get, http.StubMatch.Url { url: "https://x.com/final" }, 200, "done"))
+    provide { http.Client.Stub(move cfg), Transport.Live } {
+        let resp = Transport.send(TransportRequest { method: "GET", url: "https://x.com/start" })?
+        assert resp.status == 200
+        assert resp.body == "done"
+        let sent: Vec<http.ClientRequest> = http.ClientStubCtrl.requests()
+        assert sent.len() == 2
+        assert sent[0].url == "https://x.com/start"
+        assert sent[1].url == "https://x.com/final"
+    }
+}
+
+test "transport: live transport rewrites POST to GET on 302 and drops body" {
+    let loc: http.ClientHeaders = http.ClientHeaders.new()
+    loc.set("Location", "https://x.com/final")?
+    let cfg = http.ClientStubConfig.empty()
+        .with_route(http.StubRoute.ok(http.Method.Post, http.StubMatch.Url { url: "https://x.com/start" }, 302u16, move loc, std.bytes.of_str("")))
+        .with_route(http.StubRoute.text(http.Method.Get, http.StubMatch.Url { url: "https://x.com/final" }, 200, "ok"))
+    provide { http.Client.Stub(move cfg), Transport.Live } {
+        let req = TransportRequest {
+            method: "POST",
+            url: "https://x.com/start",
+            headers: [("content-type", "application/json"), ("x-custom", "yes")],
+            body: TransportBody.Json("{\"a\":1}"),
+        }
+        let resp = Transport.send(req)?
+        assert resp.status == 200
+        let sent: Vec<http.ClientRequest> = http.ClientStubCtrl.requests()
+        assert sent.len() == 2
+        assert sent[1].method == http.Method.Get
+        assert http.ClientBody.is_empty(sent[1].body)
+        assert sent[1].headers.get("Content-Type") is .None
+        assert sent[1].headers.get("x-custom") == .Some("yes")
+    }
+}
+
+test "transport: live transport rewrites PUT to GET on 303" {
+    let loc: http.ClientHeaders = http.ClientHeaders.new()
+    loc.set("Location", "https://x.com/final")?
+    let cfg = http.ClientStubConfig.empty()
+        .with_route(http.StubRoute.ok(http.Method.Put, http.StubMatch.Url { url: "https://x.com/start" }, 303u16, move loc, std.bytes.of_str("")))
+        .with_route(http.StubRoute.text(http.Method.Get, http.StubMatch.Url { url: "https://x.com/final" }, 200, "ok"))
+    provide { http.Client.Stub(move cfg), Transport.Live } {
+        let req = TransportRequest {
+            method: "PUT",
+            url: "https://x.com/start",
+            headers: [("content-type", "text/plain")],
+            body: TransportBody.Text("payload"),
+        }
+        let resp = Transport.send(req)?
+        assert resp.status == 200
+        let sent: Vec<http.ClientRequest> = http.ClientStubCtrl.requests()
+        assert sent.len() == 2
+        assert sent[1].method == http.Method.Get
+        assert http.ClientBody.is_empty(sent[1].body)
+    }
+}
+
+test "transport: live transport preserves POST method and body on 307 and 308" {
+    for code in [307u16, 308u16] {
+        let loc: http.ClientHeaders = http.ClientHeaders.new()
+        loc.set("Location", "https://x.com/final")?
+        let cfg = http.ClientStubConfig.empty()
+            .with_route(http.StubRoute.ok(http.Method.Post, http.StubMatch.Url { url: "https://x.com/start" }, code, move loc, std.bytes.of_str("")))
+            .with_route(http.StubRoute.text(http.Method.Post, http.StubMatch.Url { url: "https://x.com/final" }, 200, "ok"))
+        provide { http.Client.Stub(move cfg), Transport.Live } {
+            let req = TransportRequest {
+                method: "POST",
+                url: "https://x.com/start",
+                headers: [("content-type", "application/json")],
+                body: TransportBody.Json("{\"a\":1}"),
+            }
+            let resp = Transport.send(req)?
+            assert resp.status == 200
+            let sent: Vec<http.ClientRequest> = http.ClientStubCtrl.requests()
+            assert sent.len() == 2
+            assert sent[1].method == http.Method.Post
+            assert !http.ClientBody.is_empty(sent[1].body)
+            assert sent[1].headers.get("Content-Type") == .Some("application/json")
+        }
+    }
+}
+
+test "transport: live transport strips cookie and authorization on cross-origin redirect" {
+    let loc: http.ClientHeaders = http.ClientHeaders.new()
+    loc.set("Location", "https://b.test/final")?
+    let cfg = http.ClientStubConfig.empty()
+        .with_route(http.StubRoute.ok(http.Method.Get, http.StubMatch.Url { url: "https://a.test/start" }, 302u16, move loc, std.bytes.of_str("")))
+        .with_route(http.StubRoute.text(http.Method.Get, http.StubMatch.Url { url: "https://b.test/final" }, 200, "ok"))
+    provide { http.Client.Stub(move cfg), Transport.Live } {
+        let req = TransportRequest {
+            method: "GET",
+            url: "https://a.test/start",
+            headers: [("cookie", "a=b"), ("authorization", "Bearer x"), ("x-custom", "yes")],
+        }
+        let resp = Transport.send(req)?
+        assert resp.status == 200
+        let sent: Vec<http.ClientRequest> = http.ClientStubCtrl.requests()
+        assert sent.len() == 2
+        assert sent[1].headers.get("cookie") is .None
+        assert sent[1].headers.get("authorization") is .None
+        assert sent[1].headers.get("x-custom") == .Some("yes")
+    }
+}
+
+test "transport: live transport stops after 20 redirects" {
+    let loc: http.ClientHeaders = http.ClientHeaders.new()
+    loc.set("Location", "https://x.com/loop")?
+    let cfg = http.ClientStubConfig.empty()
+        .with_route(http.StubRoute.ok(http.Method.Get, http.StubMatch.Any, 302u16, move loc, std.bytes.of_str("")))
+    provide { http.Client.Stub(move cfg), Transport.Live } {
+        let outcome = try {
+            let _ = Transport.send(TransportRequest { method: "GET", url: "https://x.com/loop" })?
+            "ok"
+        } catch {
+            TransportError.Network { message } => message,
+            TransportError.Timeout { .. } => "timeout",
+            TransportError.InvalidRequest { .. } => "invalid",
+        }
+        assert outcome.contains("more than 20 redirects")
+        assert http.ClientStubCtrl.request_count() == 21
+    }
+}

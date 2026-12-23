@@ -83,3 +83,20 @@ test "constants: extract_name_raw follows JS dot line-terminator rules" {
     assert bloodybird.lib.twitter_client_constants.extract_name_raw("\"name\":\"a\\\\\",\"name\":\"b\"") == .Some("a\\\\")
     assert bloodybird.lib.twitter_client_constants.extract_name_raw("\"name\":\"a\\\"b\"") == .Some("a\\\"b")
 }
+
+test "constants: unescape_js_string turns escaped JSON back into JSON text" {
+    assert bloodybird.lib.twitter_client_constants.unescape_js_string(r#"{\"screen_name\":\"me\",\"name\":\"Me\"}"#) == r#"{"screen_name":"me","name":"Me"}"#
+    assert bloodybird.lib.twitter_client_constants.unescape_js_string(r#"a\\b\"c"#) == r#"a\b"c"#
+    assert bloodybird.lib.twitter_client_constants.unescape_js_string(r#"keep\nand\/slash"#) == r#"keep\nand\/slash"#
+    assert bloodybird.lib.twitter_client_constants.unescape_js_string("plain") == "plain"
+}
+
+test "constants: viewer and rest_id extractors" {
+    let html = r#"<script>{"viewerId":"282004858","viewerScreenName":"bangedorrunt"}</script>"#
+    assert bloodybird.lib.twitter_client_constants.extract_viewer_id(html) == .Some("282004858")
+    assert bloodybird.lib.twitter_client_constants.extract_viewer_screen_name(html) == .Some("bangedorrunt")
+    assert bloodybird.lib.twitter_client_constants.extract_viewer_id(r#""viewerId":"abc""#) == .None
+    assert bloodybird.lib.twitter_client_constants.extract_viewer_screen_name(r#""viewerScreenName":"""#) == .None
+    assert bloodybird.lib.twitter_client_constants.extract_rest_id(r#""rest_id":"282004858""#) == .Some("282004858")
+    assert bloodybird.lib.twitter_client_constants.extract_rest_id(r#""rest_id":282004858"#) == .None
+}

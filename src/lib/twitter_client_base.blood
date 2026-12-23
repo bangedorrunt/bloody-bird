@@ -365,22 +365,63 @@ fn parse_current_user_json(raw: str) -> Option<bloodybird.lib.twitter_client_typ
     }
 }
 
-fn parse_current_user_html(html: str) -> Option<bloodybird.lib.twitter_client_types.CurrentUser> {
-    let username: Option<str> = bloodybird.lib.twitter_client_constants.extract_screen_name(html.clone())
-    let user_id: Option<str> = bloodybird.lib.twitter_client_constants.extract_user_id(html.clone())
-    let name: Option<str> = bloodybird.lib.twitter_client_constants.extract_settings_name(html)
+fn build_current_user(username: Option<str>, user_id: Option<str>, name: Option<str>) -> Option<bloodybird.lib.twitter_client_types.CurrentUser> {
     match (username, user_id) {
         (.Some(u), .Some(id)) => {
+            if u.len() == 0 || id.len() == 0 {
+                return .None
+            }
             let final_name: str = match name {
                 .Some(n) => {
-                    if n.len() > 0 { n } else { u.clone() }
+                    if n.len() > 0 { n.clone() } else { u.clone() }
                 },
                 .None => u.clone(),
             }
-            .Some(bloodybird.lib.twitter_client_types.CurrentUser { id, username: u, name: final_name })
+            .Some(bloodybird.lib.twitter_client_types.CurrentUser { id: id.clone(), username: u.clone(), name: final_name })
         },
         _ => .None,
     }
+}
+
+fn parse_current_user_html(html: str) -> Option<bloodybird.lib.twitter_client_types.CurrentUser> {
+    let username: Option<str> = bloodybird.lib.twitter_client_constants.extract_screen_name(html.clone())
+    let user_id: Option<str> = bloodybird.lib.twitter_client_constants.extract_user_id(html.clone())
+    let name: Option<str> = bloodybird.lib.twitter_client_constants.extract_settings_name(html.clone())
+    if username is .Some(_) && user_id is .Some(_) {
+        return build_current_user(username, user_id, name)
+    }
+    // Current X embeds the settings JSON inside a JS string (`\"screen_name\":\"...\"`)
+    // and exposes the viewer as `viewerId` / `viewerScreenName`; the reference regexes
+    // only match the unescaped form, so fall back to the unescaped page and viewer fields.
+    let unescaped: str = bloodybird.lib.twitter_client_constants.unescape_js_string(html.clone())
+    let username2: Option<str> = match username {
+        .Some(u) => .Some(u),
+        .None => match bloodybird.lib.twitter_client_constants.extract_screen_name(unescaped.clone()) {
+            .Some(u) => .Some(u),
+            .None => match bloodybird.lib.twitter_client_constants.extract_viewer_screen_name(html.clone()) {
+                .Some(u) => .Some(u),
+                .None => bloodybird.lib.twitter_client_constants.extract_viewer_screen_name(unescaped.clone()),
+            },
+        },
+    }
+    let user_id2: Option<str> = match user_id {
+        .Some(id) => .Some(id),
+        .None => match bloodybird.lib.twitter_client_constants.extract_user_id(unescaped.clone()) {
+            .Some(id) => .Some(id),
+            .None => match bloodybird.lib.twitter_client_constants.extract_viewer_id(html.clone()) {
+                .Some(id) => .Some(id),
+                .None => match bloodybird.lib.twitter_client_constants.extract_viewer_id(unescaped.clone()) {
+                    .Some(id) => .Some(id),
+                    .None => bloodybird.lib.twitter_client_constants.extract_rest_id(unescaped.clone()),
+                },
+            },
+        },
+    }
+    let name2: Option<str> = match name {
+        .Some(n) => .Some(n),
+        .None => bloodybird.lib.twitter_client_constants.extract_settings_name(unescaped),
+    }
+    build_current_user(username2, user_id2, name2)
 }
 
 fn current_user_urls() -> Vec<str> {

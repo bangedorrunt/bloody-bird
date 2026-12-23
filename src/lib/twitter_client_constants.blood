@@ -146,6 +146,89 @@ pub fn extract_settings_name(html: str) -> Option<str> {
     }
 }
 
+/// Converts JS-string-escaped JSON (`\"`, `\\`) back into JSON text.
+pub fn unescape_js_string(html: str) -> str {
+    let b: [u8] = html
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(b.len())
+    let i: u64 = 0
+    while i < b.len() {
+        let c: u8 = b[i]
+        if c == '\\' && i + 1 < b.len() {
+            let next: u8 = b[i + 1]
+            if next == '"' {
+                out.push_byte('"')
+                i += 2
+                continue
+            }
+            if next == '\\' {
+                out.push_byte('\\')
+                i += 2
+                continue
+            }
+        }
+        out.push_byte(c)
+        i += 1
+    }
+    std.bytes.Bytes.into_vec(move out).to_str() ?? ""
+}
+
+fn extract_quoted_after(html: str, needle: str) -> Option<str> {
+    let b: [u8] = html
+    let pos: u64 = 0
+    while pos < b.len() {
+        let at: u64 = match find_from(html, needle, pos) {
+            .Some(v) => v,
+            .None => return .None,
+        }
+        let start: u64 = at + needle.len()
+        let end: u64 = start
+        while end < b.len() && b[end] != '"' {
+            end += 1
+        }
+        if end > start && end < b.len() {
+            return .Some(html[start..end].clone())
+        }
+        pos = at + 1
+    }
+    .None
+}
+
+fn extract_digits_after(html: str, needle: str) -> Option<str> {
+    let b: [u8] = html
+    let pos: u64 = 0
+    while pos < b.len() {
+        let at: u64 = match find_from(html, needle, pos) {
+            .Some(v) => v,
+            .None => return .None,
+        }
+        let start: u64 = at + needle.len()
+        let p: u64 = start
+        while p < b.len() && b[p] >= '0' && b[p] <= '9' {
+            p += 1
+        }
+        if p > start && p < b.len() && b[p] == '"' {
+            return .Some(html[start..p].clone())
+        }
+        pos = at + 1
+    }
+    .None
+}
+
+/// Extracts the settings page's `"viewerScreenName":"..."` field.
+pub fn extract_viewer_screen_name(html: str) -> Option<str> {
+    extract_quoted_after(html, "\"viewerScreenName\":\"")
+}
+
+/// Extracts the settings page's `"viewerId":"..."` field.
+pub fn extract_viewer_id(html: str) -> Option<str> {
+    extract_digits_after(html, "\"viewerId\":\"")
+}
+
+/// Extracts the first `"rest_id":"..."` field (the viewer user result on the settings page).
+pub fn extract_rest_id(html: str) -> Option<str> {
+    extract_digits_after(html, "\"rest_id\":\"")
+}
+
 /// Mirrors `FALLBACK_QUERY_IDS` from src/lib/twitter-client-constants.ts, in source order.
 const FALLBACK_IDS: [(str, str); 29] = [
     ("CreateTweet", "TAJw1rBsjAtdNgTdlo2oeg"),

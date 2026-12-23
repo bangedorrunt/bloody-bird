@@ -242,8 +242,13 @@ pub layer Transport.Live: Transport needs { http.Client } {
             },
         }
         hreq = hreq.with_timeout(client_timeout_for(req.timeout_ms))
+        let redirects: http.RedirectConfig = http.RedirectConfig {
+            max_redirects: 20u32,
+            strip_sensitive_cross_origin: true,
+            allow_https_downgrade: false,
+        }
         let resp: http.ClientResponse = try {
-            http.Client.execute(hreq)?
+            http.execute_with_redirects(hreq, redirects)?
         } catch {
             err => fail map_client_error(err),
         }

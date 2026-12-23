@@ -571,3 +571,52 @@ test "base: get_current_user does not fall back past empty top-level fields" {
     }
     assert request_count(handle) == 3
 }
+
+test "base: get_current_user parses escaped settings page JSON and viewer id" {
+    let html = r#"<script>\"core\":{\"name\":\"Me\",\"screen_name\":\"me\"},\"rest_id\":\"282004858\"</script><script>{"viewerId":"282004858","viewerScreenName":"me"}</script>"#
+    let st = fake_state([ok_reply(404, "not found"), ok_reply(404, "not found"), ok_reply(404, "not found"), ok_reply(404, "not found"), ok_reply(200, html)])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        let client = make_client()
+        let result = get_current_user(mut client)
+        assert result.success == true
+        let user = result.user ?? bloodybird.lib.twitter_client_types.CurrentUser { id: "", username: "", name: "" }
+        assert user.id == "282004858"
+        assert user.username == "me"
+        assert user.name == "Me"
+    }
+    assert request_count(handle) == 5
+}
+
+test "base: get_current_user parses escaped settings page rest_id fallback" {
+    let html = r#"<script>\"core\":{\"name\":\"Me\",\"screen_name\":\"me\"},\"rest_id\":\"282004858\"</script>"#
+    let st = fake_state([ok_reply(404, "not found"), ok_reply(404, "not found"), ok_reply(404, "not found"), ok_reply(404, "not found"), ok_reply(200, html)])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        let client = make_client()
+        let result = get_current_user(mut client)
+        assert result.success == true
+        let user = result.user ?? bloodybird.lib.twitter_client_types.CurrentUser { id: "", username: "", name: "" }
+        assert user.id == "282004858"
+        assert user.username == "me"
+        assert user.name == "Me"
+    }
+}
+
+test "base: get_current_user parses viewer fields without escaped core" {
+    let html = r#"<script>{"viewerId":"282004858","viewerScreenName":"me"}</script>"#
+    let st = fake_state([ok_reply(404, "not found"), ok_reply(404, "not found"), ok_reply(404, "not found"), ok_reply(404, "not found"), ok_reply(200, html)])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        let client = make_client()
+        let result = get_current_user(mut client)
+        assert result.success == true
+        let user = result.user ?? bloodybird.lib.twitter_client_types.CurrentUser { id: "", username: "", name: "" }
+        assert user.id == "282004858"
+        assert user.username == "me"
+        assert user.name == "me"
+    }
+}

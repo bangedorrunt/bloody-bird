@@ -27,7 +27,7 @@ replays the TypeScript CLI's recorded behaviour, 25 help-output fixtures, and a
 export PATH="$HOME/.blood/bin:$PATH"
 
 blood check          # type/ownership/effect check
-blood test           # 689 tests (unit, property, model conformance, mutation, differential)
+blood test           # 700 tests (unit, property, model conformance, mutation, differential)
 blood lint src       # 0 warnings (advice only)
 blood build          # builds ./bloodybird
 ```
@@ -225,6 +225,31 @@ config parsing, invalid `--cookie-source`, and missing-credential paths.
   - `SWEET_COOKIE_CHROME_PROFILE` / `SWEET_COOKIE_FIREFOX_PROFILE` are consulted
     when no profile flag/config is given.
 
+### Current-user resolution and redirects (current X)
+
+The vendored reference's `getCurrentUser` fails against current X: the four legacy
+account endpoints return 404, and `https://x.com/settings/account` now embeds its
+JSON inside a JS string (`\"screen_name\":\"...\"`) so the reference regexes match
+nothing. The port keeps the reference's candidate order and regexes as the primary
+path, then extends only the failure path:
+
+- `Transport.Live` follows HTTP redirects like Node `fetch` (`301`/`302`/`303`/
+  `307`/`308`, max 20 hops, `POST` -> `GET` on `301`/`302`/`303`, method/body
+  preserved on `307`/`308`, `Cookie`/`Authorization` stripped cross-origin,
+  `https` -> `http` downgrades rejected). `https://twitter.com/settings/account`
+  now follows its 301 to `x.com/settings/account`.
+- If the reference regexes fail on a settings page, the port unescapes JS-string
+  escapes (`\"`, `\\`) and retries the same regexes, then reads the page's
+  `viewerId` / `viewerScreenName` fields (and the first `rest_id` as a last
+  resort). The reference returns an error on the same page; this is an intentional
+  extension covered by unit tests in `twitter_client_constants_tests` and
+  `twitter_client_base_tests`, not by differential fixtures (those record the
+  reference's behavior).
+- Probed GraphQL alternatives: `UserByScreenName` works with the authenticated
+  headers when the screen name is already known, while the `Viewer` query IDs
+  embedded in the settings page returned 422. The settings-page fallback is used
+  because it needs no extra query ID.
+
 ## Verification harness (`pkg/verify`)
 
 Eleven models cover the stateful protocols. Each model file holds the abstract
@@ -331,9 +356,10 @@ Environment variables:
 ## Remaining gaps
 
 - **Live tests in CI**: the live tests are ported and gated, but CI runs offline and
-  does not set `BIRD_LIVE=1` (credentials are required). No live run against X has
-  been performed in this port: the live suite compiles and returns early when
-  `BIRD_LIVE` is unset, so its network assertions are unverified.
+  does not set `BIRD_LIVE=1` (credentials are required). A read-only live run
+  against current X was performed manually on Mikasa (see `reports/CHIE-13.md` and
+  `reports/CHIE-14.md`); the live suite still returns early when `BIRD_LIVE` is
+  unset, so its network assertions are not checked in CI.
 - **Real keychain / encrypted production cookie DBs**: Chrome/Brave/Firefox/Safari
   extraction is tested against fixture SQLite/binarycookies files and a fake
   keychain. Reading a real macOS Keychain entry (`security find-generic-password`)
