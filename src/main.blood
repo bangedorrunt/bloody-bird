@@ -155,7 +155,7 @@ fn run() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Clock, st
 }
 
 pub fn main() -> u8 {
-    provide { http.Client.Host, bloodybird.lib.transport.Transport.Live, bloodybird.lib.cookies.BrowserCookieProvider.Live } {
+    provide { http.Client.Host, bloodybird.lib.transport.Transport.Live, bloodybird.lib.cookies.KeychainProvider.Live, bloodybird.lib.cookies.BrowserCookieProvider.Live } {
         run()
     }
 }

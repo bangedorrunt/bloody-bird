@@ -1,0 +1,359 @@
+namespace bloodybird.live
+
+/// Result of one live CLI invocation.
+pub struct RunResult {
+    pub exit_code: i32
+    pub stdout: str
+    pub stderr: str
+    pub timed_out: bool
+}
+
+priv fn live_enabled() -> bool needs { std.sys.Env } {
+    std.sys.Env.var("BIRD_LIVE") == .Some("1")
+}
+
+priv fn env_or(name: str, fallback: str) -> str needs { std.sys.Env } {
+    match std.sys.Env.var(name) {
+        .Some(v) => {
+            let t: str = v.trim()
+            if t.len() > 0 { t } else { fallback.clone() }
+        },
+        .None => fallback.clone(),
+    }
+}
+
+priv fn auth_token() -> str needs { std.sys.Env } {
+    let a: str = env_or("AUTH_TOKEN", "")
+    if a.len() > 0 { a } else { env_or("TWITTER_AUTH_TOKEN", "") }
+}
+
+priv fn ct0() -> str needs { std.sys.Env } {
+    let c: str = env_or("CT0", "")
+    if c.len() > 0 { c } else { env_or("TWITTER_CT0", "") }
+}
+
+priv fn cli_path() -> str needs { std.sys.Env } {
+    env_or("BIRD_LIVE_CLI_PATH", "./bloodybird")
+}
+
+priv fn base_args() -> Vec<str> needs { std.sys.Env } {
+    let timeout: str = env_or("BIRD_LIVE_TIMEOUT_MS", "20000")
+    let args: Vec<str> = []
+    args.push("--plain")
+    args.push("--timeout")
+    args.push(timeout)
+    args.push("--quote-depth")
+    args.push("0")
+    args
+}
+
+priv fn cookie_timeout_arg() -> str needs { std.sys.Env } {
+    env_or("BIRD_LIVE_COOKIE_TIMEOUT_MS", "30000")
+}
+
+priv fn run_bird(args: Vec<str>, timeout_ms: u64) -> RunResult needs { std.sys.Env, std.sys.Process } {
+    let program: str = cli_path()
+    let cmd = std.sys.command(program)
+    for i in 0..args.len() {
+        std.sys.arg(mut cmd, args[i])
+    }
+    if timeout_ms > 0 {
+        std.sys.timeout(mut cmd, timeout_ms * 1_000_000)
+    }
+    let out: std.sys.Output = try {
+        std.sys.Process.run_status(cmd)?
+    } catch {
+        std.sys.IoError { .. } => return RunResult {
+            exit_code: 1,
+            stdout: "",
+            stderr: "failed to run live CLI",
+            timed_out: true,
+        },
+    }
+    let code: i32 = match out.status {
+        std.sys.Exit.Code { code } => code.to_i32(),
+        _ => 1,
+    }
+    RunResult { exit_code: code, stdout: out.stdout, stderr: out.stderr, timed_out: out.timed_out }
+}
+
+priv fn bird_with_cookie_timeout(extra: Vec<str>, timeout_ms: u64) -> RunResult needs { std.sys.Env, std.sys.Process } {
+    let args: Vec<str> = base_args()
+    args.push("--cookie-timeout")
+    args.push(cookie_timeout_arg())
+    for i in 0..extra.len() {
+        args.push(extra[i].clone())
+    }
+    run_bird(args, timeout_ms)
+}
+
+priv fn ensure_cli() -> bool needs { std.sys.Env, std.sys.Fs } {
+    let path: str = cli_path()
+    let exists: bool = try {
+        std.sys.Fs.exists(path)?
+    } catch {
+        std.sys.IoError { .. } => false,
+    }
+    if !exists {
+        dbg("Missing live CLI binary. Run: blood build (or set BIRD_LIVE_CLI_PATH).")
+    }
+    exists
+}
+
+priv fn ensure_credentials() -> bool needs { std.sys.Env, std.sys.Process } {
+    if auth_token().len() > 0 && ct0().len() > 0 {
+        return true
+    }
+    let check: RunResult = bird_with_cookie_timeout(["check"], 45_000)
+    if check.exit_code != 0 {
+        dbg("Missing live credentials. Set AUTH_TOKEN + CT0 (or TWITTER_AUTH_TOKEN/TWITTER_CT0) or log into x.com in Safari/Chrome/Firefox.")
+        dbg(check.stdout.clone())
+        dbg(check.stderr.clone())
+        return false
+    }
+    true
+}
+
+priv fn parse_json(stdout: str) -> Option<std.json.Value> {
+    bloodybird.lib.twitter_client_read.parse_json(stdout)
+}
+
+priv fn is_handle_char(b: u8) -> bool {
+    (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9') || b == '_'
+}
+
+priv fn is_digits(s: str) -> bool {
+    if s.len() == 0 {
+        return false
+    }
+    for i in 0..s.len() {
+        let b: u8 = s.byte(i)
+        if b < '0' || b > '9' {
+            return false
+        }
+    }
+    true
+}
+
+priv fn parse_whoami(stdout: str) -> (str, str) {
+    let handle: str = ""
+    let user_id: str = ""
+    for line in stdout.lines() {
+        let t: str = line.trim()
+        if t.starts_with("user: @") {
+            let rest: str = t[7..].clone()
+            let end: u64 = 0
+            while end < rest.len() && is_handle_char(rest.byte(end)) {
+                end += 1
+            }
+            handle = rest[0..end].clone()
+        } else if t.starts_with("user_id:") {
+            let rest: str = t[8..].trim().clone()
+            let end: u64 = 0
+            while end < rest.len() && rest.byte(end) >= '0' && rest.byte(end) <= '9' {
+                end += 1
+            }
+            user_id = rest[0..end].clone()
+        }
+    }
+    (handle, user_id)
+}
+
+priv fn run_whoami() -> RunResult needs { std.sys.Env, std.sys.Process } {
+    bird_with_cookie_timeout(["whoami"], 45_000)
+}
+
+priv fn resolve_tweet_id(handle: str) -> str needs { std.sys.Env, std.sys.Process } {
+    let forced: str = env_or("BIRD_LIVE_TWEET_ID", "")
+    if forced.len() > 0 {
+        if !is_digits(forced.clone()) {
+            dbg("Invalid BIRD_LIVE_TWEET_ID (expected digits)")
+            return ""
+        }
+        return forced
+    }
+    let query: str = env_or("BIRD_LIVE_SEARCH_QUERY", "from:${handle} -filter:replies -filter:retweets")
+    let search: RunResult = bird_with_cookie_timeout(["search", query, "-n", "25", "--json"], 45_000)
+    if search.exit_code != 0 {
+        dbg("search failed")
+        dbg(search.stderr.clone())
+        return ""
+    }
+    match parse_json(search.stdout.clone()) {
+        .Some(v) => match bloodybird.lib.twitter_client_read.json_as_list(v) {
+            .Some(items) => {
+                if items.len() > 0 {
+                    let id: str = bloodybird.lib.twitter_client_read.json_get_str(items[0].clone(), "id") ?? ""
+                    if is_digits(id.clone()) {
+                        return id
+                    }
+                }
+                ""
+            },
+            .None => "",
+        },
+        .None => "",
+    }
+}
+
+priv fn first_id_from_json(stdout: str) -> str {
+    match parse_json(stdout) {
+        .Some(v) => match bloodybird.lib.twitter_client_read.json_as_list(v) {
+            .Some(items) => {
+                if items.len() > 0 {
+                    bloodybird.lib.twitter_client_read.json_get_str(items[0].clone(), "id") ?? ""
+                } else {
+                    ""
+                }
+            },
+            .None => "",
+        },
+        .None => "",
+    }
+}
+
+priv fn resolve_list_id() -> str needs { std.sys.Env, std.sys.Process } {
+    let forced: str = env_or("BIRD_LIVE_LIST_ID", "")
+    if forced.len() > 0 {
+        return forced
+    }
+    let lists: RunResult = bird_with_cookie_timeout(["lists", "-n", "1", "--json"], 45_000)
+    if lists.exit_code == 0 {
+        let id: str = first_id_from_json(lists.stdout.clone())
+        if id.len() > 0 {
+            return id
+        }
+    }
+    let lists2: RunResult = bird_with_cookie_timeout(["lists", "--member-of", "-n", "1", "--json"], 45_000)
+    if lists2.exit_code == 0 {
+        return first_id_from_json(lists2.stdout.clone())
+    }
+    ""
+}
+
+priv fn json_list_len(stdout: str) -> i64 {
+    match parse_json(stdout) {
+        .Some(v) => match bloodybird.lib.twitter_client_read.json_as_list(v) {
+            .Some(items) => items.len().to_i64(),
+            .None => -1,
+        },
+        .None => -1,
+    }
+}
+
+priv fn json_first_id(stdout: str) -> str {
+    first_id_from_json(stdout)
+}
+
+priv fn json_has_id(stdout: str, id: str) -> bool {
+    match parse_json(stdout) {
+        .Some(v) => bloodybird.lib.twitter_client_read.json_get_str(v, "id") == .Some(id.clone()),
+        .None => false,
+    }
+}
+
+priv fn json_first_author_username(stdout: str) -> str {
+    match parse_json(stdout) {
+        .Some(v) => {
+            let author: Option<std.json.Value> = bloodybird.lib.twitter_client_read.json_get(v, "author")
+            match author {
+                .Some(a) => bloodybird.lib.twitter_client_read.json_get_str(a, "username") ?? "",
+                .None => "",
+            }
+        },
+        .None => "",
+    }
+}
+
+priv fn json_has_author(stdout: str, handle: str) -> bool {
+    match parse_json(stdout) {
+        .Some(v) => match bloodybird.lib.twitter_client_read.json_as_list(v) {
+            .Some(items) => {
+                for i in 0..items.len() {
+                    let author: Option<std.json.Value> = bloodybird.lib.twitter_client_read.json_get(items[i].clone(), "author")
+                    match author {
+                        .Some(a) => {
+                            let u: str = bloodybird.lib.twitter_client_read.json_get_str(a, "username") ?? ""
+                            if std.text.eq_ignore_ascii_case(u, handle) {
+                                return true
+                            }
+                        },
+                        .None => (),
+                    }
+                }
+                false
+            },
+            .None => false,
+        },
+        .None => false,
+    }
+}
+
+priv fn json_paged_tweets_ok(stdout: str) -> bool {
+    match parse_json(stdout) {
+        .Some(v) => match bloodybird.lib.twitter_client_read.json_get_list(v, "tweets") {
+            .Some(tweets) => {
+                if tweets.len() == 0 {
+                    return false
+                }
+                let id: str = bloodybird.lib.twitter_client_read.json_get_str(tweets[0].clone(), "id") ?? ""
+                id.len() > 0
+            },
+            .None => false,
+        },
+        .None => false,
+    }
+}
+
+priv fn json_cached_is_bool(stdout: str) -> bool {
+    match parse_json(stdout) {
+        .Some(v) => bloodybird.lib.twitter_client_read.json_get_bool(v, "cached") is .Some(_),
+        .None => false,
+    }
+}
+
+priv fn json_query_ids_fresh_ok(stdout: str) -> bool {
+    match parse_json(stdout) {
+        .Some(v) => {
+            let cached: bool = bloodybird.lib.twitter_client_read.json_get_bool(v, "cached") ?? false
+            if !cached {
+                return false
+            }
+            match bloodybird.lib.twitter_client_read.json_get(v, "ids") {
+                .Some(ids) => std.json.Value.len(ids) > 0,
+                .None => false,
+            }
+        },
+        .None => false,
+    }
+}
+
+priv fn json_text_len(stdout: str) -> i64 {
+    match parse_json(stdout) {
+        .Some(v) => {
+            let text: str = bloodybird.lib.twitter_client_read.json_get_str(v, "text") ?? ""
+            text.len().to_i64()
+        },
+        .None => -1,
+    }
+}
+
+priv fn mutation_ok(res: bloodybird.lib.twitter_client_types.BookmarkMutationResult) -> bool {
+    match res {
+        bloodybird.lib.twitter_client_types.BookmarkMutationResult.Success => true,
+        _ => false,
+    }
+}
+
+
+
+
+priv fn run_home_following_live() -> bool needs { std.sys.Env, std.sys.Process, std.sys.Clock } {
+    let home = bird_with_cookie_timeout(["home", "--following", "-n", "5", "--json"], 45_000)
+    if home.exit_code != 0 && home.stderr.contains("OverCapacity") {
+        std.time.sleep(std.time.millis(1500))
+        let retry = bird_with_cookie_timeout(["home", "--following", "-n", "5", "--json"], 45_000)
+        return retry.exit_code == 0 && json_list_len(retry.stdout.clone()) >= 0
+    }
+    home.exit_code == 0 && json_list_len(home.stdout.clone()) >= 0
+}

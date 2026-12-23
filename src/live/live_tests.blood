@@ -1,0 +1,253 @@
+namespace bloodybird.live
+
+// Opt-in live CLI tests mirroring reference/bird-tweet-cli/tests/live/live.test.ts.
+// Set BIRD_LIVE=1 and build ./bloodybird (blood build) to run them.
+
+test "live: requires env credentials + built CLI" {
+    provide { std.sys.Host } {
+        if !live_enabled() { return }
+        assert ensure_cli()
+        assert ensure_credentials()
+        let who = run_whoami()
+        assert who.exit_code == 0
+        assert who.stdout.len() > 0
+    }
+}
+
+test "live: whoami works" {
+    provide { std.sys.Host } {
+        if !live_enabled() { return }
+        assert ensure_cli()
+        assert ensure_credentials()
+        let who = run_whoami()
+        assert who.exit_code == 0
+        assert who.stdout.contains("user: @")
+        assert who.stdout.contains("user_id:")
+        assert who.stdout.contains("engine:")
+        assert who.stdout.contains("credentials:")
+    }
+}
+
+test "live: follow/unfollow works (opt-in)" {
+    provide { std.sys.Host } {
+        if !live_enabled() { return }
+        let follow_handle: str = env_or("BIRD_LIVE_FOLLOW_HANDLE", "")
+        if follow_handle.len() == 0 { return }
+        assert ensure_cli()
+        assert ensure_credentials()
+        let follow = bird_with_cookie_timeout(["follow", follow_handle.clone()], 45_000)
+        assert follow.exit_code == 0
+        let unfollow = bird_with_cookie_timeout(["unfollow", follow_handle], 45_000)
+        assert unfollow.exit_code == 0
+    }
+}
+
+test "live: read returns tweet JSON" {
+    provide { std.sys.Host } {
+        if !live_enabled() { return }
+        assert ensure_cli()
+        assert ensure_credentials()
+        let who = run_whoami()
+        assert who.exit_code == 0
+        let (handle, _user_id) = parse_whoami(who.stdout.clone())
+        assert handle.len() > 0
+        let tweet_id: str = resolve_tweet_id(handle)
+        assert tweet_id.len() > 0
+        let read = bird_with_cookie_timeout(["read", tweet_id.clone(), "--json"], 45_000)
+        assert read.exit_code == 0
+        assert json_has_id(read.stdout.clone(), tweet_id)
+        assert json_first_author_username(read.stdout.clone()).len() > 0
+    }
+}
+
+test "live: tweet-id shorthand returns tweet JSON" {
+    provide { std.sys.Host } {
+        if !live_enabled() { return }
+        assert ensure_cli()
+        assert ensure_credentials()
+        let who = run_whoami()
+        assert who.exit_code == 0
+        let (handle, _user_id) = parse_whoami(who.stdout.clone())
+        let tweet_id: str = resolve_tweet_id(handle)
+        assert tweet_id.len() > 0
+        let shorthand = bird_with_cookie_timeout([tweet_id.clone(), "--json"], 45_000)
+        assert shorthand.exit_code == 0
+        assert json_has_id(shorthand.stdout.clone(), tweet_id)
+    }
+}
+
+test "live: replies returns JSON array" {
+    provide { std.sys.Host } {
+        if !live_enabled() { return }
+        assert ensure_cli()
+        assert ensure_credentials()
+        let who = run_whoami()
+        assert who.exit_code == 0
+        let (handle, _user_id) = parse_whoami(who.stdout.clone())
+        let tweet_id: str = resolve_tweet_id(handle)
+        assert tweet_id.len() > 0
+        let replies = bird_with_cookie_timeout(["replies", tweet_id, "--json"], 45_000)
+        assert replies.exit_code == 0
+        assert json_list_len(replies.stdout.clone()) >= 0
+    }
+}
+
+test "live: thread returns JSON array" {
+    provide { std.sys.Host } {
+        if !live_enabled() { return }
+        assert ensure_cli()
+        assert ensure_credentials()
+        let who = run_whoami()
+        assert who.exit_code == 0
+        let (handle, _user_id) = parse_whoami(who.stdout.clone())
+        let tweet_id: str = resolve_tweet_id(handle)
+        assert tweet_id.len() > 0
+        let thread = bird_with_cookie_timeout(["thread", tweet_id, "--json"], 45_000)
+        assert thread.exit_code == 0
+        assert json_list_len(thread.stdout.clone()) > 0
+    }
+}
+
+test "live: mentions returns JSON array" {
+    provide { std.sys.Host } {
+        if !live_enabled() { return }
+        assert ensure_cli()
+        assert ensure_credentials()
+        let mentions = bird_with_cookie_timeout(["mentions", "-n", "10", "--json"], 45_000)
+        assert mentions.exit_code == 0
+        assert json_list_len(mentions.stdout.clone()) >= 0
+    }
+}
+
+test "live: bookmarks returns JSON array" {
+    provide { std.sys.Host } {
+        if !live_enabled() { return }
+        assert ensure_cli()
+        assert ensure_credentials()
+        let bookmarks = bird_with_cookie_timeout(["bookmarks", "-n", "10", "--json"], 45_000)
+        assert bookmarks.exit_code == 0
+        assert json_list_len(bookmarks.stdout.clone()) >= 0
+    }
+}
+
+test "live: bookmarks --folder-id works (opt-in)" {
+    provide { std.sys.Host } {
+        if !live_enabled() { return }
+        let folder_id: str = env_or("BIRD_LIVE_BOOKMARK_FOLDER_ID", "")
+        if folder_id.len() == 0 { return }
+        assert ensure_cli()
+        assert ensure_credentials()
+        let bookmarks = bird_with_cookie_timeout(["bookmarks", "--folder-id", folder_id, "-n", "10", "--json"], 45_000)
+        assert bookmarks.exit_code == 0
+        assert json_list_len(bookmarks.stdout.clone()) >= 0
+    }
+}
+
+test "live: likes returns JSON array" {
+    provide { std.sys.Host } {
+        if !live_enabled() { return }
+        assert ensure_cli()
+        assert ensure_credentials()
+        let likes = bird_with_cookie_timeout(["likes", "-n", "10", "--json"], 45_000)
+        assert likes.exit_code == 0
+        assert json_list_len(likes.stdout.clone()) >= 0
+    }
+}
+
+test "live: following returns JSON array" {
+    provide { std.sys.Host } {
+        if !live_enabled() { return }
+        assert ensure_cli()
+        assert ensure_credentials()
+        let who = run_whoami()
+        assert who.exit_code == 0
+        let (_handle, user_id) = parse_whoami(who.stdout.clone())
+        assert user_id.len() > 0
+        let following = bird_with_cookie_timeout(["following", "--user", user_id, "-n", "10", "--json"], 45_000)
+        assert following.exit_code == 0
+        assert json_list_len(following.stdout.clone()) >= 0
+    }
+}
+
+test "live: followers returns JSON array" {
+    provide { std.sys.Host } {
+        if !live_enabled() { return }
+        assert ensure_cli()
+        assert ensure_credentials()
+        let who = run_whoami()
+        assert who.exit_code == 0
+        let (_handle, user_id) = parse_whoami(who.stdout.clone())
+        assert user_id.len() > 0
+        let followers = bird_with_cookie_timeout(["followers", "--user", user_id, "-n", "10", "--json"], 45_000)
+        assert followers.exit_code == 0
+        assert json_list_len(followers.stdout.clone()) >= 0
+    }
+}
+
+test "live: user-tweets returns JSON array" {
+    provide { std.sys.Host } {
+        if !live_enabled() { return }
+        assert ensure_cli()
+        assert ensure_credentials()
+        let test_handle: str = env_or("BIRD_LIVE_USER_TWEETS_HANDLE", "X")
+        let user_tweets = bird_with_cookie_timeout(["user-tweets", test_handle.clone(), "-n", "5", "--json"], 45_000)
+        assert user_tweets.exit_code == 0
+        assert json_list_len(user_tweets.stdout.clone()) > 0
+        assert json_has_author(user_tweets.stdout.clone(), test_handle)
+    }
+}
+
+test "live: user-tweets paged JSON returns { tweets, nextCursor }" {
+    provide { std.sys.Host } {
+        if !live_enabled() { return }
+        assert ensure_cli()
+        assert ensure_credentials()
+        let paged_handle: str = env_or("BIRD_LIVE_USER_TWEETS_PAGED_HANDLE", "")
+        let fallback_handle: str = env_or("BIRD_LIVE_USER_TWEETS_HANDLE", "X")
+        let test_handle: str = if paged_handle.len() > 0 { paged_handle } else { fallback_handle }
+        let user_tweets = bird_with_cookie_timeout(
+            ["user-tweets", test_handle, "-n", "50", "--max-pages", "3", "--delay", "0", "--json"],
+            45_000,
+        )
+        assert user_tweets.exit_code == 0
+        assert json_paged_tweets_ok(user_tweets.stdout.clone())
+    }
+}
+
+test "live: query-ids returns JSON" {
+    provide { std.sys.Host } {
+        if !live_enabled() { return }
+        assert ensure_cli()
+        assert ensure_credentials()
+        let query_ids = bird_with_cookie_timeout(["query-ids", "--json"], 60_000)
+        assert query_ids.exit_code == 0
+        assert json_cached_is_bool(query_ids.stdout.clone())
+    }
+}
+
+test "live: query-ids --fresh works (opt-in)" {
+    provide { std.sys.Host } {
+        if !live_enabled() { return }
+        if env_or("BIRD_LIVE_QUERY_IDS_FRESH", "") != "1" { return }
+        assert ensure_cli()
+        assert ensure_credentials()
+        let query_ids = bird_with_cookie_timeout(["query-ids", "--fresh", "--json"], 300_000)
+        assert query_ids.exit_code == 0
+        assert json_query_ids_fresh_ok(query_ids.stdout.clone())
+    }
+}
+
+test "live: long-form tweet (article) extracts rich content (opt-in)" {
+    provide { std.sys.Host } {
+        if !live_enabled() { return }
+        let longform_id: str = env_or("BIRD_LIVE_LONGFORM_TWEET_ID", "")
+        if longform_id.len() == 0 { return }
+        assert ensure_cli()
+        assert ensure_credentials()
+        let read = bird_with_cookie_timeout(["read", longform_id.clone(), "--json"], 45_000)
+        assert read.exit_code == 0
+        assert json_has_id(read.stdout.clone(), longform_id)
+        assert json_text_len(read.stdout.clone()) > 500
+    }
+}
+

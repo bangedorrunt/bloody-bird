@@ -2,13 +2,15 @@
 
 A Blood port of [bird-tweet-cli](https://github.com/BunsDev/bird-tweet-cli) (`@steipete/bird` v0.8.0, MIT).
 
-**Status: Phase 3b** — all 24 commands are wired end to end. The client core and
-read-side modules from Phase 3a are joined by the write-side modules (tweet/reply
-creation, media upload, follow/unfollow, unbookmark), their command handlers
-(`tweet`, `reply`, `unbookmark`, `follow`, `unfollow`), and three new `pkg/verify`
-models (media upload, posting, follow). Nine `pkg/verify` models cover the stateful
-protocols. Chrome/Firefox cookie extraction and live network tests remain out of
-scope; the remaining gaps are listed below.
+**Status: Phase 4a** — all 24 commands are wired end to end, and browser cookie
+extraction now covers Safari, Chrome, Brave, and Firefox behind injectable seams
+(`KeychainProvider` and `BrowserCookieProvider`). Chrome/Brave/Firefox SQLite
+stores are read with `bsqlite`; Chromium v10/v11 cookies are decrypted with a pure
+Blood AES-128-CBC + PBKDF2-HMAC-SHA1 implementation. The live network tests from
+`tests/live/live.test.ts` and `tests/live/live-all.test.ts` are ported and gated by
+`BIRD_LIVE=1`, and `.github/workflows/ci.yml` runs the offline gates. Eleven
+`pkg/verify` models cover the stateful protocols. The remaining gaps are listed
+below.
 
 ## Requirements
 
@@ -22,14 +24,19 @@ scope; the remaining gaps are listed below.
 export PATH="$HOME/.blood/bin:$PATH"
 
 blood check          # type/ownership/effect check
-blood test           # 532 tests (unit, property, model conformance, mutation)
+blood test           # 620 tests (unit, property, model conformance, mutation)
 blood lint src       # 0 warnings (advice only)
 blood lint           # includes pkg/verify advice (does not fail the exit code)
 blood build          # builds ./bloodybird
 ```
 
 `blood test` exits 2 when no test matches a filter; use `blood test --list` to see
-test names. The binary is ignored by git (`/bloodybird`).
+test names. The binary is ignored by git (`/bloodybird`). The live tests are skipped
+unless `BIRD_LIVE=1` is set; see [Live tests](#live-tests).
+
+CI (`.github/workflows/ci.yml`) installs Blood and clang on `ubuntu-latest`, runs
+`blood pkg fetch`, then `blood check`, `blood test`, `blood lint src`, and
+`blood build`.
 
 ## Reference source
 
@@ -67,7 +74,8 @@ test fixtures are ported from this snapshot; do not invent new behavior.
 | `src/data/features.blood` | Global and list feature-flag sets, merge/apply overrides. |
 | `src/types/tweet.blood` | `Author`, `MediaKind`, `TweetMedia`, `Article`, `Tweet`, `ThreadPosition`, `TweetWithMeta`. |
 | `src/lib/transport.blood` | `Transport` service, `Transport.Fake` scripted layer, `Transport.Live` over `pkg/http`, multipart encoding. |
-| `src/lib/cookies.blood` | Pure credential resolution (`resolve_credentials_with`), `BrowserCookieProvider` service/layers, Safari binarycookies parser. |
+| `src/lib/cookies.blood` | Pure credential resolution (`resolve_credentials_with`), `KeychainProvider` and `BrowserCookieProvider` services/layers, Safari binarycookies parser, Chrome/Brave/Firefox SQLite readers, Chromium cookie decryption, host matching, dedupe. |
+| `src/lib/aes_cbc.blood` | Pure AES-128-CBC decrypt, PKCS7 unpadding, PBKDF2-HMAC-SHA1 Chromium key derivation, S-box tables. |
 | `src/lib/runtime_query_ids.blood` | Query-ID snapshot parse/serialize, pure store state machine, effectful `QueryIdStore`, bundle/operation scanners. |
 | `src/lib/runtime_features.blood` | Feature override loading/merging, cache path, JSON serialization, refresh. |
 | `src/lib/twitter_client_features.blood` | 13 GraphQL feature builders and expected maps generated from the TS client. |
@@ -120,6 +128,11 @@ test fixtures are ported from this snapshot; do not invent new behavior.
 | `src/verify/media_upload_model.blood` | Media upload model + SUT over `media_category_for_mime`, forms, processing poll, metadata; planted bugs: unsupported mime, skip append, ignore failed processing, skip metadata, ignore init failure. |
 | `src/verify/posting_model.blood` | Tweet/reply creation model + SUT over `create_tweet_outcome`, variables/input/forms, status fallback; planted bugs: retry non-404, retry without refresh, no retry on 404, ignore 226, skip bare, fallback success. |
 | `src/verify/follow_model.blood` | Follow/unfollow model + SUT over REST two-host fallback, GraphQL fallback, 404 refresh/retry; planted bugs: skip second host, retry without refresh, no retry after 404, rest terminal success, graphql error success, skip graphql fallback. |
+| `src/verify/browser_cookie_model.blood` | Browser cookie extraction model + SUT over `extract_chrome_with` / `extract_firefox_with` / Safari result handling; covers source, profile modes, DB states, keychain states, row modes, Brave flag; 8 planted bugs. |
+| `src/live/live_support.blood` | Shared helpers for the opt-in live CLI tests (env/args, CLI invocation, whoami/tweet/list resolution, JSON assertions, home retry). |
+| `src/live/live_tests.blood` | Port of `tests/live/live.test.ts` (18 tests, skipped unless `BIRD_LIVE=1`). |
+| `src/live/live_all_tests.blood` | Port of `tests/live/live-all.test.ts` (23 tests, skipped unless `BIRD_LIVE=1`). |
+| `.github/workflows/ci.yml` | CI: install Blood + clang, fetch deps, check, test, lint, build. |
 
 Every module has a sibling `*_tests.blood` with unit tests, fixtures ported from the
 TS tests, and `verify.property` properties where the input space is large.
@@ -177,7 +190,8 @@ fixed 4-page script plus a self-looping cursor:
    `pages` invariants) and for the broken SUTs.
 3. An honest-proof `Survives` check so the mutation gate is not vacuous.
 
-Eight more models cover the client core, read side, and write side:
+Ten more models cover the client core, read side, write side, and browser cookie
+extraction:
 
 - `cookie_model.blood` — credential resolution precedence (CLI > env > browser),
   cookie-header construction, and missing-credential warnings.
@@ -199,6 +213,8 @@ Eight more models cover the client core, read side, and write side:
   bare GraphQL fallback, and code-226 `statuses/update.json` fallback.
 - `follow_model.blood` — follow/unfollow: REST two-host fallback, GraphQL
   `CreateFriendship`/`DestroyFriendship` fallback, and 404 refresh/retry.
+- `browser_cookie_model.blood` — Chrome/Brave/Firefox cookie extraction: source and
+  profile selection, DB state, keychain state, row modes, and the Brave flag.
 
 Each has a `*_model_tests.blood` with exhaustive exploration, conformance against the
 real pure functions, `verify.breaks` checks for every planted bug, a broken-SUT
@@ -220,14 +236,37 @@ Run the pagination checks with:
 blood test -k "pagination model"
 ```
 
+## Live tests
+
+The live tests mirror `reference/bird-tweet-cli/tests/live/live.test.ts` and
+`live-all.test.ts`. They are skipped unless `BIRD_LIVE=1` is set, and they invoke the
+built `./bloodybird` binary (or `BIRD_LIVE_CLI_PATH`).
+
+```bash
+export PATH="$HOME/.blood/bin:$PATH"
+blood build
+BIRD_LIVE=1 AUTH_TOKEN=... CT0=... blood test -k "live"
+```
+
+Environment variables:
+
+- `BIRD_LIVE=1` — enable the live tests.
+- `AUTH_TOKEN` / `CT0` (or `TWITTER_AUTH_TOKEN` / `TWITTER_CT0`) — X credentials; when
+  unset, the tests fall back to browser cookie extraction (`check`).
+- `BIRD_LIVE_CLI_PATH` — path to the CLI binary (default `./bloodybird`).
+- `BIRD_LIVE_TIMEOUT_MS` — CLI request timeout (default `20000`).
+- `BIRD_LIVE_COOKIE_TIMEOUT_MS` — cookie extraction timeout (default `30000`).
+- `BIRD_LIVE_TWEET_ID` — pin the tweet used by read/replies/thread tests.
+- `BIRD_LIVE_LIST_ID` — pin the list used by list-timeline.
+- `BIRD_LIVE_USER_TWEETS_HANDLE` / `BIRD_LIVE_USER_TWEETS_PAGED_HANDLE` — handles for
+  user-tweets tests (default `X`).
+- `BIRD_LIVE_ENGAGEMENT_TWEET_ID` — opt-in tweet ID for the like/retweet/bookmark
+  mutation test (the test is skipped when unset).
+
 ## Remaining gaps (Phase 4)
 
-- **Cookie extraction**: Safari binarycookies parsing is implemented; Chrome/Firefox
-  SQLite stores and keychain decryption are documented gaps in
-  `BrowserCookieProvider.Live` (it returns warnings instead of credentials).
-  `bsqlite` is a dependency for a later thread.
-- **Live network tests**: the suite runs offline over `Transport.Fake`; no live X
-  requests are made.
+- **Live tests in CI**: the live tests are ported and gated, but CI runs offline and
+  does not set `BIRD_LIVE=1` (credentials are required).
 - **Parity audit**: Phase 4 should compare every command's flags, output, exit codes,
   and edge cases against the vendored TypeScript reference.
 

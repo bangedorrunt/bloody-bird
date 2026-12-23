@@ -1,0 +1,957 @@
+namespace bloodybird.verify.browser_cookie_model
+
+/// Abstract state of browser cookie extraction (`BrowserCookieProvider.Live` and the pure
+/// helpers in `lib/cookies.blood`): source selection, profile resolution, DB read, keychain,
+/// decryption, pick preference, and warnings.
+@derive(Eq, Ord, Hash, Copy)
+pub struct BrowserCookieState {
+    pub source: u8
+    pub profile_mode: u8
+    pub db_state: u8
+    pub keychain_state: u8
+    pub rows_mode: u8
+    pub brave: bool
+    pub extracted: bool
+    pub cookies: u8
+    pub auth_domain: u8
+    pub ct0_domain: u8
+    pub warnings: u8
+    pub resolved: bool
+    pub source_label: u8
+    pub cookie_header: bool
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum BrowserCookieAct {
+    SetSource { source: u8 }
+    SetProfile { mode: u8 }
+    SetDb { state: u8 }
+    SetKeychain { state: u8 }
+    SetRows { mode: u8 }
+    SetBrave { brave: bool }
+    Extract
+}
+
+/// `bug` 0 honest; 1 skips db-missing warning; 2 skips keychain-failure warning; 3 swaps pick
+/// preference; 4 skips decryption; 5 skips no-Twitter-cookies warning; 6 skips unsupported
+/// encrypted-type warning; 7 ignores expiry; 8 drops the profile label.
+@derive(Copy)
+pub struct BrowserCookieModel {
+    pub bug: u8,
+}
+
+priv fn initial_state() -> BrowserCookieState {
+    BrowserCookieState {
+        source: 0,
+        profile_mode: 0,
+        db_state: 0,
+        keychain_state: 0,
+        rows_mode: 0,
+        brave: false,
+        extracted: false,
+        cookies: 0,
+        auth_domain: 0,
+        ct0_domain: 0,
+        warnings: 0,
+        resolved: false,
+        source_label: 0,
+        cookie_header: false,
+    }
+}
+
+priv fn fresh_for_source(source: u8) -> BrowserCookieState {
+    BrowserCookieState {
+        source,
+        profile_mode: 0,
+        db_state: 0,
+        keychain_state: 0,
+        rows_mode: 0,
+        brave: false,
+        extracted: false,
+        cookies: 0,
+        auth_domain: 0,
+        ct0_domain: 0,
+        warnings: 0,
+        resolved: false,
+        source_label: 0,
+        cookie_header: false,
+    }
+}
+
+priv fn action_name(a: BrowserCookieAct) -> str {
+    match a {
+        BrowserCookieAct.SetSource { source } => "set-source ${source}",
+        BrowserCookieAct.SetProfile { mode } => "set-profile ${mode}",
+        BrowserCookieAct.SetDb { state } => "set-db ${state}",
+        BrowserCookieAct.SetKeychain { state } => "set-keychain ${state}",
+        BrowserCookieAct.SetRows { mode } => "set-rows ${mode}",
+        BrowserCookieAct.SetBrave { brave } => "set-brave ${brave}",
+        BrowserCookieAct.Extract => "extract",
+    }
+}
+
+impl verify.Named<BrowserCookieAct> for BrowserCookieModel {
+    fn action_name(_m: Self, a: BrowserCookieAct) -> str { action_name(a) }
+}
+
+priv fn chrome_label(profile_mode: u8) -> u8 {
+    if profile_mode == 0u8 { 2u8 } else { 3u8 }
+}
+
+priv fn firefox_label(profile_mode: u8) -> u8 {
+    if profile_mode == 0u8 { 4u8 } else { 5u8 }
+}
+
+priv fn model_step(m: BrowserCookieModel, s: BrowserCookieState, a: BrowserCookieAct) -> Option<BrowserCookieState> {
+    match a {
+        BrowserCookieAct.SetSource { source } => {
+            if s.extracted || source > 2u8 { return .None }
+            .Some(fresh_for_source(source))
+        },
+        BrowserCookieAct.SetProfile { mode } => {
+            if s.extracted || s.source == 0u8 || mode > 2u8 { return .None }
+            .Some(BrowserCookieState { profile_mode: mode, ..s })
+        },
+        BrowserCookieAct.SetDb { state } => {
+            if s.extracted || state > 2u8 { return .None }
+            .Some(BrowserCookieState { db_state: state, ..s })
+        },
+        BrowserCookieAct.SetKeychain { state } => {
+            if s.extracted || s.source != 1u8 || state > 2u8 { return .None }
+            .Some(BrowserCookieState { keychain_state: state, ..s })
+        },
+        BrowserCookieAct.SetRows { mode } => {
+            if s.extracted || s.source == 0u8 || mode > 9u8 { return .None }
+            .Some(BrowserCookieState { rows_mode: mode, ..s })
+        },
+        BrowserCookieAct.SetBrave { brave } => {
+            if s.extracted || s.source != 1u8 { return .None }
+            .Some(BrowserCookieState { brave, ..s })
+        },
+        BrowserCookieAct.Extract => {
+            if s.extracted { return .None }
+            let cookies: u8 = 0
+            let auth_domain: u8 = 0
+            let ct0_domain: u8 = 0
+            let warnings: u8 = 0
+            let resolved: bool = false
+            let source_label: u8 = 0
+            let cookie_header: bool = false
+            if s.source == 0u8 {
+                if s.db_state == 0u8 {
+                    warnings = 1u8 | 32u8
+                } else {
+                    cookies = 3
+                    auth_domain = if s.db_state == 1u8 { 1u8 } else { 2u8 }
+                    ct0_domain = auth_domain
+                    resolved = true
+                    source_label = 1
+                    cookie_header = true
+                }
+            } else if s.source == 1u8 {
+                if s.db_state == 0u8 {
+                    warnings = 1u8 | 32u8
+                } else if s.keychain_state == 1u8 {
+                    warnings = 2u8 | 32u8
+                } else if s.keychain_state == 2u8 {
+                    warnings = 4u8 | 32u8
+                } else if s.db_state == 2u8 {
+                    warnings = 8u8 | 32u8
+                } else {
+                    match s.rows_mode {
+                        0u8 => warnings = 32u8,
+                        1u8 => {
+                            cookies = 3
+                            auth_domain = 1
+                            ct0_domain = 1
+                            resolved = true
+                        },
+                        2u8 => {
+                            cookies = 3
+                            auth_domain = 2
+                            ct0_domain = 2
+                            resolved = true
+                        },
+                        3u8 => {
+                            cookies = 3
+                            auth_domain = 1
+                            ct0_domain = 2
+                            resolved = true
+                        },
+                        4u8 => {
+                            cookies = 3
+                            auth_domain = 1
+                            ct0_domain = 1
+                            resolved = true
+                        },
+                        5u8 => {
+                            cookies = 3
+                            auth_domain = 1
+                            ct0_domain = 1
+                            resolved = true
+                        },
+                        6u8 => {
+                            cookies = 1
+                            auth_domain = 1
+                            warnings = 32u8
+                        },
+                        7u8 => warnings = 16u8 | 32u8,
+                        8u8 => warnings = 32u8,
+                        9u8 => {
+                            cookies = 3
+                            auth_domain = 1
+                            ct0_domain = 1
+                            resolved = true
+                        },
+                        _ => warnings = 32u8,
+                    }
+                    if resolved {
+                        source_label = chrome_label(s.profile_mode)
+                        cookie_header = true
+                    }
+                }
+            } else {
+                if s.db_state == 0u8 {
+                    warnings = 1u8 | 32u8
+                } else if s.db_state == 2u8 {
+                    warnings = 8u8 | 32u8
+                } else {
+                    match s.rows_mode {
+                        0u8 => warnings = 32u8,
+                        1u8 => {
+                            cookies = 3
+                            auth_domain = 1
+                            ct0_domain = 1
+                            resolved = true
+                        },
+                        2u8 => {
+                            cookies = 3
+                            auth_domain = 2
+                            ct0_domain = 2
+                            resolved = true
+                        },
+                        3u8 => {
+                            cookies = 3
+                            auth_domain = 1
+                            ct0_domain = 2
+                            resolved = true
+                        },
+                        6u8 => {
+                            cookies = 1
+                            auth_domain = 1
+                            warnings = 32u8
+                        },
+                        8u8 => warnings = 32u8,
+                        _ => warnings = 32u8,
+                    }
+                    if resolved {
+                        source_label = firefox_label(s.profile_mode)
+                        cookie_header = true
+                    }
+                }
+            }
+            if m.bug == 1 && s.db_state == 0u8 {
+                warnings = warnings & 0xfeu8
+            }
+            if m.bug == 2 && s.source == 1u8 && s.db_state != 0u8 && s.keychain_state == 1u8 {
+                warnings = warnings & 0xfdu8
+            }
+            if m.bug == 3 && (s.source == 1u8 || s.source == 2u8) && s.db_state == 1u8 && (s.source == 2u8 || s.keychain_state == 0u8) && s.rows_mode == 3u8 {
+                auth_domain = 2
+                ct0_domain = 1
+            }
+            if m.bug == 4 && s.source == 1u8 && s.db_state == 1u8 && s.keychain_state == 0u8 && (s.rows_mode == 4u8 || s.rows_mode == 5u8 || s.rows_mode == 9u8) {
+                cookies = 0
+                auth_domain = 0
+                ct0_domain = 0
+                resolved = false
+                source_label = 0
+                cookie_header = false
+                warnings = 32u8
+            }
+            if m.bug == 5 && !resolved {
+                warnings = warnings & 0xdfu8
+            }
+            if m.bug == 6 && s.source == 1u8 && s.db_state == 1u8 && s.keychain_state == 0u8 && s.rows_mode == 7u8 {
+                warnings = warnings & 0xefu8
+            }
+            if m.bug == 7 && (s.source == 1u8 || s.source == 2u8) && s.db_state == 1u8 && (s.source == 2u8 || s.keychain_state == 0u8) && s.rows_mode == 8u8 {
+                cookies = 3
+                auth_domain = 1
+                ct0_domain = 1
+                resolved = true
+                cookie_header = true
+                source_label = if s.source == 1u8 { chrome_label(s.profile_mode) } else { firefox_label(s.profile_mode) }
+                warnings = 0
+            }
+            if m.bug == 8 && resolved && s.profile_mode != 0u8 && s.source == 1u8 {
+                source_label = 2
+            }
+            .Some(BrowserCookieState {
+                extracted: true,
+                cookies,
+                auth_domain,
+                ct0_domain,
+                warnings,
+                resolved,
+                source_label,
+                cookie_header,
+                ..s
+            })
+        },
+    }
+}
+
+priv fn model_check(s: BrowserCookieState, mut broken: Vec<verify.FailureId>) {
+    if s.resolved && !s.cookie_header {
+        broken.push(verify.FailureId.invariant("resolved", verify.FailureKind.Custom("resolved-without-cookie-header")))
+    }
+    if s.resolved && s.source_label == 0u8 {
+        broken.push(verify.FailureId.invariant("resolved", verify.FailureKind.Custom("resolved-without-source")))
+    }
+    if s.resolved && s.cookies != 3u8 {
+        broken.push(verify.FailureId.invariant("resolved", verify.FailureKind.Custom("resolved-without-both-cookies")))
+    }
+    if s.resolved && (s.warnings & 32u8) != 0u8 {
+        broken.push(verify.FailureId.invariant("resolved", verify.FailureKind.Custom("resolved-with-missing-warning")))
+    }
+    if s.extracted && !s.resolved && (s.warnings & 32u8) == 0u8 {
+        broken.push(verify.FailureId.invariant("missing-warning", verify.FailureKind.Custom("unresolved-without-missing-warning")))
+    }
+    if s.extracted && !s.resolved && (s.cookie_header || s.source_label != 0u8) {
+        broken.push(verify.FailureId.invariant("unresolved", verify.FailureKind.Custom("unresolved-with-header-or-source")))
+    }
+    if s.extracted && s.db_state == 0u8 && (s.warnings & 1u8) == 0u8 {
+        broken.push(verify.FailureId.invariant("db-missing-warning", verify.FailureKind.Custom("db-missing-warning-dropped")))
+    }
+    if s.extracted && s.source == 1u8 && s.db_state != 0u8 && s.keychain_state == 1u8 && (s.warnings & 2u8) == 0u8 {
+        broken.push(verify.FailureId.invariant("keychain-fail-warning", verify.FailureKind.Custom("keychain-failure-warning-dropped")))
+    }
+    if s.extracted && s.source == 1u8 && s.db_state != 0u8 && s.keychain_state == 2u8 && (s.warnings & 4u8) == 0u8 {
+        broken.push(verify.FailureId.invariant("keychain-empty-warning", verify.FailureKind.Custom("keychain-empty-warning-dropped")))
+    }
+    if s.extracted && s.db_state == 2u8 && s.source != 0u8 && (s.source != 1u8 || s.keychain_state == 0u8) && (s.warnings & 8u8) == 0u8 {
+        broken.push(verify.FailureId.invariant("read-error-warning", verify.FailureKind.Custom("read-error-warning-dropped")))
+    }
+    if s.extracted && s.source == 1u8 && s.db_state == 1u8 && s.keychain_state == 0u8 && s.rows_mode == 7u8 && (s.warnings & 16u8) == 0u8 {
+        broken.push(verify.FailureId.invariant("unsupported-warning", verify.FailureKind.Custom("unsupported-encrypted-warning-dropped")))
+    }
+    if s.extracted && s.source == 1u8 && s.db_state == 1u8 && s.keychain_state == 0u8 && (s.rows_mode == 4u8 || s.rows_mode == 5u8 || s.rows_mode == 9u8) && !s.resolved {
+        broken.push(verify.FailureId.invariant("decrypt", verify.FailureKind.Custom("encrypted-cookies-not-decrypted")))
+    }
+    if s.extracted && (s.source == 1u8 || s.source == 2u8) && s.db_state == 1u8 && (s.source == 2u8 || s.keychain_state == 0u8) && s.rows_mode == 3u8 && (s.auth_domain != 1u8 || s.ct0_domain != 2u8) {
+        broken.push(verify.FailureId.invariant("pick-preference", verify.FailureKind.Custom("pick-preference-wrong")))
+    }
+    if s.extracted && (s.source == 1u8 || s.source == 2u8) && s.db_state == 1u8 && (s.source == 2u8 || s.keychain_state == 0u8) && s.rows_mode == 8u8 && (s.resolved || s.cookies != 0u8) {
+        broken.push(verify.FailureId.invariant("expiry", verify.FailureKind.Custom("expired-cookie-accepted")))
+    }
+    if s.extracted && s.resolved && s.source == 1u8 && s.profile_mode != 0u8 && s.source_label != 3u8 {
+        broken.push(verify.FailureId.invariant("source-label", verify.FailureKind.Custom("chrome-profile-label-dropped")))
+    }
+    if s.extracted && s.resolved && s.source == 2u8 && s.profile_mode != 0u8 && s.source_label != 5u8 {
+        broken.push(verify.FailureId.invariant("source-label", verify.FailureKind.Custom("firefox-profile-label-dropped")))
+    }
+    if s.extracted && s.cookies == 0u8 && (s.auth_domain != 0u8 || s.ct0_domain != 0u8) {
+        broken.push(verify.FailureId.invariant("cookies", verify.FailureKind.Custom("no-cookies-with-domain")))
+    }
+    if s.extracted && s.cookies == 1u8 && (s.auth_domain == 0u8 || s.ct0_domain != 0u8) {
+        broken.push(verify.FailureId.invariant("cookies", verify.FailureKind.Custom("partial-cookies-wrong")))
+    }
+    if s.extracted && s.cookies == 3u8 && (s.auth_domain == 0u8 || s.ct0_domain == 0u8) {
+        broken.push(verify.FailureId.invariant("cookies", verify.FailureKind.Custom("both-cookies-without-domain")))
+    }
+}
+
+impl verify.Model<BrowserCookieState, BrowserCookieAct> for BrowserCookieModel {
+    fn init(_m: Self, mut out: Vec<BrowserCookieState>) {
+        out.push(initial_state())
+    }
+
+    fn actions(_m: Self, s: BrowserCookieState, mut out: Vec<BrowserCookieAct>) {
+        if s.extracted {
+            return
+        }
+        out.push(BrowserCookieAct.SetSource { source: 0 })
+        out.push(BrowserCookieAct.SetSource { source: 1 })
+        out.push(BrowserCookieAct.SetSource { source: 2 })
+        out.push(BrowserCookieAct.SetDb { state: 0 })
+        out.push(BrowserCookieAct.SetDb { state: 1 })
+        out.push(BrowserCookieAct.SetDb { state: 2 })
+        if s.source != 0u8 {
+            out.push(BrowserCookieAct.SetProfile { mode: 0 })
+            out.push(BrowserCookieAct.SetProfile { mode: 1 })
+            out.push(BrowserCookieAct.SetProfile { mode: 2 })
+        }
+        if s.source == 1u8 {
+            out.push(BrowserCookieAct.SetKeychain { state: 0 })
+            out.push(BrowserCookieAct.SetKeychain { state: 1 })
+            out.push(BrowserCookieAct.SetKeychain { state: 2 })
+            out.push(BrowserCookieAct.SetBrave { brave: false })
+            out.push(BrowserCookieAct.SetBrave { brave: true })
+            for mode in 0..=9u8 {
+                out.push(BrowserCookieAct.SetRows { mode })
+            }
+        } else if s.source == 2u8 {
+            out.push(BrowserCookieAct.SetRows { mode: 0 })
+            out.push(BrowserCookieAct.SetRows { mode: 1 })
+            out.push(BrowserCookieAct.SetRows { mode: 2 })
+            out.push(BrowserCookieAct.SetRows { mode: 3 })
+            out.push(BrowserCookieAct.SetRows { mode: 6 })
+            out.push(BrowserCookieAct.SetRows { mode: 8 })
+        }
+        out.push(BrowserCookieAct.Extract)
+    }
+
+    fn step(m: Self, s: BrowserCookieState, a: BrowserCookieAct) -> Option<BrowserCookieState> {
+        model_step(m, s, a)
+    }
+
+    fn check(_m: Self, s: BrowserCookieState, mut broken: Vec<verify.FailureId>) {
+        model_check(s, mut broken)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// SUT wrapping the real pure cookie extraction helpers
+// ---------------------------------------------------------------------------
+
+pub struct BrowserCookieSut {
+    pub state: BrowserCookieState,
+    pub provider: Option<bloodybird.lib.cookies.BrowserCookieResult>,
+    pub resolved: Option<bloodybird.lib.cookies.CookieExtractionResult>,
+}
+
+priv fn new_sut() -> BrowserCookieSut {
+    BrowserCookieSut {
+        state: initial_state(),
+        provider: .None,
+        resolved: .None,
+    }
+}
+
+priv fn push_u32_le(mut b: std.bytes.Bytes, v: u32) {
+    b.push_u32_le(v)
+}
+
+priv fn push_u32_be(mut b: std.bytes.Bytes, v: u32) {
+    b.push_u32_be(v)
+}
+
+priv fn safari_record(url: str, name: str, path: str, value: str) -> Vec<u8> {
+    let url_off: u32 = 52u32
+    let name_off: u32 = url_off + url.len().to_u32() + 1u32
+    let path_off: u32 = name_off + name.len().to_u32() + 1u32
+    let value_off: u32 = path_off + path.len().to_u32() + 1u32
+    let size: u32 = value_off + value.len().to_u32() + 1u32
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    push_u32_le(mut b, size)
+    push_u32_le(mut b, 0u32)
+    push_u32_le(mut b, 0u32)
+    push_u32_le(mut b, 0u32)
+    push_u32_le(mut b, url_off)
+    push_u32_le(mut b, name_off)
+    push_u32_le(mut b, path_off)
+    push_u32_le(mut b, value_off)
+    push_u32_le(mut b, size)
+    for _ in 0..16 {
+        b.push_byte(0u8)
+    }
+    b.push_str(url)
+    b.push_byte(0u8)
+    b.push_str(name)
+    b.push_byte(0u8)
+    b.push_str(path)
+    b.push_byte(0u8)
+    b.push_str(value)
+    b.push_byte(0u8)
+    std.bytes.Bytes.into_vec(move b)
+}
+
+priv fn safari_fixture(mode: u8) -> Vec<u8> {
+    if mode == 0u8 {
+        return []
+    }
+    let domain: str = if mode == 1u8 { ".x.com" } else { "twitter.com" }
+    let auth: str = if mode == 1u8 { "safari_auth" } else { "safari_tw_auth" }
+    let ct0: str = if mode == 1u8 { "safari_ct0" } else { "safari_tw_ct0" }
+    let r1: Vec<u8> = safari_record(domain.clone(), "auth_token", "/", auth)
+    let r2: Vec<u8> = safari_record(domain, "ct0", "/", ct0)
+    let page: std.bytes.Bytes = std.bytes.Bytes.new()
+    push_u32_le(mut page, 0u32)
+    push_u32_le(mut page, 2u32)
+    push_u32_le(mut page, 16u32)
+    push_u32_le(mut page, 16u32 + r1.len().to_u32())
+    page.push_bytes(r1.view_of())
+    page.push_bytes(r2.view_of())
+    let file: std.bytes.Bytes = std.bytes.Bytes.new()
+    file.push_str("cook")
+    push_u32_be(mut file, 1u32)
+    push_u32_be(mut file, page.len().to_u32())
+    file.push_bytes(page.view_of())
+    std.bytes.Bytes.into_vec(move file)
+}
+
+priv fn hex_nibble(c: u8) -> u8 {
+    if c >= '0' && c <= '9' {
+        c - '0'
+    } else if c >= 'a' && c <= 'f' {
+        c - 'a' + 10u8
+    } else {
+        c - 'A' + 10u8
+    }
+}
+
+priv fn hex_bytes(s: str) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let i: u64 = 0
+    while i + 1 < s.len() {
+        let hi: u8 = hex_nibble(s.byte(i))
+        let lo: u8 = hex_nibble(s.byte(i + 1))
+        out.push((hi << 4) | lo)
+        i += 2
+    }
+    out
+}
+
+priv fn chrome_plain(name: str, value: str, host: str, expires: i64) -> bloodybird.lib.cookies.ChromeRow {
+    bloodybird.lib.cookies.ChromeRow {
+        name: .Some(name.clone()),
+        value: .Some(value.clone()),
+        host_key: .Some(host.clone()),
+        path: .Some("/"),
+        expires_utc: .Some(expires),
+        encrypted_value: .None,
+        encrypted_value_present: false,
+        encrypted_value_is_blob: false,
+    }
+}
+
+priv fn chrome_enc(name: str, hex: str, host: str) -> bloodybird.lib.cookies.ChromeRow {
+    bloodybird.lib.cookies.ChromeRow {
+        name: .Some(name.clone()),
+        value: .Some(""),
+        host_key: .Some(host.clone()),
+        path: .Some("/"),
+        expires_utc: .Some(0),
+        encrypted_value: .Some(hex_bytes(hex)),
+        encrypted_value_present: true,
+        encrypted_value_is_blob: true,
+    }
+}
+
+priv fn chrome_unsupported(name: str) -> bloodybird.lib.cookies.ChromeRow {
+    bloodybird.lib.cookies.ChromeRow {
+        name: .Some(name.clone()),
+        value: .Some(""),
+        host_key: .Some(".x.com"),
+        path: .Some("/"),
+        expires_utc: .Some(0),
+        encrypted_value: .None,
+        encrypted_value_present: true,
+        encrypted_value_is_blob: false,
+    }
+}
+
+priv fn chrome_rows_for(mode: u8, brave: bool) -> Vec<bloodybird.lib.cookies.ChromeRow> {
+    let auth_v10: str = if brave { "763130b373c15051a0e0db9c7f5126386bf8a6" } else { "76313031b54c1f0f2166ec52139fd9712b061b5c01d4695daef00364a6d78f86134010" }
+    let ct0_v10: str = if brave { "7631308051f74ad869aacc4b3fd4d11bed3af7" } else { "763130ef338d88093670e4a11c9f5fbd61eea5" }
+    let auth_hash: str = if brave { "763130e060a45a0c4c7e178c23a6bc39291b7bca97bd58a149744805b9e03782aacbc2ee41f7152d827b3bca63dbe35c5aec44" } else { "7631304db44c4f3dc65e1b76a9faec2623dd3af8308d44f6a30179db5b36a3b3dc413b0d7f52a9b989c8526bce3cba5550347f" }
+    let ct0_hash: str = if brave { "763130e060a45a0c4c7e178c23a6bc39291b7bca97bd58a149744805b9e03782aacbc289c282109a1e9e34a8686fdd30a8f28c" } else { "7631304db44c4f3dc65e1b76a9faec2623dd3af8308d44f6a30179db5b36a3b3dc413bb9f8ce851c4463c21f5bf7bfe23b2c80" }
+    let rows: Vec<bloodybird.lib.cookies.ChromeRow> = []
+    match mode {
+        0u8 => (),
+        1u8 => {
+            rows.push(chrome_plain("auth_token", "x_auth", ".x.com", 0))
+            rows.push(chrome_plain("ct0", "x_ct0", ".x.com", 0))
+        },
+        2u8 => {
+            rows.push(chrome_plain("auth_token", "tw_auth", "twitter.com", 0))
+            rows.push(chrome_plain("ct0", "tw_ct0", "twitter.com", 0))
+        },
+        3u8 => {
+            rows.push(chrome_plain("auth_token", "x_auth", ".x.com", 0))
+            rows.push(chrome_plain("ct0", "tw_ct0", "twitter.com", 0))
+        },
+        4u8 => {
+            rows.push(chrome_enc("auth_token", auth_v10, ".x.com"))
+            rows.push(chrome_enc("ct0", ct0_v10, ".x.com"))
+        },
+        5u8 => {
+            rows.push(chrome_plain("auth_token", "x_auth", ".x.com", 0))
+            rows.push(chrome_enc("ct0", ct0_v10, ".x.com"))
+        },
+        6u8 => {
+            rows.push(chrome_plain("auth_token", "x_auth", ".x.com", 0))
+        },
+        7u8 => {
+            rows.push(chrome_unsupported("auth_token"))
+            rows.push(chrome_unsupported("ct0"))
+        },
+        8u8 => {
+            rows.push(chrome_plain("auth_token", "x_auth", ".x.com", 1))
+            rows.push(chrome_plain("ct0", "x_ct0", ".x.com", 1))
+        },
+        9u8 => {
+            rows.push(chrome_enc("auth_token", auth_hash, ".x.com"))
+            rows.push(chrome_enc("ct0", ct0_hash, ".x.com"))
+        },
+        _ => (),
+    }
+    rows
+}
+
+priv fn firefox_row(name: str, value: str, host: str, expiry: i64) -> bloodybird.lib.cookies.FirefoxRow {
+    bloodybird.lib.cookies.FirefoxRow {
+        name: .Some(name.clone()),
+        value: .Some(value.clone()),
+        host: .Some(host.clone()),
+        path: .Some("/"),
+        expiry: .Some(expiry),
+    }
+}
+
+priv fn firefox_rows_for(mode: u8) -> Vec<bloodybird.lib.cookies.FirefoxRow> {
+    let rows: Vec<bloodybird.lib.cookies.FirefoxRow> = []
+    match mode {
+        0u8 => (),
+        1u8 => {
+            rows.push(firefox_row("auth_token", "x_auth", ".x.com", 0))
+            rows.push(firefox_row("ct0", "x_ct0", ".x.com", 0))
+        },
+        2u8 => {
+            rows.push(firefox_row("auth_token", "tw_auth", "twitter.com", 0))
+            rows.push(firefox_row("ct0", "tw_ct0", "twitter.com", 0))
+        },
+        3u8 => {
+            rows.push(firefox_row("auth_token", "x_auth", ".x.com", 0))
+            rows.push(firefox_row("ct0", "tw_ct0", "twitter.com", 0))
+        },
+        6u8 => {
+            rows.push(firefox_row("auth_token", "x_auth", ".x.com", 0))
+        },
+        8u8 => {
+            rows.push(firefox_row("auth_token", "x_auth", ".x.com", 1))
+            rows.push(firefox_row("ct0", "x_ct0", ".x.com", 1))
+        },
+        _ => (),
+    }
+    rows
+}
+
+priv fn fake_keychain_for(state: u8) -> bloodybird.lib.cookies.FakeKeychain {
+    match state {
+        0u8 => bloodybird.lib.cookies.FakeKeychain {
+            chrome: bloodybird.lib.cookies.KeychainResult { ok: true, password: "secret", error: "" },
+            brave: bloodybird.lib.cookies.KeychainResult { ok: true, password: "brave-secret", error: "" },
+        },
+        1u8 => bloodybird.lib.cookies.FakeKeychain {
+            chrome: bloodybird.lib.cookies.KeychainResult { ok: false, password: "", error: "denied" },
+            brave: bloodybird.lib.cookies.KeychainResult { ok: false, password: "", error: "denied" },
+        },
+        _ => bloodybird.lib.cookies.FakeKeychain {
+            chrome: bloodybird.lib.cookies.KeychainResult { ok: true, password: "   ", error: "" },
+            brave: bloodybird.lib.cookies.KeychainResult { ok: true, password: "   ", error: "" },
+        },
+    }
+}
+
+priv fn chrome_profile_for(mode: u8, brave: bool) -> Option<str> {
+    match mode {
+        1u8 => .Some("Profile 1"),
+        2u8 => if brave { .Some("/custom/BraveSoftware/Brave-Browser/Profile") } else { .Some("/custom/profile") },
+        _ => .None,
+    }
+}
+
+priv fn firefox_profile_for(mode: u8) -> Option<str> {
+    match mode {
+        1u8 => .Some("named.profile"),
+        2u8 => .Some("/custom/firefox"),
+        _ => .None,
+    }
+}
+
+priv fn run_safari(db_state: u8) -> (bloodybird.lib.cookies.BrowserCookieResult, bloodybird.lib.cookies.CookieExtractionResult) {
+    let bytes: Vec<u8> = safari_fixture(db_state)
+    let cookies: Vec<bloodybird.lib.cookies.BrowserCookie> = bloodybird.lib.cookies.parse_binary_cookies(bytes.view_of())
+    let provider: bloodybird.lib.cookies.BrowserCookieResult = if cookies.len() > 0 {
+        bloodybird.lib.cookies.BrowserCookieResult { cookies, warnings: [] }
+    } else {
+        bloodybird.lib.cookies.BrowserCookieResult { cookies: [], warnings: ["Safari cookies database not found or unreadable."] }
+    }
+    let resolved = bloodybird.lib.cookies.read_twitter_cookies_from_browser_pure(
+        bloodybird.lib.config.CookieSource.Safari, .None, .None, provider.clone(),
+    )
+    (provider, resolved)
+}
+
+priv fn run_chrome(s: BrowserCookieState) -> (bloodybird.lib.cookies.BrowserCookieResult, bloodybird.lib.cookies.CookieExtractionResult) {
+    let root: str = if s.brave {
+        "/home/u/Library/Application Support/BraveSoftware/Brave-Browser"
+    } else {
+        "/home/u/Library/Application Support/Google/Chrome"
+    }
+    let profile: Option<str> = chrome_profile_for(s.profile_mode, s.brave)
+    let expected: str = match s.profile_mode {
+        0u8 => std.path.join(std.path.join(root.clone(), "Default"), "Cookies"),
+        1u8 => std.path.join(std.path.join(root.clone(), "Profile 1"), "Cookies"),
+        _ => match profile.clone() {
+            .Some(p) => std.path.join(p, "Cookies"),
+            .None => "/custom/profile/Cookies",
+        },
+    }
+    let db_path: Option<str> = bloodybird.lib.cookies.resolve_chrome_cookies_db(
+        "/home/u",
+        "/work",
+        profile.clone(),
+        { p => if s.db_state == 0u8 { false } else { p == expected.clone() } },
+        { _p => false },
+    )
+    let target: bloodybird.lib.cookies.KeychainTarget = match db_path.clone() {
+        .Some(p) => bloodybird.lib.cookies.keychain_target_for_db(p),
+        .None => bloodybird.lib.cookies.KeychainTarget { account: "Chrome", service: "Chrome Safe Storage", label: "Chrome Safe Storage" },
+    }
+    let keychain: bloodybird.lib.cookies.KeychainResult = provide { bloodybird.lib.cookies.KeychainProvider.Fake(fake_keychain_for(s.keychain_state)) } {
+        bloodybird.lib.cookies.read_keychain_first(target.account.clone(), [target.service.clone()], 3000, target.label.clone())
+    }
+    let rows: Vec<bloodybird.lib.cookies.ChromeRow> = chrome_rows_for(s.rows_mode, s.brave)
+    let meta_version: i64 = if s.rows_mode == 9u8 { 24 } else { 23 }
+    let rows_error: Option<str> = if s.db_state == 2u8 {
+        .Some("bsqlite failed reading Chrome cookies (requires modern Chromium, e.g. Chrome >= 100): boom")
+    } else {
+        .None
+    }
+    let provider: bloodybird.lib.cookies.BrowserCookieResult = bloodybird.lib.cookies.extract_chrome_with(
+        db_path, keychain, meta_version, rows, rows_error, 1_700_000_000,
+    )
+    let resolved = bloodybird.lib.cookies.read_twitter_cookies_from_browser_pure(
+        bloodybird.lib.config.CookieSource.Chrome, profile, .None, provider.clone(),
+    )
+    (provider, resolved)
+}
+
+priv fn run_firefox(s: BrowserCookieState) -> (bloodybird.lib.cookies.BrowserCookieResult, bloodybird.lib.cookies.CookieExtractionResult) {
+    let root: str = "/home/u/Library/Application Support/Firefox/Profiles"
+    let profile: Option<str> = firefox_profile_for(s.profile_mode)
+    let expected: str = match s.profile_mode {
+        0u8 => std.path.join(std.path.join(root.clone(), "abc.default-release"), "cookies.sqlite"),
+        1u8 => std.path.join(std.path.join(root.clone(), "named.profile"), "cookies.sqlite"),
+        _ => "/custom/firefox/cookies.sqlite",
+    }
+    let db_path: Option<str> = bloodybird.lib.cookies.resolve_firefox_cookies_db(
+        "/home/u",
+        profile.clone(),
+        { p => if s.db_state == 0u8 { false } else { p == expected.clone() || p == root.clone() } },
+        { p => if p == root.clone() { ["abc.default-release"] } else { [] } },
+    )
+    let rows: Vec<bloodybird.lib.cookies.FirefoxRow> = firefox_rows_for(s.rows_mode)
+    let rows_error: Option<str> = if s.db_state == 2u8 {
+        .Some("bsqlite failed reading Firefox cookies: boom")
+    } else {
+        .None
+    }
+    let provider: bloodybird.lib.cookies.BrowserCookieResult = bloodybird.lib.cookies.extract_firefox_with(
+        db_path, rows, rows_error, 1_700_000_000,
+    )
+    let resolved = bloodybird.lib.cookies.read_twitter_cookies_from_browser_pure(
+        bloodybird.lib.config.CookieSource.Firefox, .None, profile, provider.clone(),
+    )
+    (provider, resolved)
+}
+
+impl verify.Sut<BrowserCookieState, BrowserCookieAct> for BrowserCookieSut {
+    fn reset(mut sut: Self) {
+        sut.state = initial_state()
+        sut.provider = .None
+        sut.resolved = .None
+    }
+
+    fn apply(mut sut: Self, a: BrowserCookieAct) fails { verify.Refused } {
+        match a {
+            BrowserCookieAct.SetSource { source } => {
+                if sut.state.extracted || source > 2u8 { fail verify.Refused {} }
+                sut.state = fresh_for_source(source)
+                sut.provider = .None
+                sut.resolved = .None
+            },
+            BrowserCookieAct.SetProfile { mode } => {
+                if sut.state.extracted || sut.state.source == 0u8 || mode > 2u8 { fail verify.Refused {} }
+                sut.state = BrowserCookieState { profile_mode: mode, ..sut.state }
+            },
+            BrowserCookieAct.SetDb { state } => {
+                if sut.state.extracted || state > 2u8 { fail verify.Refused {} }
+                sut.state = BrowserCookieState { db_state: state, ..sut.state }
+            },
+            BrowserCookieAct.SetKeychain { state } => {
+                if sut.state.extracted || sut.state.source != 1u8 || state > 2u8 { fail verify.Refused {} }
+                sut.state = BrowserCookieState { keychain_state: state, ..sut.state }
+            },
+            BrowserCookieAct.SetRows { mode } => {
+                if sut.state.extracted || sut.state.source == 0u8 || mode > 9u8 { fail verify.Refused {} }
+                sut.state = BrowserCookieState { rows_mode: mode, ..sut.state }
+            },
+            BrowserCookieAct.SetBrave { brave } => {
+                if sut.state.extracted || sut.state.source != 1u8 { fail verify.Refused {} }
+                sut.state = BrowserCookieState { brave, ..sut.state }
+            },
+            BrowserCookieAct.Extract => {
+                if sut.state.extracted { fail verify.Refused {} }
+                let provider: bloodybird.lib.cookies.BrowserCookieResult = bloodybird.lib.cookies.BrowserCookieResult {}
+                let resolved: bloodybird.lib.cookies.CookieExtractionResult = bloodybird.lib.cookies.CookieExtractionResult { cookies: bloodybird.lib.cookies.TwitterCookies {}, warnings: [] }
+                if sut.state.source == 0u8 {
+                    let pair = run_safari(sut.state.db_state)
+                    provider = pair.0
+                    resolved = pair.1
+                } else if sut.state.source == 1u8 {
+                    let pair = run_chrome(sut.state)
+                    provider = pair.0
+                    resolved = pair.1
+                } else {
+                    let pair = run_firefox(sut.state)
+                    provider = pair.0
+                    resolved = pair.1
+                }
+                sut.provider = .Some(provider)
+                sut.resolved = .Some(resolved)
+                sut.state = BrowserCookieState { extracted: true, ..sut.state }
+            },
+        }
+    }
+
+    fn observe(sut: Self) -> BrowserCookieState {
+        match sut.resolved {
+            .None => sut.state,
+            .Some(res) => {
+                let auth: bool = match res.cookies.auth_token.clone() { .Some(v) => v.len() > 0, .None => false }
+                let ct0: bool = match res.cookies.ct0.clone() { .Some(v) => v.len() > 0, .None => false }
+                let cookies: u8 = if auth && ct0 { 3u8 } else if auth { 1u8 } else if ct0 { 2u8 } else { 0u8 }
+                let provider_cookies: Vec<bloodybird.lib.cookies.BrowserCookie> = match sut.provider.clone() {
+                    .Some(p) => p.cookies,
+                    .None => [],
+                }
+                let auth_domain: u8 = domain_code(provider_cookies.clone(), "auth_token", res.cookies.auth_token.clone())
+                let ct0_domain: u8 = domain_code(provider_cookies, "ct0", res.cookies.ct0.clone())
+                let warnings: u8 = warning_bits(res.warnings.clone())
+                let resolved: bool = auth && ct0
+                let source_label: u8 = source_label_code(res.cookies.source.clone())
+                let cookie_header: bool = res.cookies.cookie_header is .Some(_)
+                BrowserCookieState {
+                    extracted: true,
+                    cookies,
+                    auth_domain,
+                    ct0_domain,
+                    warnings,
+                    resolved,
+                    source_label,
+                    cookie_header,
+                    ..sut.state
+                }
+            },
+        }
+    }
+}
+
+priv fn domain_code(cookies: Vec<bloodybird.lib.cookies.BrowserCookie>, name: str, value: Option<str>) -> u8 {
+    let v: str = match value {
+        .Some(x) => x,
+        .None => return 0,
+    }
+    if v.len() == 0 {
+        return 0
+    }
+    for i in 0..cookies.len() {
+        if cookies[i].name == name && cookies[i].value == v {
+            match cookies[i].domain.clone() {
+                .Some(d) => {
+                    if d.ends_with("x.com") {
+                        return 1
+                    }
+                    if d.ends_with("twitter.com") {
+                        return 2
+                    }
+                    return 3
+                },
+                .None => return 3,
+            }
+        }
+    }
+    0
+}
+
+priv fn warning_bits(warnings: Vec<str>) -> u8 {
+    let bits: u8 = 0u8
+    for i in 0..warnings.len() {
+        let w: str = warnings[i].clone()
+        if w.contains("cookies database not found") || w.contains("Safari cookies database not found") {
+            bits = bits | 1u8
+        }
+        if w.contains("Failed to read macOS Keychain") {
+            bits = bits | 2u8
+        }
+        if w.contains("returned an empty") {
+            bits = bits | 4u8
+        }
+        if w.contains("failed reading Chrome cookies") || w.contains("failed reading Firefox cookies") {
+            bits = bits | 8u8
+        }
+        if w.contains("unsupported type") {
+            bits = bits | 16u8
+        }
+        if w.contains("No Twitter cookies found") {
+            bits = bits | 32u8
+        }
+    }
+    bits
+}
+
+priv fn source_label_code(source: Option<str>) -> u8 {
+    match source {
+        .None => 0,
+        .Some(s) => {
+            if s == "Safari" {
+                1
+            } else if s == "Chrome default profile" {
+                2
+            } else if s.starts_with("Chrome profile") {
+                3
+            } else if s == "Firefox default profile" {
+                4
+            } else if s.starts_with("Firefox profile") {
+                5
+            } else {
+                0
+            }
+        },
+    }
+}
+
+/// Deliberately broken SUT: `bug` 1 drops the db-missing warning, 2 swaps pick preference,
+/// 3 skips decryption.
+pub struct BrokenBrowserCookieSut {
+    pub inner: BrowserCookieSut,
+    pub bug: u8,
+}
+
+impl verify.Sut<BrowserCookieState, BrowserCookieAct> for BrokenBrowserCookieSut {
+    fn reset(mut sut: Self) {
+        sut.inner.reset()
+    }
+
+    fn apply(mut sut: Self, a: BrowserCookieAct) fails { verify.Refused } {
+        sut.inner.apply(a)?
+    }
+
+    fn observe(sut: Self) -> BrowserCookieState {
+        let s: BrowserCookieState = sut.inner.clone().observe()
+        if sut.bug == 1 && s.extracted && s.db_state == 0u8 {
+            return BrowserCookieState { warnings: s.warnings & 0xfeu8, ..s }
+        }
+        if sut.bug == 2 && s.extracted && s.rows_mode == 3u8 && s.cookies == 3u8 {
+            return BrowserCookieState { auth_domain: s.ct0_domain, ct0_domain: s.auth_domain, ..s }
+        }
+        if sut.bug == 3 && s.extracted && s.source == 1u8 && s.db_state == 1u8 && s.keychain_state == 0u8 && (s.rows_mode == 4u8 || s.rows_mode == 5u8 || s.rows_mode == 9u8) {
+            return BrowserCookieState { cookies: 0, auth_domain: 0, ct0_domain: 0, resolved: false, source_label: 0, cookie_header: false, warnings: 32u8, ..s }
+        }
+        s
+    }
+}

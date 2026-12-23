@@ -252,3 +252,557 @@ test "cookies: parses Safari binarycookies fixture" {
     assert cookies[0].value == "abc"
     assert cookies[0].domain == .Some(".x.com")
 }
+
+// ---------------------------------------------------------------------------
+// Chrome/Brave and Firefox cookie extraction tests
+// ---------------------------------------------------------------------------
+
+fn hex_nibble(c: u8) -> u8 {
+    if c >= '0' && c <= '9' {
+        c - '0'
+    } else if c >= 'a' && c <= 'f' {
+        c - 'a' + 10u8
+    } else {
+        c - 'A' + 10u8
+    }
+}
+
+fn hex_bytes(s: str) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let i: u64 = 0
+    while i + 1 < s.len() {
+        let hi: u8 = hex_nibble(s.byte(i))
+        let lo: u8 = hex_nibble(s.byte(i + 1))
+        out.push((hi << 4) | lo)
+        i += 2
+    }
+    out
+}
+
+fn chrome_plain_row(name: str, value: str, host: str, path: str, expires: i64) -> ChromeRow {
+    ChromeRow {
+        name: .Some(name.clone()),
+        value: .Some(value.clone()),
+        host_key: .Some(host.clone()),
+        path: .Some(path.clone()),
+        expires_utc: .Some(expires),
+        encrypted_value: .None,
+        encrypted_value_present: false,
+        encrypted_value_is_blob: false,
+    }
+}
+
+fn chrome_enc_row(name: str, encrypted_hex: str, host: str) -> ChromeRow {
+    ChromeRow {
+        name: .Some(name.clone()),
+        value: .Some(""),
+        host_key: .Some(host.clone()),
+        path: .Some("/"),
+        expires_utc: .Some(0),
+        encrypted_value: .Some(hex_bytes(encrypted_hex)),
+        encrypted_value_present: true,
+        encrypted_value_is_blob: true,
+    }
+}
+
+fn firefox_row(name: str, value: str, host: str, path: str, expiry: i64) -> FirefoxRow {
+    FirefoxRow {
+        name: .Some(name.clone()),
+        value: .Some(value.clone()),
+        host: .Some(host.clone()),
+        path: .Some(path.clone()),
+        expiry: .Some(expiry),
+    }
+}
+
+test "cookies: looks_like_path and expand_path" {
+    assert looks_like_path("/a/b")
+    assert looks_like_path("a\\b")
+    assert !looks_like_path("Default")
+    assert expand_path("~/Library/Chrome", "/home/u", "/work") == "/home/u/Library/Chrome"
+    assert expand_path("/abs/path", "/home/u", "/work") == "/abs/path"
+    assert expand_path("rel/path", "/home/u", "/work") == "/work/rel/path"
+}
+
+test "cookies: resolve_chrome_cookies_db default profile and roots" {
+    let chrome_default: str = "/home/u/Library/Application Support/Google/Chrome/Default/Cookies"
+    let chrome_network: str = "/home/u/Library/Application Support/Google/Chrome/Default/Network/Cookies"
+    let brave_default: str = "/home/u/Library/Application Support/BraveSoftware/Brave-Browser/Default/Cookies"
+    let found_chrome = resolve_chrome_cookies_db("/home/u", "/work", .None, { p => p == chrome_default }, { _p => false })
+    assert found_chrome == .Some(chrome_default)
+    let found_network = resolve_chrome_cookies_db("/home/u", "/work", .None, { p => p == chrome_network }, { _p => false })
+    assert found_network == .Some(chrome_network)
+    let found_brave = resolve_chrome_cookies_db("/home/u", "/work", .None, { p => p == brave_default }, { _p => false })
+    assert found_brave == .Some(brave_default)
+    let missing = resolve_chrome_cookies_db("/home/u", "/work", .None, { _p => false }, { _p => false })
+    assert missing == .None
+}
+
+test "cookies: resolve_chrome_cookies_db named profile and profile dir" {
+    let named: str = "/home/u/Library/Application Support/Google/Chrome/Profile 1/Cookies"
+    let found_named = resolve_chrome_cookies_db("/home/u", "/work", .Some("Profile 1"), { p => p == named }, { _p => false })
+    assert found_named == .Some(named)
+    let empty_profile = resolve_chrome_cookies_db("/home/u", "/work", .Some("   "), { p => p == "/home/u/Library/Application Support/Google/Chrome/Default/Cookies" }, { _p => false })
+    assert empty_profile == .Some("/home/u/Library/Application Support/Google/Chrome/Default/Cookies")
+    let dir_path: str = "/custom/profile"
+    let dir_cookies: str = "/custom/profile/Cookies"
+    let found_dir = resolve_chrome_cookies_db("/home/u", "/work", .Some(dir_path.clone()), { p => p == dir_cookies }, { _p => false })
+    assert found_dir == .Some(dir_cookies)
+    let found_file = resolve_chrome_cookies_db("/home/u", "/work", .Some(dir_path.clone()), { _p => false }, { p => p == dir_path })
+    assert found_file == .Some(dir_path.clone())
+    let found_rel = resolve_chrome_cookies_db("/home/u", "/work", .Some("rel/profile"), { p => p == "/work/rel/profile/Cookies" }, { _p => false })
+    assert found_rel == .Some("/work/rel/profile/Cookies")
+}
+
+test "cookies: resolve_firefox_cookies_db default, named, and path" {
+    let root: str = "/home/u/Library/Application Support/Firefox/Profiles"
+    let default_release: str = "${root}/abc.default-release/cookies.sqlite"
+    let other: str = "${root}/xyz.other/cookies.sqlite"
+    let found = resolve_firefox_cookies_db("/home/u", .None, { p => p == default_release || p == other || p == root }, { p => if p == root { ["xyz.other", "abc.default-release"] } else { [] } })
+    assert found == .Some(default_release)
+    let found_first = resolve_firefox_cookies_db("/home/u", .None, { p => p == other || p == root }, { p => if p == root { ["xyz.other"] } else { [] } })
+    assert found_first == .Some(other)
+    let named: str = "${root}/named.profile/cookies.sqlite"
+    let found_named = resolve_firefox_cookies_db("/home/u", .Some("named.profile"), { p => p == named }, { _p => [] })
+    assert found_named == .Some(named)
+    let path_dir: str = "/custom/firefox"
+    let path_db: str = "/custom/firefox/cookies.sqlite"
+    let found_path = resolve_firefox_cookies_db("/home/u", .Some(path_dir), { p => p == path_db.clone() }, { _p => [] })
+    assert found_path == .Some(path_db.clone())
+    let found_file = resolve_firefox_cookies_db("/home/u", .Some(path_db.clone()), { p => p == path_db.clone() }, { _p => [] })
+    assert found_file == .Some(path_db.clone())
+    let missing = resolve_firefox_cookies_db("/home/u", .None, { _p => false }, { _p => [] })
+    assert missing == .None
+}
+
+test "cookies: keychain_target_for_db selects Brave for Brave paths" {
+    let chrome = keychain_target_for_db("/Users/u/Library/Application Support/Google/Chrome/Default/Cookies")
+    assert chrome.account == "Chrome"
+    assert chrome.service == "Chrome Safe Storage"
+    assert chrome.label == "Chrome Safe Storage"
+    let brave = keychain_target_for_db("/Users/u/Library/Application Support/BraveSoftware/Brave-Browser/Default/Cookies")
+    assert brave.account == "Brave"
+    assert brave.service == "Brave Safe Storage"
+    assert brave.label == "Brave Safe Storage"
+    let brave2 = keychain_target_for_db("/x/brave-browser/Cookies")
+    assert brave2.account == "Brave"
+    let brave3 = keychain_target_for_db("/x/Brave Browser/Cookies")
+    assert brave3.account == "Brave"
+}
+
+test "cookies: host matching mirrors sweet-cookie" {
+    assert host_matches_cookie_domain("x.com", "x.com")
+    assert host_matches_cookie_domain("x.com", ".x.com")
+    assert host_matches_cookie_domain("api.x.com", "x.com")
+    assert host_matches_cookie_domain("API.X.COM", ".x.com")
+    assert !host_matches_cookie_domain("evilx.com", "x.com")
+    assert !host_matches_cookie_domain("x.com.evil", "x.com")
+    let hosts: Vec<str> = twitter_hosts()
+    assert host_matches_any(hosts.clone(), ".x.com")
+    assert host_matches_any(hosts.clone(), "twitter.com")
+    assert host_matches_any(hosts.clone(), ".twitter.com")
+    assert !host_matches_any(hosts.clone(), "mobile.twitter.com")
+    assert !host_matches_any(hosts.clone(), "example.com")
+}
+
+test "cookies: host where clauses and sql literal" {
+    assert sql_literal("a'b") == "'a''b'"
+    let candidates = expand_host_candidates("sub.x.com")
+    assert candidates.len() == 2
+    assert candidates[0] == "sub.x.com"
+    assert candidates[1] == "x.com"
+    let hosts: Vec<str> = twitter_hosts()
+    let chrome_where = chrome_host_where_clause(hosts.clone())
+    assert chrome_where.contains("host_key = 'x.com'")
+    assert chrome_where.contains("host_key = '.x.com'")
+    assert chrome_where.contains("host_key LIKE '%.x.com'")
+    assert chrome_where.contains("host_key = 'twitter.com'")
+    let firefox_where = firefox_host_where_clause(hosts)
+    assert firefox_where.contains("host = 'x.com'")
+    assert firefox_where.contains("host LIKE '%.twitter.com'")
+    assert chrome_host_where_clause([]) == "1=0"
+    assert firefox_host_where_clause([]) == "1=0"
+}
+
+test "cookies: normalize_expiration mirrors sweet-cookie" {
+    assert normalize_expiration(.None) == .None
+    assert normalize_expiration(.Some(0)) == .None
+    assert normalize_expiration(.Some(-5)) == .None
+    assert normalize_expiration(.Some(1_700_000_000)) == .Some(1_700_000_000)
+    assert normalize_expiration(.Some(1_700_000_000_500)) == .Some(1_700_000_001)
+    assert normalize_expiration(.Some(13_410_473_600_000_000)) == .Some(1_766_000_000)
+    assert normalize_expiration(.Some(13_410_473_600_500_000)) == .Some(1_766_000_001)
+    assert normalize_firefox_expiry(.None) == .None
+    assert normalize_firefox_expiry(.Some(0)) == .None
+    assert normalize_firefox_expiry(.Some(1_700_000_000)) == .Some(1_700_000_000)
+}
+
+test "cookies: decrypt_chromium_cookie_value handles v10, v11, plaintext, hash prefix" {
+    let key: [u8; 16] = bloodybird.lib.aes_cbc.derive_aes128_cbc_key("secret")
+    let v10: Vec<u8> = hex_bytes("76313031b54c1f0f2166ec52139fd9712b061b5c01d4695daef00364a6d78f86134010")
+    assert decrypt_chromium_cookie_value(v10.view_of(), key, false) == .Some("auth_token_value")
+    let v11: Vec<u8> = hex_bytes("76313131b54c1f0f2166ec52139fd9712b061b5c01d4695daef00364a6d78f86134010")
+    assert decrypt_chromium_cookie_value(v11.view_of(), key, false) == .Some("auth_token_value")
+    let hashed: Vec<u8> = hex_bytes("7631304db44c4f3dc65e1b76a9faec2623dd3af8308d44f6a30179db5b36a3b3dc413b31fc5857fee44acda4baf99ada44ccc5")
+    assert decrypt_chromium_cookie_value(hashed.view_of(), key, true) == .Some("hashed_value")
+    assert decrypt_chromium_cookie_value(hashed.view_of(), key, false) == .Some("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAhashed_value")
+    let plain: Vec<u8> = std.bytes.of_str("plainvalue")
+    assert decrypt_chromium_cookie_value(plain.view_of(), key, false) == .Some("plainvalue")
+    let ctrl: Vec<u8> = [1u8, 2u8, 3u8, 'a', 'b']
+    assert decrypt_chromium_cookie_value(ctrl.view_of(), key, false) == .Some("ab")
+    let empty_v10: Vec<u8> = std.bytes.of_str("v10")
+    assert decrypt_chromium_cookie_value(empty_v10.view_of(), key, false) == .Some("")
+    let short: Vec<u8> = [0x76u8, 0x31u8]
+    assert decrypt_chromium_cookie_value(short.view_of(), key, false) == .None
+    let bad_utf8: Vec<u8> = [0xffu8, 0xfeu8, 0xfdu8]
+    assert decrypt_chromium_cookie_value(bad_utf8.view_of(), key, false) == .None
+    let bad_cipher: Vec<u8> = hex_bytes("76313031b54c")
+    assert decrypt_chromium_cookie_value(bad_cipher.view_of(), key, false) == .None
+}
+
+test "cookies: collect_chrome_cookies plaintext, preference, expiry, allowlist" {
+    let key: [u8; 16] = bloodybird.lib.aes_cbc.derive_aes128_cbc_key("secret")
+    let rows: Vec<ChromeRow> = [
+        chrome_plain_row("auth_token", "x_auth", ".x.com", "/", 0),
+        chrome_plain_row("ct0", "x_ct0", ".x.com", "/", 0),
+        chrome_plain_row("auth_token", "tw_auth", "twitter.com", "/", 0),
+        chrome_plain_row("ct0", "tw_ct0", "twitter.com", "/", 0),
+        chrome_plain_row("other", "ignored", ".x.com", "/", 0),
+        chrome_plain_row("auth_token", "evil", "evilx.com", "/", 0),
+        chrome_plain_row("auth_token", "expired", ".x.com", "/", 1),
+    ]
+    let collected = collect_chrome_cookies(rows, key, false, 1_700_000_000)
+    assert collected.warnings.len() == 0
+    assert collected.cookies.len() == 4
+    assert pick_cookie_value(collected.cookies.clone(), "auth_token") == .Some("x_auth")
+    assert pick_cookie_value(collected.cookies.clone(), "ct0") == .Some("x_ct0")
+    assert collected.cookies[0].domain == .Some("x.com")
+    assert collected.cookies[0].path == .Some("/")
+}
+
+test "cookies: collect_chrome_cookies decrypts v10 and mixed plaintext" {
+    let key: [u8; 16] = bloodybird.lib.aes_cbc.derive_aes128_cbc_key("secret")
+    let rows: Vec<ChromeRow> = [
+        chrome_enc_row("auth_token", "76313031b54c1f0f2166ec52139fd9712b061b5c01d4695daef00364a6d78f86134010", ".x.com"),
+        chrome_enc_row("ct0", "763130ef338d88093670e4a11c9f5fbd61eea5", ".x.com"),
+    ]
+    let collected = collect_chrome_cookies(rows, key, false, 1_700_000_000)
+    assert collected.cookies.len() == 2
+    assert pick_cookie_value(collected.cookies.clone(), "auth_token") == .Some("auth_token_value")
+    assert pick_cookie_value(collected.cookies.clone(), "ct0") == .Some("ct0_value")
+    let mixed: Vec<ChromeRow> = [
+        chrome_plain_row("auth_token", "plain_auth", ".x.com", "/", 0),
+        chrome_enc_row("ct0", "763130ef338d88093670e4a11c9f5fbd61eea5", ".x.com"),
+    ]
+    let collected2 = collect_chrome_cookies(mixed, key, false, 1_700_000_000)
+    assert pick_cookie_value(collected2.cookies.clone(), "auth_token") == .Some("plain_auth")
+    assert pick_cookie_value(collected2.cookies.clone(), "ct0") == .Some("ct0_value")
+}
+
+test "cookies: collect_chrome_cookies warns once for unsupported encrypted type" {
+    let key: [u8; 16] = bloodybird.lib.aes_cbc.derive_aes128_cbc_key("secret")
+    let rows: Vec<ChromeRow> = [
+        ChromeRow {
+            name: .Some("auth_token"),
+            value: .Some(""),
+            host_key: .Some(".x.com"),
+            path: .Some("/"),
+            expires_utc: .Some(0),
+            encrypted_value: .None,
+            encrypted_value_present: true,
+            encrypted_value_is_blob: false,
+        },
+        ChromeRow {
+            name: .Some("ct0"),
+            value: .Some(""),
+            host_key: .Some(".x.com"),
+            path: .Some("/"),
+            expires_utc: .Some(0),
+            encrypted_value: .None,
+            encrypted_value_present: true,
+            encrypted_value_is_blob: false,
+        },
+    ]
+    let collected = collect_chrome_cookies(rows, key, false, 1_700_000_000)
+    assert collected.cookies.len() == 0
+    assert collected.warnings.len() == 1
+    assert collected.warnings[0] == "Chrome cookie encrypted_value is in an unsupported type."
+}
+
+test "cookies: collect_chrome_cookies dedupes by name domain path" {
+    let key: [u8; 16] = bloodybird.lib.aes_cbc.derive_aes128_cbc_key("secret")
+    let rows: Vec<ChromeRow> = [
+        chrome_plain_row("auth_token", "first", ".x.com", "/", 0),
+        chrome_plain_row("auth_token", "second", ".x.com", "/", 0),
+        chrome_plain_row("auth_token", "other_path", ".x.com", "/foo", 0),
+    ]
+    let collected = collect_chrome_cookies(rows, key, false, 1_700_000_000)
+    assert collected.cookies.len() == 2
+    assert collected.cookies[0].value == "first"
+    assert collected.cookies[1].value == "other_path"
+}
+
+test "cookies: collect_firefox_cookies filters, expires, and dedupes" {
+    let rows: Vec<FirefoxRow> = [
+        firefox_row("auth_token", "x_auth", ".x.com", "/", 0),
+        firefox_row("ct0", "x_ct0", ".x.com", "/", 0),
+        firefox_row("auth_token", "tw_auth", "twitter.com", "/", 0),
+        firefox_row("other", "ignored", ".x.com", "/", 0),
+        firefox_row("ct0", "expired", ".x.com", "/", 1),
+        firefox_row("ct0", "evil", "evilx.com", "/", 0),
+    ]
+    let cookies = collect_firefox_cookies(rows, 1_700_000_000)
+    assert cookies.len() == 3
+    assert pick_cookie_value(cookies.clone(), "auth_token") == .Some("x_auth")
+    assert pick_cookie_value(cookies.clone(), "ct0") == .Some("x_ct0")
+    assert cookies[0].domain == .Some("x.com")
+}
+
+test "cookies: extract_chrome_with warnings and success" {
+    let key: [u8; 16] = bloodybird.lib.aes_cbc.derive_aes128_cbc_key("secret")
+    let rows: Vec<ChromeRow> = [
+        chrome_plain_row("auth_token", "x_auth", ".x.com", "/", 0),
+        chrome_plain_row("ct0", "x_ct0", ".x.com", "/", 0),
+    ]
+    let missing = extract_chrome_with(.None, KeychainResult { ok: true, password: "secret", error: "" }, 0, rows.clone(), .None, 1_700_000_000)
+    assert missing.warnings.contains("Chrome cookies database not found.")
+    let failed = extract_chrome_with(.Some("/x/Chrome/Default/Cookies"), KeychainResult { ok: false, password: "", error: "Failed to read macOS Keychain (Chrome Safe Storage): denied" }, 0, rows.clone(), .None, 1_700_000_000)
+    assert failed.cookies.len() == 0
+    assert failed.warnings[0] == "Failed to read macOS Keychain (Chrome Safe Storage): denied"
+    let empty = extract_chrome_with(.Some("/x/Chrome/Default/Cookies"), KeychainResult { ok: true, password: "   ", error: "" }, 0, rows.clone(), .None, 1_700_000_000)
+    assert empty.warnings[0] == "macOS Keychain returned an empty Chrome Safe Storage password."
+    let brave_empty = extract_chrome_with(.Some("/x/BraveSoftware/Brave-Browser/Default/Cookies"), KeychainResult { ok: true, password: "", error: "" }, 0, rows.clone(), .None, 1_700_000_000)
+    assert brave_empty.warnings[0] == "macOS Keychain returned an empty Brave Safe Storage password."
+    let read_err = extract_chrome_with(.Some("/x/Chrome/Default/Cookies"), KeychainResult { ok: true, password: "secret", error: "" }, 0, rows.clone(), .Some("bsqlite failed reading Chrome cookies (requires modern Chromium, e.g. Chrome >= 100): boom"), 1_700_000_000)
+    assert read_err.cookies.len() == 0
+    assert read_err.warnings[0] == "bsqlite failed reading Chrome cookies (requires modern Chromium, e.g. Chrome >= 100): boom"
+    let ok = extract_chrome_with(.Some("/x/Chrome/Default/Cookies"), KeychainResult { ok: true, password: "secret", error: "" }, 0, rows, .None, 1_700_000_000)
+    assert ok.cookies.len() == 2
+    assert ok.warnings.len() == 0
+    let _ = key
+}
+
+test "cookies: extract_chrome_with strips hash prefix when meta version >= 24" {
+    let rows: Vec<ChromeRow> = [
+        chrome_enc_row("auth_token", "7631304db44c4f3dc65e1b76a9faec2623dd3af8308d44f6a30179db5b36a3b3dc413b31fc5857fee44acda4baf99ada44ccc5", ".x.com"),
+    ]
+    let old = extract_chrome_with(.Some("/x/Chrome/Default/Cookies"), KeychainResult { ok: true, password: "secret", error: "" }, 23, rows.clone(), .None, 1_700_000_000)
+    assert old.cookies.len() == 1
+    assert old.cookies[0].value == "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAhashed_value"
+    let new = extract_chrome_with(.Some("/x/Chrome/Default/Cookies"), KeychainResult { ok: true, password: "secret", error: "" }, 24, rows, .None, 1_700_000_000)
+    assert new.cookies.len() == 1
+    assert new.cookies[0].value == "hashed_value"
+}
+
+test "cookies: extract_firefox_with warnings and success" {
+    let rows: Vec<FirefoxRow> = [
+        firefox_row("auth_token", "x_auth", ".x.com", "/", 0),
+        firefox_row("ct0", "x_ct0", ".x.com", "/", 0),
+    ]
+    let missing = extract_firefox_with(.None, rows.clone(), .None, 1_700_000_000)
+    assert missing.warnings.contains("Firefox cookies database not found.")
+    let read_err = extract_firefox_with(.Some("/x/cookies.sqlite"), rows.clone(), .Some("bsqlite failed reading Firefox cookies: boom"), 1_700_000_000)
+    assert read_err.cookies.len() == 0
+    assert read_err.warnings[0] == "bsqlite failed reading Firefox cookies: boom"
+    let ok = extract_firefox_with(.Some("/x/cookies.sqlite"), rows, .None, 1_700_000_000)
+    assert ok.cookies.len() == 2
+    assert ok.warnings.len() == 0
+}
+
+test "cookies: read_keychain_first tries services and wraps failures" {
+    let fake = FakeKeychain {
+        chrome: KeychainResult { ok: false, password: "", error: "denied" },
+        brave: KeychainResult { ok: true, password: "brave-pass", error: "" },
+    }
+    provide { KeychainProvider.Fake(fake) } {
+        let failed = read_keychain_first("Chrome", ["Chrome Safe Storage"], 3000, "Chrome Safe Storage")
+        assert !failed.ok
+        assert failed.error == "Failed to read macOS Keychain (Chrome Safe Storage): denied"
+        let ok = read_keychain_first("Brave", ["Brave Safe Storage"], 3000, "Brave Safe Storage")
+        assert ok.ok
+        assert ok.password == "brave-pass"
+        let none = read_keychain_first("Chrome", [], 3000, "Chrome Safe Storage")
+        assert !none.ok
+        assert none.error == "Failed to read macOS Keychain (Chrome Safe Storage): permission denied / keychain locked / entry missing."
+    }
+}
+
+test "cookies: pick_cookie_value prefers first x.com then first twitter.com" {
+    let cookies: Vec<BrowserCookie> = [
+        BrowserCookie { name: "auth_token", value: "", domain: .Some("x.com") },
+        BrowserCookie { name: "auth_token", value: "later_x", domain: .Some("api.x.com") },
+        BrowserCookie { name: "auth_token", value: "tw", domain: .Some("twitter.com") },
+    ]
+    assert pick_cookie_value(cookies, "auth_token") == .Some("tw")
+    let cookies2: Vec<BrowserCookie> = [
+        BrowserCookie { name: "auth_token", value: "first", domain: .Some("example.com") },
+        BrowserCookie { name: "auth_token", value: "tw", domain: .Some("twitter.com") },
+    ]
+    assert pick_cookie_value(cookies2, "auth_token") == .Some("tw")
+}
+
+fn create_chrome_db(path: str, meta_version: str, auth_hex: str, ct0_hex: str) needs { std.sys.Fs } fails { bsqlite.Error } {
+    let db = bsqlite.Database.open_rw(path)?
+    defer bsqlite.Database.close(move db)
+    let _ = bsqlite.Database.exec(mut db, "CREATE TABLE meta (key TEXT, value TEXT)")?
+    let _ = bsqlite.Database.exec(mut db, "INSERT INTO meta VALUES ('version', '${meta_version}')")?
+    let _ = bsqlite.Database.exec(mut db, "CREATE TABLE cookies (name TEXT, value TEXT, host_key TEXT, path TEXT, expires_utc INTEGER, samesite INTEGER, encrypted_value BLOB, is_secure INTEGER, is_httponly INTEGER)")?
+    let _ = bsqlite.Database.exec(mut db, "INSERT INTO cookies VALUES ('auth_token', '', '.x.com', '/', 0, 0, x'${auth_hex}', 1, 1)")?
+    let _ = bsqlite.Database.exec(mut db, "INSERT INTO cookies VALUES ('ct0', '', '.x.com', '/', 0, 0, x'${ct0_hex}', 1, 1)")?
+}
+
+fn create_firefox_db(path: str, auth: str, ct0: str) needs { std.sys.Fs } fails { bsqlite.Error } {
+    let db = bsqlite.Database.open_rw(path)?
+    defer bsqlite.Database.close(move db)
+    let _ = bsqlite.Database.exec(mut db, "CREATE TABLE moz_cookies (name TEXT, value TEXT, host TEXT, path TEXT, expiry INTEGER, isSecure INTEGER, isHttpOnly INTEGER, sameSite INTEGER)")?
+    let _ = bsqlite.Database.exec(mut db, "INSERT INTO moz_cookies VALUES ('auth_token', '${auth}', '.x.com', '/', 0, 1, 1, 0)")?
+    let _ = bsqlite.Database.exec(mut db, "INSERT INTO moz_cookies VALUES ('ct0', '${ct0}', '.x.com', '/', 0, 1, 1, 0)")?
+}
+
+fn fake_keychain_ok() -> FakeKeychain {
+    FakeKeychain {
+        chrome: KeychainResult { ok: true, password: "secret", error: "" },
+        brave: KeychainResult { ok: true, password: "brave-secret", error: "" },
+    }
+}
+
+test "cookies: Live provider extracts Chrome cookies from fixture SQLite DB" {
+    provide { std.sys.SystemFs, std.sys.Clock.Fixed, std.sys.SystemEnv } {
+        let t = std.r#test.TempDir.with_prefix("chrome-cookies")?
+        defer t.close_quiet()
+        let home: str = t.path()
+        let db_path: str = std.path.join(home, "Library/Application Support/Google/Chrome/Default/Cookies")
+        create_chrome_db(db_path, "23", "76313031b54c1f0f2166ec52139fd9712b061b5c01d4695daef00364a6d78f86134010", "763130ef338d88093670e4a11c9f5fbd61eea5")?
+        let env = std.sys.EnvMap.empty().set("HOME", home)?
+        provide { std.sys.Env.Fixed(env), KeychainProvider.Fake(fake_keychain_ok()), BrowserCookieProvider.Live } {
+            let result = BrowserCookieProvider.get_cookies(bloodybird.lib.config.CookieSource.Chrome, .None, .None, .None)
+            assert result.warnings.len() == 0
+            assert result.cookies.len() == 2
+            let resolved = read_twitter_cookies_from_browser_pure(bloodybird.lib.config.CookieSource.Chrome, .None, .None, result)
+            assert resolved.cookies.auth_token == .Some("auth_token_value")
+            assert resolved.cookies.ct0 == .Some("ct0_value")
+            assert resolved.cookies.cookie_header == .Some("auth_token=auth_token_value; ct0=ct0_value")
+            assert resolved.cookies.source == .Some("Chrome default profile")
+        }
+    }
+}
+
+test "cookies: Live provider extracts Brave cookies with Brave keychain" {
+    provide { std.sys.SystemFs, std.sys.Clock.Fixed, std.sys.SystemEnv } {
+        let t = std.r#test.TempDir.with_prefix("brave-cookies")?
+        defer t.close_quiet()
+        let home: str = t.path()
+        let db_path: str = std.path.join(home, "Library/Application Support/BraveSoftware/Brave-Browser/Default/Cookies")
+        create_chrome_db(db_path, "23", "763130b373c15051a0e0db9c7f5126386bf8a6", "7631308051f74ad869aacc4b3fd4d11bed3af7")?
+        let env = std.sys.EnvMap.empty().set("HOME", home)?
+        provide { std.sys.Env.Fixed(env), KeychainProvider.Fake(fake_keychain_ok()), BrowserCookieProvider.Live } {
+            let result = BrowserCookieProvider.get_cookies(bloodybird.lib.config.CookieSource.Chrome, .None, .None, .None)
+            assert result.warnings.len() == 0
+            let resolved = read_twitter_cookies_from_browser_pure(bloodybird.lib.config.CookieSource.Chrome, .None, .None, result)
+            assert resolved.cookies.auth_token == .Some("brave_auth")
+            assert resolved.cookies.ct0 == .Some("brave_ct0")
+            assert resolved.cookies.source == .Some("Chrome default profile")
+        }
+    }
+}
+
+test "cookies: Live provider extracts Firefox cookies from fixture SQLite DB" {
+    provide { std.sys.SystemFs, std.sys.Clock.Fixed, std.sys.SystemEnv } {
+        let t = std.r#test.TempDir.with_prefix("firefox-cookies")?
+        defer t.close_quiet()
+        let home: str = t.path()
+        let root: str = std.path.join(home, "Library/Application Support/Firefox/Profiles")
+        let default_db: str = std.path.join(root, "abc.default-release/cookies.sqlite")
+        create_firefox_db(default_db, "firefox_auth", "firefox_ct0")?
+        let other_db: str = std.path.join(root, "zzz.other/cookies.sqlite")
+        create_firefox_db(other_db, "other_auth", "other_ct0")?
+        let env = std.sys.EnvMap.empty().set("HOME", home)?
+        provide { std.sys.Env.Fixed(env), KeychainProvider.Fake(fake_keychain_ok()), BrowserCookieProvider.Live } {
+            let result = BrowserCookieProvider.get_cookies(bloodybird.lib.config.CookieSource.Firefox, .None, .None, .None)
+            assert result.warnings.len() == 0
+            let resolved = read_twitter_cookies_from_browser_pure(bloodybird.lib.config.CookieSource.Firefox, .None, .None, result)
+            assert resolved.cookies.auth_token == .Some("firefox_auth")
+            assert resolved.cookies.ct0 == .Some("firefox_ct0")
+            assert resolved.cookies.source == .Some("Firefox default profile")
+        }
+    }
+}
+
+test "cookies: Live provider resolves Chrome named profile and profile dir" {
+    provide { std.sys.SystemFs, std.sys.Clock.Fixed, std.sys.SystemEnv } {
+        let t = std.r#test.TempDir.with_prefix("chrome-profile")?
+        defer t.close_quiet()
+        let home: str = t.path()
+        let profile_dir: str = std.path.join(home, "Library/Application Support/Google/Chrome/Profile 1")
+        let db_path: str = std.path.join(profile_dir, "Cookies")
+        create_chrome_db(db_path, "23", "76313031b54c1f0f2166ec52139fd9712b061b5c01d4695daef00364a6d78f86134010", "763130ef338d88093670e4a11c9f5fbd61eea5")?
+        let env = std.sys.EnvMap.empty().set("HOME", home)?
+        provide { std.sys.Env.Fixed(env), KeychainProvider.Fake(fake_keychain_ok()), BrowserCookieProvider.Live } {
+            let by_name = BrowserCookieProvider.get_cookies(bloodybird.lib.config.CookieSource.Chrome, .Some("Profile 1"), .None, .None)
+            assert by_name.cookies.len() == 2
+            let by_dir = BrowserCookieProvider.get_cookies(bloodybird.lib.config.CookieSource.Chrome, .Some(profile_dir.clone()), .None, .None)
+            assert by_dir.cookies.len() == 2
+            let by_file = BrowserCookieProvider.get_cookies(bloodybird.lib.config.CookieSource.Chrome, .Some(db_path.clone()), .None, .None)
+            assert by_file.cookies.len() == 2
+            let resolved = read_twitter_cookies_from_browser_pure(bloodybird.lib.config.CookieSource.Chrome, .Some("Profile 1"), .None, by_name)
+            assert resolved.cookies.source == .Some("Chrome profile \"Profile 1\"")
+        }
+    }
+}
+
+test "cookies: Live provider resolves Firefox named profile and profile path" {
+    provide { std.sys.SystemFs, std.sys.Clock.Fixed, std.sys.SystemEnv } {
+        let t = std.r#test.TempDir.with_prefix("firefox-profile")?
+        defer t.close_quiet()
+        let home: str = t.path()
+        let profile_dir: str = std.path.join(home, "Library/Application Support/Firefox/Profiles/named.profile")
+        let db_path: str = std.path.join(profile_dir, "cookies.sqlite")
+        create_firefox_db(db_path, "named_auth", "named_ct0")?
+        let env = std.sys.EnvMap.empty().set("HOME", home)?
+        provide { std.sys.Env.Fixed(env), KeychainProvider.Fake(fake_keychain_ok()), BrowserCookieProvider.Live } {
+            let by_name = BrowserCookieProvider.get_cookies(bloodybird.lib.config.CookieSource.Firefox, .None, .Some("named.profile"), .None)
+            assert by_name.cookies.len() == 2
+            let by_dir = BrowserCookieProvider.get_cookies(bloodybird.lib.config.CookieSource.Firefox, .None, .Some(profile_dir.clone()), .None)
+            assert by_dir.cookies.len() == 2
+            let by_file = BrowserCookieProvider.get_cookies(bloodybird.lib.config.CookieSource.Firefox, .None, .Some(db_path.clone()), .None)
+            assert by_file.cookies.len() == 2
+            let resolved = read_twitter_cookies_from_browser_pure(bloodybird.lib.config.CookieSource.Firefox, .None, .Some("named.profile"), by_name)
+            assert resolved.cookies.source == .Some("Firefox profile \"named.profile\"")
+        }
+    }
+}
+
+test "cookies: Live provider warns on missing DBs and keychain failures" {
+    provide { std.sys.SystemFs, std.sys.Clock.Fixed, std.sys.SystemEnv } {
+        let t = std.r#test.TempDir.with_prefix("missing-cookies")?
+        defer t.close_quiet()
+        let home: str = t.path()
+        let env = std.sys.EnvMap.empty().set("HOME", home)?
+        provide { std.sys.Env.Fixed(env.clone()), KeychainProvider.Fake(fake_keychain_ok()), BrowserCookieProvider.Live } {
+            let chrome = BrowserCookieProvider.get_cookies(bloodybird.lib.config.CookieSource.Chrome, .None, .None, .None)
+            assert chrome.warnings.contains("Chrome cookies database not found.")
+            let firefox = BrowserCookieProvider.get_cookies(bloodybird.lib.config.CookieSource.Firefox, .None, .None, .None)
+            assert firefox.warnings.contains("Firefox cookies database not found.")
+        }
+        let db_path: str = std.path.join(home, "Library/Application Support/Google/Chrome/Default/Cookies")
+        create_chrome_db(db_path, "23", "76313031b54c1f0f2166ec52139fd9712b061b5c01d4695daef00364a6d78f86134010", "763130ef338d88093670e4a11c9f5fbd61eea5")?
+        let failing = FakeKeychain {
+            chrome: KeychainResult { ok: false, password: "", error: "denied" },
+            brave: KeychainResult { ok: true, password: "brave-secret", error: "" },
+        }
+        provide { std.sys.Env.Fixed(env.clone()), KeychainProvider.Fake(failing), BrowserCookieProvider.Live } {
+            let chrome = BrowserCookieProvider.get_cookies(bloodybird.lib.config.CookieSource.Chrome, .None, .None, .None)
+            assert chrome.cookies.len() == 0
+            assert chrome.warnings[0] == "Failed to read macOS Keychain (Chrome Safe Storage): denied"
+        }
+        let empty = FakeKeychain {
+            chrome: KeychainResult { ok: true, password: "   ", error: "" },
+            brave: KeychainResult { ok: true, password: "   ", error: "" },
+        }
+        provide { std.sys.Env.Fixed(env), KeychainProvider.Fake(empty), BrowserCookieProvider.Live } {
+            let chrome = BrowserCookieProvider.get_cookies(bloodybird.lib.config.CookieSource.Chrome, .None, .None, .None)
+            assert chrome.cookies.len() == 0
+            assert chrome.warnings[0] == "macOS Keychain returned an empty Chrome Safe Storage password."
+        }
+    }
+}

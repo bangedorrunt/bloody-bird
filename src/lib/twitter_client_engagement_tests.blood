@@ -89,3 +89,82 @@ test "engagement: GraphQL and network errors become failures" {
         }
     }
 }
+
+priv fn live_engagement_enabled() -> bool needs { std.sys.Env } {
+    std.sys.Env.var("BIRD_LIVE") == .Some("1")
+}
+
+priv fn live_env_or(name: str, fallback: str) -> str needs { std.sys.Env } {
+    match std.sys.Env.var(name) {
+        .Some(v) => {
+            let t: str = v.trim()
+            if t.len() > 0 { t } else { fallback.clone() }
+        },
+        .None => fallback.clone(),
+    }
+}
+
+priv fn live_is_digits(s: str) -> bool {
+    if s.len() == 0 { return false }
+    for i in 0..s.len() {
+        let b: u8 = s.byte(i)
+        if b < '0' || b > '9' { return false }
+    }
+    true
+}
+
+priv fn live_mutation_ok(res: bloodybird.lib.twitter_client_types.BookmarkMutationResult) -> bool {
+    match res {
+        bloodybird.lib.twitter_client_types.BookmarkMutationResult.Success => true,
+        _ => false,
+    }
+}
+
+test "live: engagement mutations work (opt-in)" {
+    provide { http.Client.Host, bloodybird.lib.transport.Transport.Live, bloodybird.lib.cookies.KeychainProvider.Live, bloodybird.lib.cookies.BrowserCookieProvider.Live } {
+        if !live_engagement_enabled() { return }
+        let engagement_id: str = live_env_or("BIRD_LIVE_ENGAGEMENT_TWEET_ID", "")
+        if engagement_id.len() == 0 { return }
+        if !live_is_digits(engagement_id.clone()) {
+            dbg("Invalid BIRD_LIVE_ENGAGEMENT_TWEET_ID (expected digits)")
+            assert false
+        }
+        let cookie_timeout_raw: u64 = std.num.parse_u64(live_env_or("BIRD_LIVE_COOKIE_TIMEOUT_MS", "30000")) ?? 30_000
+        let timeout_raw: u64 = std.num.parse_u64(live_env_or("BIRD_LIVE_TIMEOUT_MS", "20000")) ?? 20_000
+        let options = bloodybird.lib.cookies.CredentialsOptions {
+            auth_token: .Some(live_env_or("AUTH_TOKEN", live_env_or("TWITTER_AUTH_TOKEN", ""))),
+            ct0: .Some(live_env_or("CT0", live_env_or("TWITTER_CT0", ""))),
+            cookie_timeout_ms: .Some(cookie_timeout_raw.to_f64()),
+        }
+        let creds = bloodybird.lib.cookies.resolve_credentials(options)
+        for i in 0..creds.warnings.len() {
+            dbg(creds.warnings[i].clone())
+        }
+        if creds.cookies.auth_token is .None || creds.cookies.ct0 is .None {
+            dbg("Missing live credentials for engagement test.")
+            assert false
+        }
+        let client_options = bloodybird.lib.twitter_client_types.TwitterClientOptions {
+            cookies: creds.cookies.clone(),
+            timeout_ms: .Some(timeout_raw),
+        }
+        let client = match bloodybird.lib.twitter_client.create_client(client_options) {
+            .Ok(c) => c,
+            .Err(e) => {
+                dbg(e.clone())
+                assert false
+                return
+            },
+        }
+        let mut_client = client
+        let _ = bloodybird.lib.twitter_client_bookmarks.unbookmark(mut mut_client, engagement_id.clone())
+        let _ = unlike(mut mut_client, engagement_id.clone())
+        let _ = unretweet(mut mut_client, engagement_id.clone())
+        assert live_mutation_ok(like(mut mut_client, engagement_id.clone()))
+        assert live_mutation_ok(retweet(mut mut_client, engagement_id.clone()))
+        assert live_mutation_ok(bookmark(mut mut_client, engagement_id.clone()))
+        assert live_mutation_ok(bloodybird.lib.twitter_client_bookmarks.unbookmark(mut mut_client, engagement_id.clone()))
+        assert live_mutation_ok(unlike(mut mut_client, engagement_id.clone()))
+        assert live_mutation_ok(unretweet(mut mut_client, engagement_id))
+    }
+}

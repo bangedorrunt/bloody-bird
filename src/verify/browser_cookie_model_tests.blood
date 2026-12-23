@@ -1,0 +1,136 @@
+namespace bloodybird.verify.browser_cookie_model
+
+test "browser cookie model: exhaustive exploration and conformance" {
+    let model = BrowserCookieModel { bug: 0 }
+    let sp = verify.spec<BrowserCookieModel, BrowserCookieState, BrowserCookieAct>(model)
+    let found = sp.try_explore(.{ name: "browser_cookie", deadlock: false })
+    if found.verdict is verify.Proof.Proved { stats: verify.ProofStats.Graph { states, edges, .. } } {
+        assert states > 0 && edges > 0
+    } else {
+        assert false
+    }
+    let sut = new_sut()
+    let proof = sp.try_conform(found.space, mut sut, .{ name: "browser_cookie" })
+    if proof is verify.Proof.Proved { .. } {
+        assert true
+    } else {
+        assert false
+    }
+}
+
+test "browser cookie model: planted db-missing warning bug is caught" {
+    let mutant = verify.spec<BrowserCookieModel, BrowserCookieState, BrowserCookieAct>(
+        BrowserCookieModel { bug: 1 },
+    )
+    let proof = mutant.try_explore(.{ name: "browser_cookie_mutant_db" }).verdict
+    let verdict = verify.breaks("drop-db-missing-warning", proof, op: .Some("db-missing-warning"), kind: .Some(verify.FailureKind.Custom("db-missing-warning-dropped")))
+    verdict.assert_caught()
+}
+
+test "browser cookie model: planted keychain-failure warning bug is caught" {
+    let mutant = verify.spec<BrowserCookieModel, BrowserCookieState, BrowserCookieAct>(
+        BrowserCookieModel { bug: 2 },
+    )
+    let proof = mutant.try_explore(.{ name: "browser_cookie_mutant_keychain" }).verdict
+    let verdict = verify.breaks("drop-keychain-warning", proof, op: .Some("keychain-fail-warning"), kind: .Some(verify.FailureKind.Custom("keychain-failure-warning-dropped")))
+    verdict.assert_caught()
+}
+
+test "browser cookie model: planted pick-preference bug is caught" {
+    let mutant = verify.spec<BrowserCookieModel, BrowserCookieState, BrowserCookieAct>(
+        BrowserCookieModel { bug: 3 },
+    )
+    let proof = mutant.try_explore(.{ name: "browser_cookie_mutant_pick" }).verdict
+    let verdict = verify.breaks("swap-pick-preference", proof, op: .Some("pick-preference"), kind: .Some(verify.FailureKind.Custom("pick-preference-wrong")))
+    verdict.assert_caught()
+}
+
+test "browser cookie model: planted skip-decrypt bug is caught" {
+    let mutant = verify.spec<BrowserCookieModel, BrowserCookieState, BrowserCookieAct>(
+        BrowserCookieModel { bug: 4 },
+    )
+    let proof = mutant.try_explore(.{ name: "browser_cookie_mutant_decrypt" }).verdict
+    let verdict = verify.breaks("skip-decrypt", proof, op: .Some("decrypt"), kind: .Some(verify.FailureKind.Custom("encrypted-cookies-not-decrypted")))
+    verdict.assert_caught()
+}
+
+test "browser cookie model: planted missing-warning bug is caught" {
+    let mutant = verify.spec<BrowserCookieModel, BrowserCookieState, BrowserCookieAct>(
+        BrowserCookieModel { bug: 5 },
+    )
+    let proof = mutant.try_explore(.{ name: "browser_cookie_mutant_missing" }).verdict
+    let verdict = verify.breaks("drop-missing-warning", proof, op: .Some("missing-warning"), kind: .Some(verify.FailureKind.Custom("unresolved-without-missing-warning")))
+    verdict.assert_caught()
+}
+
+test "browser cookie model: planted unsupported-encrypted warning bug is caught" {
+    let mutant = verify.spec<BrowserCookieModel, BrowserCookieState, BrowserCookieAct>(
+        BrowserCookieModel { bug: 6 },
+    )
+    let proof = mutant.try_explore(.{ name: "browser_cookie_mutant_unsupported" }).verdict
+    let verdict = verify.breaks("drop-unsupported-warning", proof, op: .Some("unsupported-warning"), kind: .Some(verify.FailureKind.Custom("unsupported-encrypted-warning-dropped")))
+    verdict.assert_caught()
+}
+
+test "browser cookie model: planted ignore-expiry bug is caught" {
+    let mutant = verify.spec<BrowserCookieModel, BrowserCookieState, BrowserCookieAct>(
+        BrowserCookieModel { bug: 7 },
+    )
+    let proof = mutant.try_explore(.{ name: "browser_cookie_mutant_expiry" }).verdict
+    let verdict = verify.breaks("ignore-expiry", proof, op: .Some("expiry"), kind: .Some(verify.FailureKind.Custom("expired-cookie-accepted")))
+    verdict.assert_caught()
+}
+
+test "browser cookie model: planted profile-label bug is caught" {
+    let mutant = verify.spec<BrowserCookieModel, BrowserCookieState, BrowserCookieAct>(
+        BrowserCookieModel { bug: 8 },
+    )
+    let proof = mutant.try_explore(.{ name: "browser_cookie_mutant_label" }).verdict
+    let verdict = verify.breaks("drop-profile-label", proof, op: .Some("source-label"), kind: .Some(verify.FailureKind.Custom("chrome-profile-label-dropped")))
+    verdict.assert_caught()
+}
+
+test "browser cookie model: honest proof survives the mutation gate" {
+    let honest = verify.spec<BrowserCookieModel, BrowserCookieState, BrowserCookieAct>(
+        BrowserCookieModel { bug: 0 },
+    )
+    let proof = honest.try_explore(.{ name: "browser_cookie_honest" }).verdict
+    let verdict = verify.breaks("honest", proof, .{})
+    match verdict {
+        .Survived { .. } => assert true,
+        _ => assert false,
+    }
+}
+
+test "browser cookie model: conformance catches a broken SUT that drops the db-missing warning" {
+    let sp = verify.spec<BrowserCookieModel, BrowserCookieState, BrowserCookieAct>(
+        BrowserCookieModel { bug: 0 },
+    )
+    let found = sp.try_explore(.{ name: "browser_cookie_sut" })
+    let broken = BrokenBrowserCookieSut { inner: new_sut(), bug: 1 }
+    let proof = sp.try_conform(found.space, mut broken, .{ name: "browser_cookie_sut" })
+    let verdict = verify.breaks("sut-drop-db-warning", proof, op: .Some("extract"), kind: .Some(verify.FailureKind.ConformDrift))
+    verdict.assert_caught()
+}
+
+test "browser cookie model: conformance catches a broken SUT that swaps pick preference" {
+    let sp = verify.spec<BrowserCookieModel, BrowserCookieState, BrowserCookieAct>(
+        BrowserCookieModel { bug: 0 },
+    )
+    let found = sp.try_explore(.{ name: "browser_cookie_sut" })
+    let broken = BrokenBrowserCookieSut { inner: new_sut(), bug: 2 }
+    let proof = sp.try_conform(found.space, mut broken, .{ name: "browser_cookie_sut" })
+    let verdict = verify.breaks("sut-swap-pick", proof, op: .Some("extract"), kind: .Some(verify.FailureKind.ConformDrift))
+    verdict.assert_caught()
+}
+
+test "browser cookie model: conformance catches a broken SUT that skips decryption" {
+    let sp = verify.spec<BrowserCookieModel, BrowserCookieState, BrowserCookieAct>(
+        BrowserCookieModel { bug: 0 },
+    )
+    let found = sp.try_explore(.{ name: "browser_cookie_sut" })
+    let broken = BrokenBrowserCookieSut { inner: new_sut(), bug: 3 }
+    let proof = sp.try_conform(found.space, mut broken, .{ name: "browser_cookie_sut" })
+    let verdict = verify.breaks("sut-skip-decrypt", proof, op: .Some("extract"), kind: .Some(verify.FailureKind.ConformDrift))
+    verdict.assert_caught()
+}

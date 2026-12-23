@@ -1,0 +1,99 @@
+namespace bloodybird.lib.aes_cbc
+
+fn hex_nibble(c: u8) -> u8 {
+    if c >= '0' && c <= '9' {
+        c - '0'
+    } else if c >= 'a' && c <= 'f' {
+        c - 'a' + 10u8
+    } else {
+        c - 'A' + 10u8
+    }
+}
+
+fn hex_bytes(s: str) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let i: u64 = 0
+    while i + 1 < s.len() {
+        let hi: u8 = hex_nibble(s.byte(i))
+        let lo: u8 = hex_nibble(s.byte(i + 1))
+        out.push((hi << 4) | lo)
+        i += 2
+    }
+    out
+}
+
+fn key_from_hex(s: str) -> [u8; 16] {
+    let b: Vec<u8> = hex_bytes(s)
+    [
+        b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7],
+        b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15],
+    ]
+}
+
+test "aes_cbc: derives Chromium key for secret" {
+    let key: [u8; 16] = derive_aes128_cbc_key("secret")
+    let want: [u8; 16] = key_from_hex("1a7404704ee35b4506624ed49171a534")
+    assert key == want
+}
+
+test "aes_cbc: derives Chromium key for Chrome Safe Storage" {
+    let key: [u8; 16] = derive_aes128_cbc_key("Chrome Safe Storage")
+    let want: [u8; 16] = key_from_hex("ec8bd67743c55b3b4d7b836e7a317aa7")
+    assert key == want
+}
+
+test "aes_cbc: decrypts Chromium v10 fixture" {
+    let key: [u8; 16] = derive_aes128_cbc_key("secret")
+    let ct: Vec<u8> = hex_bytes("31b54c1f0f2166ec52139fd9712b061b5c01d4695daef00364a6d78f86134010")
+    let plain: Vec<u8> = aes128_cbc_decrypt(ct.view_of(), key, iv_spaces()) ?? []
+    let unpadded: Vec<u8> = remove_pkcs7_padding(plain)
+    assert (std.bytes.to_str(unpadded.view_of()) ?? "") == "auth_token_value"
+}
+
+test "aes_cbc: decrypts single-block fixture" {
+    let key: [u8; 16] = derive_aes128_cbc_key("secret")
+    let ct: Vec<u8> = hex_bytes("ef338d88093670e4a11c9f5fbd61eea5")
+    let plain: Vec<u8> = aes128_cbc_decrypt(ct.view_of(), key, iv_spaces()) ?? []
+    assert (std.bytes.to_str(remove_pkcs7_padding(plain).view_of()) ?? "") == "ct0_value"
+}
+
+test "aes_cbc: decrypts control-prefixed fixture" {
+    let key: [u8; 16] = derive_aes128_cbc_key("secret")
+    let ct: Vec<u8> = hex_bytes("cfa5e049997a096c6ae4d500d6334ae9")
+    let plain: Vec<u8> = aes128_cbc_decrypt(ct.view_of(), key, iv_spaces()) ?? []
+    let unpadded: Vec<u8> = remove_pkcs7_padding(plain)
+    assert unpadded.len() == 13
+    assert unpadded[0] == 1u8
+    assert unpadded[1] == 2u8
+    assert unpadded[2] == 3u8
+    assert (std.bytes.to_str(unpadded.view_of()[3..]) ?? "") == "ctrl_value"
+}
+
+test "aes_cbc: decrypts two-block hash-prefix fixture" {
+    let key: [u8; 16] = derive_aes128_cbc_key("secret")
+    let ct: Vec<u8> = hex_bytes("f1f6e99bef648337f36c30f0c5bfc69fd01db30e0bb2ce2fd53297f17ad82bb226235482d18c9e2d5dcaedc3e04840ea")
+    let plain: Vec<u8> = aes128_cbc_decrypt(ct.view_of(), key, iv_spaces()) ?? []
+    let unpadded: Vec<u8> = remove_pkcs7_padding(plain)
+    assert unpadded.len() == 44
+    assert (std.bytes.to_str(unpadded.view_of()[32..]) ?? "") == "hashed_value"
+}
+
+test "aes_cbc: rejects empty and unaligned ciphertext" {
+    let key: [u8; 16] = derive_aes128_cbc_key("secret")
+    assert aes128_cbc_decrypt([], key, iv_spaces()) == .None
+    let short: Vec<u8> = hex_bytes("31b54c1f")
+    assert aes128_cbc_decrypt(short.view_of(), key, iv_spaces()) == .None
+}
+
+test "aes_cbc: remove_pkcs7_padding mirrors sweet-cookie" {
+    let empty: Vec<u8> = []
+    assert remove_pkcs7_padding(empty).len() == 0
+    let zero: Vec<u8> = [1u8, 2u8, 0u8]
+    assert remove_pkcs7_padding(zero).len() == 3
+    let too_big: Vec<u8> = [1u8, 2u8, 17u8]
+    assert remove_pkcs7_padding(too_big).len() == 3
+    let full: Vec<u8> = [1u8, 2u8, 3u8, 4u8, 5u8, 6u8, 7u8, 8u8, 9u8, 10u8, 11u8, 12u8, 13u8, 14u8, 15u8, 16u8]
+    assert remove_pkcs7_padding(full).len() == 0
+    let one: Vec<u8> = [1u8, 2u8, 3u8, 1u8]
+    assert remove_pkcs7_padding(one).len() == 3
+}
