@@ -480,3 +480,224 @@ test "commands: query-ids reports cache state and refreshes" {
     }
     assert bloodybird.lib.test_support.request_count(handle) == 4
 }
+
+test "commands: tweet posts with media upload and prints success" {
+    let st = bloodybird.lib.test_support.fake_state([
+        bloodybird.lib.test_support.ok_reply(200, "{\"media_id_string\":\"999\"}"),
+        bloodybird.lib.test_support.ok_reply(200, ""),
+        bloodybird.lib.test_support.ok_reply(200, "{}"),
+        bloodybird.lib.test_support.ok_reply(200, ""),
+        bloodybird.lib.test_support.ok_reply(200, "{\"screen_name\":\"tester\",\"user_id\":\"42\",\"name\":\"Tester\"}"),
+        bloodybird.lib.test_support.ok_reply(200, "{\"data\":{\"create_tweet\":{\"tweet_results\":{\"result\":{\"rest_id\":\"1234567890\"}}}}}"),
+    ])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    let env = bloodybird.lib.test_support.test_env()
+    provide { std.sys.Env.Fixed(bloodybird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st), bloodybird.lib.cookies.BrowserCookieProvider.Fake(bloodybird.lib.cookies.FakeBrowserCookies {}) } {
+        bloodybird.lib.test_support.seed_cache()
+        std.sys.write_text("/pic.png", "abcd")?
+        let sink = bloodybird.cli.shared.CliSink {}
+        let code = bloodybird.commands.post.run_tweet(parsed(["tweet", "Hello world!", "--media", "/pic.png", "--alt", "alt text", "--plain"]), ctx_for(["tweet", "Hello world!", "--media", "/pic.png", "--alt", "alt text", "--plain"], env), mut sink)
+        assert code == 0
+        assert sink.stdout().contains("[ok] Tweet posted successfully!")
+        assert sink.stdout().contains("https://x.com/i/status/1234567890")
+        assert sink.stderr().contains("source: env AUTH_TOKEN")
+    }
+    assert bloodybird.lib.test_support.request_count(handle) == 6
+    assert bloodybird.lib.test_support.request_body(handle, 0).contains("command=INIT")
+    assert bloodybird.lib.test_support.request_url(handle, 4).contains("account/settings.json")
+    assert bloodybird.lib.test_support.request_url(handle, 5).contains("CreateTweet")
+    let body = bloodybird.lib.test_support.request_body(handle, 5)
+    assert body.contains("\"tweet_text\":\"Hello world!\"")
+    assert body.contains("\"media_id\":\"999\"")
+}
+
+test "commands: tweet validates media, credentials and failures" {
+    let st = bloodybird.lib.test_support.fake_state([
+        bloodybird.lib.test_support.ok_reply(200, "{\"screen_name\":\"tester\",\"user_id\":\"42\",\"name\":\"Tester\"}"),
+        bloodybird.lib.test_support.ok_reply(500, "boom"),
+        bloodybird.lib.test_support.ok_reply(500, "nope"),
+    ])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    let env = bloodybird.lib.test_support.test_env()
+    provide { std.sys.Env.Fixed(bloodybird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st), bloodybird.lib.cookies.BrowserCookieProvider.Fake(bloodybird.lib.cookies.FakeBrowserCookies {}) } {
+        bloodybird.lib.test_support.seed_cache()
+        std.sys.write_text("/pic.png", "abcd")?
+        let bad = bloodybird.cli.shared.CliSink {}
+        let bad_code = bloodybird.commands.post.run_tweet(parsed(["tweet", "hi", "--media", "/a.txt", "--plain"]), ctx_for(["tweet", "hi", "--media", "/a.txt", "--plain"], env.clone()), mut bad)
+        assert bad_code == 1
+        assert bad.stderr().contains("Unsupported media type for /a.txt")
+        let fail = bloodybird.cli.shared.CliSink {}
+        let fail_code = bloodybird.commands.post.run_tweet(parsed(["tweet", "hi", "--plain"]), ctx_for(["tweet", "hi", "--plain"], env.clone()), mut fail)
+        assert fail_code == 1
+        assert fail.stderr().contains("Failed to post tweet: HTTP 500")
+        let upload = bloodybird.cli.shared.CliSink {}
+        let upload_code = bloodybird.commands.post.run_tweet(parsed(["tweet", "hi", "--media", "/pic.png", "--plain"]), ctx_for(["tweet", "hi", "--media", "/pic.png", "--plain"], env), mut upload)
+        assert upload_code == 1
+        assert upload.stderr().contains("Media upload failed: HTTP 500")
+    }
+    assert bloodybird.lib.test_support.request_count(handle) == 3
+    let st2 = bloodybird.lib.test_support.fake_state([])
+    let handle2 = std.sync.Shared.share(st2)
+    defer std.sync.Shared.release_mutex(handle2)
+    let env2 = no_creds_env()
+    provide { std.sys.Env.Fixed(bloodybird.lib.test_support.env_fixed(env2.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st2), bloodybird.lib.cookies.BrowserCookieProvider.Fake(bloodybird.lib.cookies.FakeBrowserCookies {}) } {
+        let sink = bloodybird.cli.shared.CliSink {}
+        let code = bloodybird.commands.post.run_tweet(parsed(["tweet", "hi", "--plain"]), ctx_for(["tweet", "hi", "--plain"], env2), mut sink)
+        assert code == 1
+        assert sink.stderr().contains("Missing required credentials")
+    }
+}
+
+test "commands: reply extracts tweet id, prints info line and posts" {
+    let st = bloodybird.lib.test_support.fake_state([
+        bloodybird.lib.test_support.ok_reply(200, "{\"screen_name\":\"tester\",\"user_id\":\"42\",\"name\":\"Tester\"}"),
+        bloodybird.lib.test_support.ok_reply(200, "{\"data\":{\"create_tweet\":{\"tweet_results\":{\"result\":{\"rest_id\":\"9876543210\"}}}}}"),
+        bloodybird.lib.test_support.ok_reply(200, "{\"screen_name\":\"tester\",\"user_id\":\"42\",\"name\":\"Tester\"}"),
+        bloodybird.lib.test_support.ok_reply(500, "boom"),
+    ])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    let env = bloodybird.lib.test_support.test_env()
+    provide { std.sys.Env.Fixed(bloodybird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st), bloodybird.lib.cookies.BrowserCookieProvider.Fake(bloodybird.lib.cookies.FakeBrowserCookies {}) } {
+        bloodybird.lib.test_support.seed_cache()
+        let sink = bloodybird.cli.shared.CliSink {}
+        let code = bloodybird.commands.post.run_reply(parsed(["reply", "https://x.com/alice/status/1234567890", "This is a reply", "--plain"]), ctx_for(["reply", "https://x.com/alice/status/1234567890", "This is a reply", "--plain"], env.clone()), mut sink)
+        assert code == 0
+        assert sink.stdout().contains("[ok] Reply posted successfully!")
+        assert sink.stdout().contains("https://x.com/i/status/9876543210")
+        assert sink.stderr().contains("[info] Replying to tweet: 1234567890")
+        assert sink.stderr().contains("source: env AUTH_TOKEN")
+        let fail = bloodybird.cli.shared.CliSink {}
+        let fail_code = bloodybird.commands.post.run_reply(parsed(["reply", "1234567890", "nope", "--plain"]), ctx_for(["reply", "1234567890", "nope", "--plain"], env), mut fail)
+        assert fail_code == 1
+        assert fail.stderr().contains("Failed to post reply: HTTP 500")
+    }
+    assert bloodybird.lib.test_support.request_count(handle) == 4
+    let body = bloodybird.lib.test_support.request_body(handle, 1)
+    assert body.contains("\"in_reply_to_tweet_id\":\"1234567890\"")
+    assert body.contains("\"tweet_text\":\"This is a reply\"")
+}
+
+test "commands: unbookmark handles multiple ids and failures" {
+    let st = bloodybird.lib.test_support.fake_state([
+        bloodybird.lib.test_support.ok_reply(200, "{\"data\":{}}"),
+        bloodybird.lib.test_support.ok_reply(200, "{\"data\":{}}"),
+        bloodybird.lib.test_support.ok_reply(200, "{\"errors\":[{\"message\":\"not allowed\"}]}"),
+    ])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    let env = bloodybird.lib.test_support.test_env()
+    provide { std.sys.Env.Fixed(bloodybird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st), bloodybird.lib.cookies.BrowserCookieProvider.Fake(bloodybird.lib.cookies.FakeBrowserCookies {}) } {
+        bloodybird.lib.test_support.seed_cache()
+        let sink = bloodybird.cli.shared.CliSink {}
+        let code = bloodybird.commands.unbookmark.run_unbookmark(parsed(["unbookmark", "123", "https://x.com/alice/status/456", "789", "--plain"]), ctx_for(["unbookmark", "123", "https://x.com/alice/status/456", "789", "--plain"], env), mut sink)
+        assert code == 1
+        assert sink.stdout().contains("[ok] Removed bookmark for 123")
+        assert sink.stdout().contains("Removed bookmark for 456")
+        assert sink.stderr().contains("[err] Failed to remove bookmark for 789: not allowed")
+    }
+    assert bloodybird.lib.test_support.request_count(handle) == 3
+    assert bloodybird.lib.test_support.request_body(handle, 1).contains("\"tweet_id\":\"456\"")
+}
+
+test "commands: follow resolves usernames and numeric fallbacks" {
+    let st = bloodybird.lib.test_support.fake_state([
+        bloodybird.lib.test_support.ok_reply(200, "{\"data\":{\"user\":{\"result\":{\"__typename\":\"User\",\"rest_id\":\"42\",\"legacy\":{\"screen_name\":\"alice\",\"name\":\"Alice\"}}}}}"),
+        bloodybird.lib.test_support.ok_reply(200, "{\"screen_name\":\"tester\",\"user_id\":\"1\",\"name\":\"Tester\"}"),
+        bloodybird.lib.test_support.ok_reply(200, "{\"id_str\":\"42\",\"screen_name\":\"alice\"}"),
+    ])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    let env = bloodybird.lib.test_support.test_env()
+    provide { std.sys.Env.Fixed(bloodybird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st), bloodybird.lib.cookies.BrowserCookieProvider.Fake(bloodybird.lib.cookies.FakeBrowserCookies {}) } {
+        bloodybird.lib.test_support.seed_cache()
+        let sink = bloodybird.cli.shared.CliSink {}
+        let code = bloodybird.commands.follow.run_follow(parsed(["follow", "@alice", "--plain"]), ctx_for(["follow", "@alice", "--plain"], env.clone()), mut sink)
+        assert code == 0
+        assert sink.stdout().contains("[ok] Now following @alice")
+        let bad = bloodybird.cli.shared.CliSink {}
+        let bad_code = bloodybird.commands.follow.run_follow(parsed(["follow", "bad name!", "--plain"]), ctx_for(["follow", "bad name!", "--plain"], env), mut bad)
+        assert bad_code == 1
+        assert bad.stderr().contains("Invalid username: bad name!")
+    }
+    assert bloodybird.lib.test_support.request_count(handle) == 3
+    assert bloodybird.lib.test_support.request_url(handle, 0).contains("UserByScreenName")
+    assert bloodybird.lib.test_support.request_url(handle, 2).contains("friendships/create.json")
+}
+
+test "commands: follow prefers username lookup for numeric handles and falls back to id" {
+    let st = bloodybird.lib.test_support.fake_state([
+        bloodybird.lib.test_support.ok_reply(200, "{\"data\":{\"user\":{\"result\":{\"__typename\":\"User\",\"rest_id\":\"999\",\"legacy\":{\"screen_name\":\"12345\",\"name\":\"12345\"}}}}}"),
+        bloodybird.lib.test_support.ok_reply(200, "{\"screen_name\":\"tester\",\"user_id\":\"1\",\"name\":\"Tester\"}"),
+        bloodybird.lib.test_support.ok_reply(200, "{\"id_str\":\"999\",\"screen_name\":\"12345\"}"),
+        bloodybird.lib.test_support.ok_reply(500, "e1"),
+        bloodybird.lib.test_support.ok_reply(500, "e2"),
+        bloodybird.lib.test_support.ok_reply(500, "e3"),
+        bloodybird.lib.test_support.ok_reply(404, "missing"),
+        bloodybird.lib.test_support.ok_reply(200, "{\"screen_name\":\"tester\",\"user_id\":\"1\",\"name\":\"Tester\"}"),
+        bloodybird.lib.test_support.ok_reply(200, "{\"id_str\":\"12345\",\"screen_name\":\"12345\"}"),
+    ])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    let env = bloodybird.lib.test_support.test_env()
+    provide { std.sys.Env.Fixed(bloodybird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st), bloodybird.lib.cookies.BrowserCookieProvider.Fake(bloodybird.lib.cookies.FakeBrowserCookies {}) } {
+        bloodybird.lib.test_support.seed_cache()
+        let sink = bloodybird.cli.shared.CliSink {}
+        let code = bloodybird.commands.follow.run_follow(parsed(["follow", "12345", "--plain"]), ctx_for(["follow", "12345", "--plain"], env.clone()), mut sink)
+        assert code == 0
+        assert sink.stdout().contains("Now following @12345")
+        let fallback = bloodybird.cli.shared.CliSink {}
+        let fcode = bloodybird.commands.follow.run_follow(parsed(["follow", "12345", "--plain"]), ctx_for(["follow", "12345", "--plain"], env), mut fallback)
+        assert fcode == 0
+        assert fallback.stdout().contains("Now following @12345")
+    }
+    assert bloodybird.lib.test_support.request_count(handle) == 9
+    assert bloodybird.lib.test_support.request_url(handle, 0).contains("UserByScreenName")
+    assert bloodybird.lib.test_support.request_url(handle, 8).contains("friendships/create.json")
+}
+
+test "commands: unfollow and follow failure output" {
+    let st = bloodybird.lib.test_support.fake_state([
+        bloodybird.lib.test_support.ok_reply(200, "{\"data\":{\"user\":{\"result\":{\"__typename\":\"User\",\"rest_id\":\"42\",\"legacy\":{\"screen_name\":\"alice\",\"name\":\"Alice\"}}}}}"),
+        bloodybird.lib.test_support.ok_reply(200, "{\"screen_name\":\"tester\",\"user_id\":\"1\",\"name\":\"Tester\"}"),
+        bloodybird.lib.test_support.ok_reply(200, "{\"id_str\":\"42\",\"screen_name\":\"alice\"}"),
+        bloodybird.lib.test_support.ok_reply(200, "{\"data\":{\"user\":{\"result\":{\"__typename\":\"User\",\"rest_id\":\"42\",\"legacy\":{\"screen_name\":\"alice\",\"name\":\"Alice\"}}}}}"),
+        bloodybird.lib.test_support.ok_reply(200, "{\"screen_name\":\"tester\",\"user_id\":\"1\",\"name\":\"Tester\"}"),
+        bloodybird.lib.test_support.ok_reply(500, "boom"),
+        bloodybird.lib.test_support.ok_reply(500, "boom"),
+        bloodybird.lib.test_support.ok_reply(200, "{\"errors\":[{\"message\":\"e1\"}]}"),
+        bloodybird.lib.test_support.ok_reply(200, "{\"errors\":[{\"message\":\"e2\"}]}"),
+    ])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    let env = bloodybird.lib.test_support.test_env()
+    provide { std.sys.Env.Fixed(bloodybird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st), bloodybird.lib.cookies.BrowserCookieProvider.Fake(bloodybird.lib.cookies.FakeBrowserCookies {}) } {
+        bloodybird.lib.test_support.seed_cache()
+        let sink = bloodybird.cli.shared.CliSink {}
+        let code = bloodybird.commands.follow.run_unfollow(parsed(["unfollow", "alice", "--plain"]), ctx_for(["unfollow", "alice", "--plain"], env.clone()), mut sink)
+        assert code == 0
+        assert sink.stdout().contains("[ok] Unfollowed @alice")
+        let fail = bloodybird.cli.shared.CliSink {}
+        let fcode = bloodybird.commands.follow.run_follow(parsed(["follow", "alice", "--plain"]), ctx_for(["follow", "alice", "--plain", ], env), mut fail)
+        assert fcode == 1
+        assert fail.stderr().contains("Failed to follow @alice: e2")
+    }
+    assert bloodybird.lib.test_support.request_count(handle) == 9
+    assert bloodybird.lib.test_support.request_url(handle, 2).contains("friendships/destroy.json")
+}
+
+test "commands: help lists all 24 commands" {
+    let version = "0.8.0"
+    let colors = bloodybird.cli.colors.CliColors { enabled: false }
+    let help = match bloodybird.cli.program.render_help_for(.None, version, colors) {
+        .Ok(t) => t,
+        .Err(_) => "",
+    }
+    let cmds = bloodybird.cli.program.commands()
+    assert cmds.len() == 24
+    for i in 0..cmds.len() {
+        assert help.contains(cmds[i].name.clone())
+    }
+}

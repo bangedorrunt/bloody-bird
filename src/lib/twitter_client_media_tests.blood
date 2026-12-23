@@ -1,0 +1,198 @@
+namespace bloodybird.lib.twitter_client_media_tests
+
+fn bytes4() -> Vec<u8> {
+    std.bytes.of_str("abcd")
+}
+
+test "media: uploads an image and sets alt text" {
+    let st = bloodybird.lib.test_support.fake_state([
+        bloodybird.lib.test_support.ok_reply(200, "{\"media_id_string\":\"999\"}"),
+        bloodybird.lib.test_support.ok_reply(200, ""),
+        bloodybird.lib.test_support.ok_reply(200, "{}"),
+        bloodybird.lib.test_support.ok_reply(200, ""),
+    ])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        let client = bloodybird.lib.test_support.make_client()
+        let result = bloodybird.lib.twitter_client_media.upload_media(mut client, bytes4(), "image/png", .Some("alt text"))
+        assert result.success == true
+        assert result.media_id == .Some("999")
+    }
+    assert bloodybird.lib.test_support.request_count(handle) == 4
+    assert bloodybird.lib.test_support.request_url(handle, 0).contains("upload.twitter.com")
+    assert bloodybird.lib.test_support.request_method(handle, 0) == "POST"
+    let init_body = bloodybird.lib.test_support.request_body(handle, 0)
+    assert init_body.contains("command=INIT")
+    assert init_body.contains("total_bytes=4")
+    assert init_body.contains("media_type=image%2Fpng")
+    assert init_body.contains("media_category=tweet_image")
+    let form = bloodybird.lib.test_support.request_multipart(handle, 1) ?? bloodybird.lib.transport.MultipartForm.new("")
+    assert form.parts.len() == 4
+    assert form.parts[0].name == "command"
+    assert form.parts[0].data == std.bytes.of_str("APPEND")
+    assert form.parts[1].name == "media_id"
+    assert form.parts[1].data == std.bytes.of_str("999")
+    assert form.parts[2].name == "segment_index"
+    assert form.parts[2].data == std.bytes.of_str("0")
+    assert form.parts[3].name == "media"
+    assert form.parts[3].filename == .Some("media")
+    assert form.parts[3].content_type == .Some("image/png")
+    assert form.parts[3].data == bytes4()
+    let finalize_body = bloodybird.lib.test_support.request_body(handle, 2)
+    assert finalize_body.contains("command=FINALIZE")
+    assert finalize_body.contains("media_id=999")
+    assert bloodybird.lib.test_support.request_url(handle, 3).contains("/media/metadata/create.json")
+    assert bloodybird.lib.test_support.request_method(handle, 3) == "POST"
+    assert bloodybird.lib.test_support.request_body(handle, 3) == "{\"media_id\":\"999\",\"alt_text\":{\"text\":\"alt text\"}}"
+}
+
+test "media: uploads a video and polls processing status" {
+    let st = bloodybird.lib.test_support.fake_state([
+        bloodybird.lib.test_support.ok_reply(200, "{\"media_id_string\":\"777\"}"),
+        bloodybird.lib.test_support.ok_reply(200, ""),
+        bloodybird.lib.test_support.ok_reply(200, "{\"processing_info\":{\"state\":\"pending\",\"check_after_secs\":0}}"),
+        bloodybird.lib.test_support.ok_reply(200, "{\"processing_info\":{\"state\":\"succeeded\"}}"),
+    ])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        let client = bloodybird.lib.test_support.make_client()
+        let result = bloodybird.lib.twitter_client_media.upload_media(mut client, bytes4(), "video/mp4", .Some("ignored"))
+        assert result.success == true
+        assert result.media_id == .Some("777")
+    }
+    assert bloodybird.lib.test_support.request_count(handle) == 4
+    assert bloodybird.lib.test_support.request_body(handle, 2).contains("command=FINALIZE")
+    let status_url = bloodybird.lib.test_support.request_url(handle, 3)
+    assert status_url.contains("command=STATUS")
+    assert status_url.contains("media_id=777")
+    assert bloodybird.lib.test_support.request_method(handle, 3) == "GET"
+}
+
+test "media: rejects unsupported media types before transport" {
+    let st = bloodybird.lib.test_support.fake_state([])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        let client = bloodybird.lib.test_support.make_client()
+        let result = bloodybird.lib.twitter_client_media.upload_media(mut client, bytes4(), "application/pdf", .None)
+        assert result.success == false
+        assert result.error == .Some("Unsupported media type: application/pdf")
+    }
+    assert bloodybird.lib.test_support.request_count(handle) == 0
+}
+
+test "media: INIT, APPEND and FINALIZE failures" {
+    let st = bloodybird.lib.test_support.fake_state([
+        bloodybird.lib.test_support.ok_reply(500, "nope"),
+        bloodybird.lib.test_support.ok_reply(200, "{\"media_id_string\":\"1\"}"),
+        bloodybird.lib.test_support.ok_reply(500, "nope"),
+        bloodybird.lib.test_support.ok_reply(200, "{\"media_id_string\":\"1\"}"),
+        bloodybird.lib.test_support.ok_reply(200, ""),
+        bloodybird.lib.test_support.ok_reply(500, "nope"),
+    ])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        let client = bloodybird.lib.test_support.make_client()
+        let first = bloodybird.lib.twitter_client_media.upload_media(mut client, bytes4(), "image/png", .None)
+        assert first.success == false
+        assert (first.error ?? "").contains("HTTP 500")
+        let second = bloodybird.lib.twitter_client_media.upload_media(mut client, bytes4(), "image/png", .None)
+        assert second.success == false
+        assert (second.error ?? "").contains("HTTP 500")
+        let third = bloodybird.lib.twitter_client_media.upload_media(mut client, bytes4(), "image/png", .None)
+        assert third.success == false
+        assert (third.error ?? "").contains("HTTP 500")
+    }
+}
+
+test "media: processing failure and STATUS failure" {
+    let st = bloodybird.lib.test_support.fake_state([
+        bloodybird.lib.test_support.ok_reply(200, "{\"media_id_string\":\"1\"}"),
+        bloodybird.lib.test_support.ok_reply(200, ""),
+        bloodybird.lib.test_support.ok_reply(200, "{\"processing_info\":{\"state\":\"failed\",\"error\":{\"message\":\"processing failed\"}}}"),
+        bloodybird.lib.test_support.ok_reply(200, "{\"media_id_string\":\"1\"}"),
+        bloodybird.lib.test_support.ok_reply(200, ""),
+        bloodybird.lib.test_support.ok_reply(200, "{\"processing_info\":{\"state\":\"pending\",\"check_after_secs\":0}}"),
+        bloodybird.lib.test_support.ok_reply(503, "down"),
+    ])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        let client = bloodybird.lib.test_support.make_client()
+        let first = bloodybird.lib.twitter_client_media.upload_media(mut client, bytes4(), "video/mp4", .None)
+        assert first.success == false
+        assert first.error == .Some("processing failed")
+        let second = bloodybird.lib.twitter_client_media.upload_media(mut client, bytes4(), "video/mp4", .None)
+        assert second.success == false
+        assert (second.error ?? "").contains("HTTP 503")
+    }
+}
+
+test "media: retries STATUS while pending and succeeds" {
+    let st = bloodybird.lib.test_support.fake_state([
+        bloodybird.lib.test_support.ok_reply(200, "{\"media_id_string\":\"1\"}"),
+        bloodybird.lib.test_support.ok_reply(200, ""),
+        bloodybird.lib.test_support.ok_reply(200, "{\"processing_info\":{\"state\":\"pending\",\"check_after_secs\":0}}"),
+        bloodybird.lib.test_support.ok_reply(200, "{\"processing_info\":{\"state\":\"pending\",\"check_after_secs\":0}}"),
+        bloodybird.lib.test_support.ok_reply(200, "{\"processing_info\":{\"state\":\"succeeded\"}}"),
+    ])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        let client = bloodybird.lib.test_support.make_client()
+        let result = bloodybird.lib.twitter_client_media.upload_media(mut client, bytes4(), "video/mp4", .None)
+        assert result.success == true
+        assert result.media_id == .Some("1")
+    }
+    assert bloodybird.lib.test_support.request_count(handle) == 5
+}
+
+test "media: metadata failure and network error" {
+    let st = bloodybird.lib.test_support.fake_state([
+        bloodybird.lib.test_support.ok_reply(200, "{\"media_id_string\":\"1\"}"),
+        bloodybird.lib.test_support.ok_reply(200, ""),
+        bloodybird.lib.test_support.ok_reply(200, "{}"),
+        bloodybird.lib.test_support.ok_reply(400, "bad"),
+        bloodybird.lib.test_support.err_reply("boom"),
+    ])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        let client = bloodybird.lib.test_support.make_client()
+        let first = bloodybird.lib.twitter_client_media.upload_media(mut client, bytes4(), "image/png", .Some("alt"))
+        assert first.success == false
+        assert (first.error ?? "").contains("HTTP 400")
+        let second = bloodybird.lib.twitter_client_media.upload_media(mut client, bytes4(), "image/png", .None)
+        assert second.success == false
+        assert (second.error ?? "").contains("boom")
+    }
+}
+
+test "media: pure category, chunking, forms and processing decisions" {
+    assert bloodybird.lib.twitter_client_media.media_category_for_mime("image/png") == .Some("tweet_image")
+    assert bloodybird.lib.twitter_client_media.media_category_for_mime("image/gif") == .Some("tweet_gif")
+    assert bloodybird.lib.twitter_client_media.media_category_for_mime("video/mp4") == .Some("tweet_video")
+    assert bloodybird.lib.twitter_client_media.media_category_for_mime("application/pdf") == .None
+    assert bloodybird.lib.twitter_client_media.chunk_count(0) == 0
+    assert bloodybird.lib.twitter_client_media.chunk_count(1) == 1
+    assert bloodybird.lib.twitter_client_media.chunk_count(5 * 1024 * 1024) == 1
+    assert bloodybird.lib.twitter_client_media.chunk_count(5 * 1024 * 1024 + 1) == 2
+    assert bloodybird.lib.twitter_client_media.chunk_bounds(5 * 1024 * 1024 + 1, 1) == (5 * 1024 * 1024, 5 * 1024 * 1024 + 1)
+    assert bloodybird.lib.twitter_client_media.parse_media_id("{\"media_id\":123}") == .Some("123")
+    assert bloodybird.lib.twitter_client_media.parse_media_id("{}") == .None
+    let pending = bloodybird.lib.twitter_client_media.parse_processing_info("{\"processing_info\":{\"state\":\"pending\",\"check_after_secs\":0}}")
+    assert bloodybird.lib.twitter_client_media.initial_should_poll(pending.clone()) == true
+    assert bloodybird.lib.twitter_client_media.poll_delay_ms(pending.clone()) == 1000
+    assert bloodybird.lib.twitter_client_media.poll_decision(pending.clone(), 0) is bloodybird.lib.twitter_client_media.ProcessingDecision.Sleep { .. }
+    let failed = bloodybird.lib.twitter_client_media.parse_processing_info("{\"processing_info\":{\"state\":\"failed\",\"error\":{\"name\":\"BadMedia\"}}}")
+    match bloodybird.lib.twitter_client_media.poll_decision(failed, 0) {
+        bloodybird.lib.twitter_client_media.ProcessingDecision.Fail { message } => assert message == "BadMedia",
+        _ => assert false,
+    }
+    let succeeded = bloodybird.lib.twitter_client_media.parse_processing_info("{\"processing_info\":{\"state\":\"succeeded\"}}")
+    assert bloodybird.lib.twitter_client_media.initial_should_poll(succeeded.clone()) == false
+    assert bloodybird.lib.twitter_client_media.status_should_continue(succeeded) == false
+}

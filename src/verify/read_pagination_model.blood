@@ -38,7 +38,7 @@ pub struct ReadPaginationModel {
     pub bug: u8
 }
 
-pub fn cursor_to_str(code: u8) -> Option<str> {
+priv fn cursor_to_str(code: u8) -> Option<str> {
     match code {
         1 => .Some("c2"),
         2 => .Some("c3"),
@@ -48,7 +48,7 @@ pub fn cursor_to_str(code: u8) -> Option<str> {
     }
 }
 
-pub fn cursor_from_str(s: Option<str>) -> u8 {
+priv fn cursor_from_str(s: Option<str>) -> u8 {
     match s {
         .Some(v) => {
             if v == "c2" {
@@ -67,7 +67,7 @@ pub fn cursor_from_str(s: Option<str>) -> u8 {
     }
 }
 
-pub fn page_items(code: u8) -> Vec<str> {
+priv fn page_items(code: u8) -> Vec<str> {
     let out: Vec<str> = []
     match code {
         0 => {
@@ -91,7 +91,7 @@ pub fn page_items(code: u8) -> Vec<str> {
     out
 }
 
-pub fn page_tweets(code: u8) -> Vec<bloodybird.types.tweet.Tweet> {
+priv fn page_tweets(code: u8) -> Vec<bloodybird.types.tweet.Tweet> {
     let ids: Vec<str> = page_items(code)
     let out: Vec<bloodybird.types.tweet.Tweet> = []
     for i in 0..ids.len() {
@@ -104,7 +104,7 @@ pub fn page_tweets(code: u8) -> Vec<bloodybird.types.tweet.Tweet> {
     out
 }
 
-pub fn page_next(code: u8) -> u8 {
+priv fn page_next(code: u8) -> u8 {
     match code {
         0 => 1,
         1 => 2,
@@ -114,7 +114,7 @@ pub fn page_next(code: u8) -> u8 {
     }
 }
 
-fn key_bit(key: str) -> u8 {
+priv fn key_bit(key: str) -> u8 {
     if key == "a" {
         1
     } else if key == "b" {
@@ -132,7 +132,7 @@ fn key_bit(key: str) -> u8 {
     }
 }
 
-fn popcount(mask: u8) -> u8 {
+priv fn popcount(mask: u8) -> u8 {
     let n: u8 = 0
     for i in 0..8u8 {
         if ((mask >> i) & 1u8) == 1u8 {
@@ -142,7 +142,7 @@ fn popcount(mask: u8) -> u8 {
     n
 }
 
-pub fn mask_for_tweets(tweets: Vec<bloodybird.types.tweet.Tweet>) -> u8 {
+priv fn mask_for_tweets(tweets: Vec<bloodybird.types.tweet.Tweet>) -> u8 {
     let mask: u8 = 0
     for i in 0..tweets.len() {
         mask = mask | key_bit(tweets[i].id.clone())
@@ -150,7 +150,7 @@ pub fn mask_for_tweets(tweets: Vec<bloodybird.types.tweet.Tweet>) -> u8 {
     mask
 }
 
-pub fn read_pag_action_name(a: ReadPagAct) -> str {
+priv fn read_pag_action_name(a: ReadPagAct) -> str {
     match a {
         ReadPagAct.SetLimit { value } => "set-limit ${value}",
         ReadPagAct.SetMaxPages { value } => "set-max-pages ${value}",
@@ -164,7 +164,7 @@ impl verify.Named<ReadPagAct> for ReadPaginationModel {
     fn action_name(_m: Self, a: ReadPagAct) -> str { read_pag_action_name(a) }
 }
 
-fn model_step(m: ReadPaginationModel, s: ReadPagState, a: ReadPagAct) -> Option<ReadPagState> {
+priv fn model_step(m: ReadPaginationModel, s: ReadPagState, a: ReadPagAct) -> Option<ReadPagState> {
     match a {
         ReadPagAct.SetLimit { value } => {
             if s.ran { return .None }
@@ -264,7 +264,7 @@ fn model_step(m: ReadPaginationModel, s: ReadPagState, a: ReadPagAct) -> Option<
     }
 }
 
-fn model_check(s: ReadPagState, mut broken: Vec<verify.FailureId>) {
+priv fn model_check(s: ReadPagState, mut broken: Vec<verify.FailureId>) {
     if s.items_len != popcount(s.seen_mask) {
         broken.push(verify.FailureId.invariant("items", verify.FailureKind.Custom("items-len-mismatch")))
     }
@@ -301,7 +301,7 @@ fn model_check(s: ReadPagState, mut broken: Vec<verify.FailureId>) {
     }
 }
 
-pub fn initial_state() -> ReadPagState {
+priv fn initial_state() -> ReadPagState {
     ReadPagState {
         limit: 0,
         max_pages: 0,
@@ -356,7 +356,7 @@ pub struct ReadPaginationSut {
     pub state: ReadPagState,
 }
 
-pub fn new_sut(fail_at: u8) -> ReadPaginationSut {
+priv fn new_sut(fail_at: u8) -> ReadPaginationSut {
     ReadPaginationSut { fail_at, state: initial_state() }
 }
 

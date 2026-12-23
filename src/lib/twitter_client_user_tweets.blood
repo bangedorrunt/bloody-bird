@@ -173,7 +173,7 @@ pub fn get_user_tweets_paged(
 }
 
 /// Mirrors `getUserTweets`.
-pub fn get_user_tweets(
+priv fn get_user_tweets(
     mut client: bloodybird.lib.twitter_client_base.TwitterClient,
     user_id: str,
     count: u64,

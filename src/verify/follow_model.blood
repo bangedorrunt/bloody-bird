@@ -1,0 +1,444 @@
+namespace bloodybird.verify.follow_model
+
+/// Abstract state of the follow/unfollow protocol (`follow` / `unfollow` in
+/// `lib/twitter_client_follow.blood`): REST friendships create/destroy across two hosts,
+/// GraphQL CreateFriendship/DestroyFriendship fallback across query IDs, and 404 refresh/retry.
+@derive(Eq, Ord, Hash, Copy)
+pub struct FollowState {
+    pub phase: u8,
+    pub follow: bool,
+    pub rest_hosts_tried: u8,
+    pub rest_failed: bool,
+    pub rest_terminal_failure: bool,
+    pub used_graphql: bool,
+    pub used_refresh: bool,
+    pub graphql_rounds: u8,
+    pub query_index: u8,
+    pub had404: bool,
+    pub graphql_error: bool,
+    pub graphql_success: bool,
+    pub result: u8,
+    pub error_kind: u8,
+    pub rest_url_ok: bool,
+    pub rest_form_ok: bool,
+    pub query_ids_ok: bool,
+    pub operation_ok: bool,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum FollowAct {
+    Configure { follow: bool }
+    Rest { host: u8, outcome: u8 }
+    Graphql { query_index: u8, outcome: u8 }
+    Refresh { ok: bool }
+}
+
+/// `bug` 0 honest; 1 skips the second REST host; 2 retries GraphQL without refreshing;
+/// 3 never retries after a 404; 4 treats REST terminal failures as success; 5 treats a
+/// GraphQL error as success; 6 skips the GraphQL fallback after REST failure.
+@derive(Copy)
+pub struct FollowModel {
+    pub bug: u8,
+}
+
+priv fn initial_state() -> FollowState {
+    FollowState {
+        phase: 0,
+        follow: true,
+        rest_hosts_tried: 0,
+        rest_failed: false,
+        rest_terminal_failure: false,
+        used_graphql: false,
+        used_refresh: false,
+        graphql_rounds: 0,
+        query_index: 0,
+        had404: false,
+        graphql_error: false,
+        graphql_success: false,
+        result: 0,
+        error_kind: 0,
+        rest_url_ok: false,
+        rest_form_ok: false,
+        query_ids_ok: false,
+        operation_ok: false,
+    }
+}
+
+priv fn rest_status_for_outcome(outcome: u8) -> u16 {
+    match outcome {
+        2 => 400,
+        3 => 403,
+        4 => 404,
+        5 => 500,
+        _ => 200,
+    }
+}
+
+priv fn rest_body_for_outcome(outcome: u8) -> str {
+    match outcome {
+        0 => "{\"id_str\":\"123\",\"screen_name\":\"alice\"}",
+        1 => "{}",
+        2 => "{\"errors\":[{\"code\":160,\"message\":\"already\"}]}",
+        3 => "{\"errors\":[{\"code\":162,\"message\":\"blocked\"}]}",
+        4 => "{\"errors\":[{\"code\":108,\"message\":\"missing\"}]}",
+        _ => "boom",
+    }
+}
+
+priv fn graphql_status_for_outcome(outcome: u8) -> u16 {
+    if outcome == 2u8 { 404 } else { 200 }
+}
+
+priv fn graphql_body_for_outcome(outcome: u8) -> str {
+    match outcome {
+        0 => "{\"data\":{\"user\":{\"result\":{\"rest_id\":\"123\",\"legacy\":{\"screen_name\":\"alice\"}}}}}",
+        1 => "{\"data\":{}}",
+        3 => "{\"errors\":[{\"message\":\"e\"}]}",
+        _ => "",
+    }
+}
+
+priv fn finish_failure(s: FollowState, error_kind: u8) -> FollowState {
+    FollowState { phase: 5, result: 2, error_kind, ..s }
+}
+
+priv fn finish_success(s: FollowState, graphql_success: bool) -> FollowState {
+    FollowState { phase: 5, result: 1, error_kind: 0, graphql_success, ..s }
+}
+
+priv fn model_step(m: FollowModel, s: FollowState, a: FollowAct) -> Option<FollowState> {
+    match a {
+        FollowAct.Configure { follow } => {
+            if s.phase != 0u8 { return .None }
+            .Some(FollowState { follow, ..s })
+        },
+        FollowAct.Rest { host, outcome } => {
+            if host == 0u8 && s.phase != 0u8 { return .None }
+            if host == 1u8 && s.phase != 1u8 { return .None }
+            if host > 1u8 { return .None }
+            let base: FollowState = FollowState {
+                rest_hosts_tried: s.rest_hosts_tried + 1,
+                rest_url_ok: true,
+                rest_form_ok: true,
+                ..s
+            }
+            if outcome <= 2u8 {
+                return .Some(finish_success(base, false))
+            }
+            let terminal: bool = outcome == 3u8 || outcome == 4u8
+            let failed: FollowState = FollowState {
+                rest_failed: true,
+                rest_terminal_failure: terminal,
+                ..base
+            }
+            if terminal {
+                if m.bug == 4 {
+                    return .Some(finish_success(failed, false))
+                }
+                return .Some(FollowState { phase: 2, query_index: 0, ..failed })
+            }
+            if host == 0u8 {
+                if m.bug == 1 {
+                    return .Some(FollowState { phase: 2, query_index: 0, ..failed })
+                }
+                return .Some(FollowState { phase: 1, ..failed })
+            }
+            if m.bug == 6 {
+                return .Some(finish_failure(failed, 1))
+            }
+            .Some(FollowState { phase: 2, query_index: 0, ..failed })
+        },
+        FollowAct.Graphql { query_index, outcome } => {
+            if s.phase != 2u8 && s.phase != 4u8 { return .None }
+            if query_index != s.query_index { return .None }
+            let round: u8 = if s.phase == 2u8 { 1 } else { 2 }
+            let base: FollowState = FollowState {
+                used_graphql: true,
+                graphql_rounds: round,
+                operation_ok: true,
+                query_ids_ok: true,
+                ..s
+            }
+            if outcome <= 1u8 {
+                return .Some(finish_success(base, true))
+            }
+            let errored: FollowState = FollowState {
+                graphql_error: true,
+                had404: s.had404 || outcome == 2u8,
+                ..base
+            }
+            if outcome == 3u8 && m.bug == 5 {
+                return .Some(finish_success(errored, false))
+            }
+            if query_index == 0u8 {
+                return .Some(FollowState { query_index: 1, ..errored })
+            }
+            if s.phase == 2u8 {
+                if errored.had404 {
+                    if m.bug == 3 {
+                        return .Some(finish_failure(errored, 2))
+                    }
+                    return .Some(FollowState { phase: 3, query_index: 0, ..errored })
+                }
+                return .Some(finish_failure(errored, 2))
+            }
+            .Some(finish_failure(errored, 2))
+        },
+        FollowAct.Refresh { ok } => {
+            if s.phase != 3u8 { return .None }
+            let _ = ok
+            let refreshed: bool = if m.bug == 2 { false } else { true }
+            .Some(FollowState { phase: 4, used_refresh: refreshed, query_index: 0, ..s })
+        },
+    }
+}
+
+priv fn model_check(s: FollowState, mut broken: Vec<verify.FailureId>) {
+    if s.used_graphql && s.rest_hosts_tried < 2u8 && !s.rest_terminal_failure {
+        broken.push(verify.FailureId.invariant("rest-before-graphql", verify.FailureKind.Custom("graphql-before-both-rest-hosts")))
+    }
+    if s.graphql_rounds >= 2u8 && !s.used_refresh {
+        broken.push(verify.FailureId.invariant("refresh-before-retry", verify.FailureKind.Custom("graphql-retried-without-refresh")))
+    }
+    if s.had404 && s.result == 2u8 && !s.used_refresh {
+        broken.push(verify.FailureId.invariant("404-refreshes", verify.FailureKind.Custom("404-not-refreshed")))
+    }
+    if s.rest_failed && s.result == 2u8 && !s.used_graphql {
+        broken.push(verify.FailureId.invariant("rest-failure-falls-back", verify.FailureKind.Custom("graphql-fallback-skipped")))
+    }
+    if s.rest_terminal_failure && s.result == 1u8 && !s.used_graphql {
+        broken.push(verify.FailureId.invariant("rest-terminal-failure", verify.FailureKind.Custom("rest-terminal-treated-as-success")))
+    }
+    if s.graphql_error && s.result == 1u8 && !s.graphql_success {
+        broken.push(verify.FailureId.invariant("graphql-error-not-success", verify.FailureKind.Custom("graphql-error-treated-as-success")))
+    }
+    if s.phase == 5u8 && s.result == 0u8 {
+        broken.push(verify.FailureId.invariant("done-has-result", verify.FailureKind.Custom("done-without-result")))
+    }
+    if s.phase != 5u8 && s.result != 0u8 {
+        broken.push(verify.FailureId.invariant("done-phase", verify.FailureKind.Custom("result-before-done")))
+    }
+    if s.rest_hosts_tried > 2u8 {
+        broken.push(verify.FailureId.invariant("rest-hosts-bound", verify.FailureKind.Custom("too-many-rest-hosts")))
+    }
+    if s.graphql_rounds > 2u8 {
+        broken.push(verify.FailureId.invariant("graphql-rounds-bound", verify.FailureKind.Custom("too-many-graphql-rounds")))
+    }
+    if s.query_index > 1u8 {
+        broken.push(verify.FailureId.invariant("query-index-bound", verify.FailureKind.Custom("query-index-out-of-range")))
+    }
+    if s.used_graphql && !s.operation_ok {
+        broken.push(verify.FailureId.invariant("operation-ok", verify.FailureKind.Custom("wrong-follow-operation")))
+    }
+    if s.rest_hosts_tried > 0u8 && !s.rest_url_ok {
+        broken.push(verify.FailureId.invariant("rest-url-ok", verify.FailureKind.Custom("wrong-rest-url")))
+    }
+    if s.rest_hosts_tried > 0u8 && !s.rest_form_ok {
+        broken.push(verify.FailureId.invariant("rest-form-ok", verify.FailureKind.Custom("wrong-rest-form")))
+    }
+    if s.used_graphql && !s.query_ids_ok {
+        broken.push(verify.FailureId.invariant("query-ids-ok", verify.FailureKind.Custom("wrong-query-ids")))
+    }
+}
+
+priv fn follow_action_name(a: FollowAct) -> str {
+    match a {
+        FollowAct.Configure { follow } => "configure ${follow}",
+        FollowAct.Rest { host, outcome } => "rest ${host} ${outcome}",
+        FollowAct.Graphql { query_index, outcome } => "graphql ${query_index} ${outcome}",
+        FollowAct.Refresh { ok } => "refresh ${ok}",
+    }
+}
+
+impl verify.Named<FollowAct> for FollowModel {
+    fn action_name(_m: Self, a: FollowAct) -> str { follow_action_name(a) }
+}
+
+impl verify.Model<FollowState, FollowAct> for FollowModel {
+    fn init(_m: Self, mut out: Vec<FollowState>) {
+        out.push(initial_state())
+    }
+
+    fn actions(_m: Self, s: FollowState, mut out: Vec<FollowAct>) {
+        if s.phase == 0u8 {
+            out.push(FollowAct.Configure { follow: true })
+            out.push(FollowAct.Configure { follow: false })
+            out.push(FollowAct.Rest { host: 0, outcome: 0 })
+            out.push(FollowAct.Rest { host: 0, outcome: 1 })
+            out.push(FollowAct.Rest { host: 0, outcome: 2 })
+            out.push(FollowAct.Rest { host: 0, outcome: 3 })
+            out.push(FollowAct.Rest { host: 0, outcome: 4 })
+            out.push(FollowAct.Rest { host: 0, outcome: 5 })
+        } else if s.phase == 1u8 {
+            out.push(FollowAct.Rest { host: 1, outcome: 0 })
+            out.push(FollowAct.Rest { host: 1, outcome: 1 })
+            out.push(FollowAct.Rest { host: 1, outcome: 2 })
+            out.push(FollowAct.Rest { host: 1, outcome: 3 })
+            out.push(FollowAct.Rest { host: 1, outcome: 4 })
+            out.push(FollowAct.Rest { host: 1, outcome: 5 })
+        } else if s.phase == 2u8 || s.phase == 4u8 {
+            out.push(FollowAct.Graphql { query_index: s.query_index, outcome: 0 })
+            out.push(FollowAct.Graphql { query_index: s.query_index, outcome: 1 })
+            out.push(FollowAct.Graphql { query_index: s.query_index, outcome: 2 })
+            out.push(FollowAct.Graphql { query_index: s.query_index, outcome: 3 })
+        } else if s.phase == 3u8 {
+            out.push(FollowAct.Refresh { ok: true })
+            out.push(FollowAct.Refresh { ok: false })
+        }
+    }
+
+    fn step(m: Self, s: FollowState, a: FollowAct) -> Option<FollowState> {
+        model_step(m, s, a)
+    }
+
+    fn check(_m: Self, s: FollowState, mut broken: Vec<verify.FailureId>) {
+        model_check(s, mut broken)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// SUT wrapping the real pure follow helpers
+// ---------------------------------------------------------------------------
+
+pub struct FollowSut {
+    pub state: FollowState,
+}
+
+priv fn new_sut() -> FollowSut {
+    FollowSut { state: initial_state() }
+}
+
+priv fn rest_outcome_to_state(base: FollowState, outcome: bloodybird.lib.twitter_client_follow.FollowRestOutcome) -> FollowState {
+    match outcome {
+        bloodybird.lib.twitter_client_follow.FollowRestOutcome.Success { .. } => finish_success(base, false),
+        bloodybird.lib.twitter_client_follow.FollowRestOutcome.Failure { .. } => {
+            FollowState { rest_failed: true, rest_terminal_failure: true, ..base }
+        },
+        bloodybird.lib.twitter_client_follow.FollowRestOutcome.Retry { .. } => {
+            FollowState { rest_failed: true, ..base }
+        },
+    }
+}
+
+impl verify.Sut<FollowState, FollowAct> for FollowSut {
+    fn reset(mut sut: Self) {
+        sut.state = initial_state()
+    }
+
+    fn apply(mut sut: Self, a: FollowAct) fails { verify.Refused } {
+        match a {
+            FollowAct.Configure { follow } => {
+                if sut.state.phase != 0u8 { fail verify.Refused {} }
+                sut.state = FollowState { follow, ..sut.state }
+            },
+            FollowAct.Rest { host, outcome } => {
+                if host == 0u8 && sut.state.phase != 0u8 { fail verify.Refused {} }
+                if host == 1u8 && sut.state.phase != 1u8 { fail verify.Refused {} }
+                if host > 1u8 { fail verify.Refused {} }
+                let action: str = if sut.state.follow { "create" } else { "destroy" }
+                let urls: Vec<str> = bloodybird.lib.twitter_client_follow.follow_rest_urls(action.clone())
+                let rest_url_ok: bool = urls.len() == 2 && urls[host.to_u64()].contains(action.clone())
+                let form: str = bloodybird.lib.twitter_client_follow.follow_rest_form("123")
+                let rest_form_ok: bool = form.contains("user_id=123") && form.contains("skip_status=true")
+                let base: FollowState = FollowState {
+                    rest_hosts_tried: sut.state.rest_hosts_tried + 1,
+                    rest_url_ok,
+                    rest_form_ok,
+                    ..sut.state
+                }
+                let parsed = bloodybird.lib.twitter_client_follow.parse_follow_rest_response(
+                    rest_status_for_outcome(outcome),
+                    rest_body_for_outcome(outcome),
+                )
+                let next: FollowState = rest_outcome_to_state(base, parsed)
+                if next.result != 0u8 {
+                    sut.state = next
+                    return
+                }
+                if next.rest_terminal_failure {
+                    sut.state = FollowState { phase: 2, query_index: 0, ..next }
+                } else if host == 0u8 {
+                    sut.state = FollowState { phase: 1, ..next }
+                } else {
+                    sut.state = FollowState { phase: 2, query_index: 0, ..next }
+                }
+            },
+            FollowAct.Graphql { query_index, outcome } => {
+                if sut.state.phase != 2u8 && sut.state.phase != 4u8 { fail verify.Refused {} }
+                if query_index != sut.state.query_index { fail verify.Refused {} }
+                let round: u8 = if sut.state.phase == 2u8 { 1 } else { 2 }
+                let operation: str = bloodybird.lib.twitter_client_follow.follow_graphql_operation(sut.state.follow)
+                let expected: str = if sut.state.follow { "CreateFriendship" } else { "DestroyFriendship" }
+                let operation_ok: bool = operation == expected
+                let primary: str = if sut.state.follow { "8h9JVdV8dlSyqyRDJEPCsA" } else { "ppXWuagMNXgvzx6WoXBW0Q" }
+                let ids: Vec<str> = bloodybird.lib.twitter_client_follow.follow_query_ids(primary, sut.state.follow)
+                let query_ids_ok: bool = ids.len() == 2
+                let body: str = bloodybird.lib.twitter_client_follow.follow_graphql_body(ids[query_index.to_u64()], "123")
+                if !body.contains("\"user_id\":\"123\"") { fail verify.Refused {} }
+                let base: FollowState = FollowState {
+                    used_graphql: true,
+                    graphql_rounds: round,
+                    operation_ok,
+                    query_ids_ok,
+                    ..sut.state
+                }
+                let parsed = bloodybird.lib.twitter_client_follow.parse_follow_graphql_response(
+                    graphql_status_for_outcome(outcome),
+                    graphql_body_for_outcome(outcome),
+                )
+                match parsed {
+                    bloodybird.lib.twitter_client_follow.FollowGraphqlOutcome.Success { .. } => {
+                        sut.state = finish_success(base, true)
+                    },
+                    bloodybird.lib.twitter_client_follow.FollowGraphqlOutcome.Retry { had404, .. } => {
+                        let errored: FollowState = FollowState {
+                            graphql_error: true,
+                            had404: sut.state.had404 || had404,
+                            ..base
+                        }
+                        if query_index == 0u8 {
+                            sut.state = FollowState { query_index: 1, ..errored }
+                        } else if sut.state.phase == 2u8 && errored.had404 {
+                            sut.state = FollowState { phase: 3, query_index: 0, ..errored }
+                        } else {
+                            sut.state = finish_failure(errored, 2)
+                        }
+                    },
+                }
+            },
+            FollowAct.Refresh { ok } => {
+                if sut.state.phase != 3u8 { fail verify.Refused {} }
+                let _ = ok
+                sut.state = FollowState { phase: 4, used_refresh: true, query_index: 0, ..sut.state }
+            },
+        }
+    }
+
+    fn observe(sut: Self) -> FollowState {
+        sut.state
+    }
+}
+
+@derive(Copy)
+pub struct BrokenFollowSut {
+    pub state: FollowState,
+    pub bug: u8,
+}
+
+impl verify.Sut<FollowState, FollowAct> for BrokenFollowSut {
+    fn reset(mut sut: Self) {
+        sut.state = initial_state()
+    }
+
+    fn apply(mut sut: Self, a: FollowAct) fails { verify.Refused } {
+        let model = FollowModel { bug: sut.bug }
+        match model_step(model, sut.state, a) {
+            .Some(next) => sut.state = next,
+            .None => fail verify.Refused {},
+        }
+    }
+
+    fn observe(sut: Self) -> FollowState {
+        sut.state
+    }
+}

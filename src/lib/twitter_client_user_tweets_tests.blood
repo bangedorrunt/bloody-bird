@@ -1,4 +1,4 @@
-namespace bloodybird.lib.twitter_client_user_tweets_tests
+namespace bloodybird.lib.twitter_client_user_tweets
 
 test "user tweets: single page maps tweets" {
     let body = bloodybird.lib.test_support.user_tweets_body([
@@ -11,7 +11,7 @@ test "user tweets: single page maps tweets" {
     provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
         bloodybird.lib.test_support.seed_cache()
         let client = bloodybird.lib.test_support.make_client()
-        let result = bloodybird.lib.twitter_client_user_tweets.get_user_tweets(mut client, "42", 20, bloodybird.lib.twitter_client_types.UserTweetsFetchOptions { include_raw: false })
+        let result = get_user_tweets(mut client, "42", 20, bloodybird.lib.twitter_client_types.UserTweetsFetchOptions { include_raw: false })
         assert result.success == true
         assert result.tweets.len() == 2
         assert result.tweets[0].id == "1"
@@ -45,7 +45,7 @@ test "user tweets: paged follows cursors and dedups" {
     provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
         bloodybird.lib.test_support.seed_cache()
         let client = bloodybird.lib.test_support.make_client()
-        let result = bloodybird.lib.twitter_client_user_tweets.get_user_tweets_paged(mut client, "42", 100, bloodybird.lib.twitter_client_types.UserTweetsPaginationOptions { include_raw: false, max_pages: .None, cursor: .None, page_delay_ms: 0 })
+        let result = get_user_tweets_paged(mut client, "42", 100, bloodybird.lib.twitter_client_types.UserTweetsPaginationOptions { include_raw: false, max_pages: .None, cursor: .None, page_delay_ms: 0 })
         assert result.success == true
         assert result.tweets.len() == 3
         assert result.next_cursor == .None
@@ -64,7 +64,7 @@ test "user tweets: max_pages caps requests and returns cursor" {
     provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
         bloodybird.lib.test_support.seed_cache()
         let client = bloodybird.lib.test_support.make_client()
-        let result = bloodybird.lib.twitter_client_user_tweets.get_user_tweets_paged(mut client, "42", 200, bloodybird.lib.twitter_client_types.UserTweetsPaginationOptions { include_raw: false, max_pages: .Some(1), cursor: .None, page_delay_ms: 0 })
+        let result = get_user_tweets_paged(mut client, "42", 200, bloodybird.lib.twitter_client_types.UserTweetsPaginationOptions { include_raw: false, max_pages: .Some(1), cursor: .None, page_delay_ms: 0 })
         assert result.success == true
         assert result.tweets.len() == 1
         assert result.next_cursor == .Some("c2")
@@ -79,7 +79,7 @@ test "user tweets: zero limit fails without transport" {
     provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
         bloodybird.lib.test_support.seed_cache()
         let client = bloodybird.lib.test_support.make_client()
-        let result = bloodybird.lib.twitter_client_user_tweets.get_user_tweets_paged(mut client, "42", 0, bloodybird.lib.twitter_client_types.UserTweetsPaginationOptions { include_raw: false, max_pages: .None, cursor: .None, page_delay_ms: 0 })
+        let result = get_user_tweets_paged(mut client, "42", 0, bloodybird.lib.twitter_client_types.UserTweetsPaginationOptions { include_raw: false, max_pages: .None, cursor: .None, page_delay_ms: 0 })
         assert result.success == false
         assert result.error == .Some("Invalid limit: 0")
     }
@@ -94,7 +94,7 @@ test "user tweets: suspended user error is surfaced" {
     provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
         bloodybird.lib.test_support.seed_cache()
         let client = bloodybird.lib.test_support.make_client()
-        let result = bloodybird.lib.twitter_client_user_tweets.get_user_tweets(mut client, "42", 20, bloodybird.lib.twitter_client_types.UserTweetsFetchOptions { include_raw: false })
+        let result = get_user_tweets(mut client, "42", 20, bloodybird.lib.twitter_client_types.UserTweetsFetchOptions { include_raw: false })
         assert result.success == false
         assert result.error == .Some("User has been suspended")
     }
@@ -116,7 +116,7 @@ test "user tweets: 404 refreshes query ids and retries" {
     provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
         bloodybird.lib.test_support.seed_cache()
         let client = bloodybird.lib.test_support.make_client()
-        let result = bloodybird.lib.twitter_client_user_tweets.get_user_tweets(mut client, "42", 20, bloodybird.lib.twitter_client_types.UserTweetsFetchOptions { include_raw: false })
+        let result = get_user_tweets(mut client, "42", 20, bloodybird.lib.twitter_client_types.UserTweetsFetchOptions { include_raw: false })
         assert result.success == true
         assert result.tweets.len() == 1
     }

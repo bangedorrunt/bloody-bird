@@ -1,0 +1,436 @@
+namespace bloodybird.verify.media_upload_model
+
+/// Abstract state of the chunked media upload protocol (`upload_media` in
+/// `lib/twitter_client_media.blood`): INIT -> APPEND chunks -> FINALIZE -> STATUS polling ->
+/// optional alt-text metadata.
+@derive(Eq, Ord, Hash, Copy)
+pub struct MediaState {
+    pub phase: u8,
+    pub mime_kind: u8,
+    pub chunks: u8,
+    pub alt: bool,
+    pub segment: u8,
+    pub init_ok: bool,
+    pub append_ok: bool,
+    pub finalize_ok: bool,
+    pub poll_state: u8,
+    pub attempts: u8,
+    pub metadata_ok: bool,
+    pub result: u8,
+    pub error_kind: u8,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum MediaAct {
+    Configure { mime_kind: u8, chunks: u8, alt: bool }
+    Init { ok: bool }
+    Append { ok: bool }
+    Finalize { ok: bool, state: u8 }
+    Poll { status_ok: bool, state: u8 }
+    Metadata { ok: bool }
+}
+
+/// `bug` 0 honest; 1 skips unsupported MIME check; 2 skips APPEND chunks; 3 ignores failed
+/// processing state; 4 skips alt-text metadata; 5 ignores INIT failure.
+@derive(Copy)
+pub struct MediaUploadModel {
+    pub bug: u8,
+}
+
+priv fn initial_state() -> MediaState {
+    MediaState {
+        phase: 0,
+        mime_kind: 0,
+        chunks: 0,
+        alt: false,
+        segment: 0,
+        init_ok: false,
+        append_ok: false,
+        finalize_ok: false,
+        poll_state: 0,
+        attempts: 0,
+        metadata_ok: false,
+        result: 0,
+        error_kind: 0,
+    }
+}
+
+priv fn mime_for_kind(kind: u8) -> str {
+    match kind {
+        0 => "image/png",
+        1 => "image/gif",
+        2 => "video/mp4",
+        _ => "application/pdf",
+    }
+}
+
+priv fn is_image_kind(kind: u8) -> bool {
+    kind == 0 || kind == 1
+}
+
+priv fn needs_metadata(mime_kind: u8, alt: bool) -> bool {
+    alt && is_image_kind(mime_kind)
+}
+
+priv fn finish_failure(s: MediaState, error_kind: u8) -> MediaState {
+    MediaState { phase: 6, result: 2, error_kind, ..s }
+}
+
+priv fn finish_success(s: MediaState) -> MediaState {
+    MediaState { phase: 6, result: 1, error_kind: 0, ..s }
+}
+
+priv fn after_processing_ok(s: MediaState) -> MediaState {
+    if needs_metadata(s.mime_kind, s.alt) {
+        MediaState { phase: 5, ..s }
+    } else {
+        finish_success(s)
+    }
+}
+
+priv fn model_step(m: MediaUploadModel, s: MediaState, a: MediaAct) -> Option<MediaState> {
+    match a {
+        MediaAct.Configure { mime_kind, chunks, alt } => {
+            if s.phase != 0u8 { return .None }
+            .Some(MediaState { mime_kind, chunks, alt, ..s })
+        },
+        MediaAct.Init { ok } => {
+            if s.phase != 0u8 { return .None }
+            if s.mime_kind == 3u8 && m.bug != 1 {
+                return .Some(finish_failure(s, 1))
+            }
+            if !ok && m.bug != 5 {
+                return .Some(finish_failure(s, 2))
+            }
+            let next_phase: u8 = if m.bug == 2 {
+                3
+            } else if s.chunks == 0u8 {
+                3
+            } else {
+                2
+            }
+            .Some(MediaState { phase: next_phase, init_ok: ok, ..s })
+        },
+        MediaAct.Append { ok } => {
+            if s.phase != 2u8 { return .None }
+            if !ok {
+                return .Some(finish_failure(s, 3))
+            }
+            let next_segment: u8 = s.segment + 1
+            let next_phase: u8 = if next_segment >= s.chunks { 3 } else { 2 }
+            .Some(MediaState { phase: next_phase, segment: next_segment, append_ok: true, ..s })
+        },
+        MediaAct.Finalize { ok, state } => {
+            if s.phase != 3u8 { return .None }
+            if !ok {
+                return .Some(finish_failure(s, 4))
+            }
+            if state == 3u8 {
+                if m.bug != 3 {
+                    return .Some(finish_failure(MediaState { finalize_ok: true, ..s }, 5))
+                }
+                let after_failed: MediaState = MediaState { finalize_ok: true, poll_state: 3, ..s }
+                return .Some(after_processing_ok(after_failed))
+            }
+            if state == 1u8 {
+                return .Some(MediaState { phase: 4, finalize_ok: true, poll_state: 1, attempts: 0, ..s })
+            }
+            let after: MediaState = MediaState { finalize_ok: true, ..s }
+            if m.bug == 4 {
+                .Some(finish_success(after))
+            } else {
+                .Some(after_processing_ok(after))
+            }
+        },
+        MediaAct.Poll { status_ok, state } => {
+            if s.phase != 4u8 { return .None }
+            if !status_ok {
+                return .Some(finish_failure(s, 6))
+            }
+            if state == 3u8 {
+                if m.bug != 3 {
+                    return .Some(finish_failure(MediaState { poll_state: 3, ..s }, 5))
+                }
+                let after_failed: MediaState = MediaState { poll_state: 3, ..s }
+                return .Some(after_processing_ok(after_failed))
+            }
+            if state == 1u8 {
+                let next_attempts: u8 = s.attempts + 1
+                if next_attempts >= 20u8 {
+                    let after: MediaState = MediaState { attempts: next_attempts, ..s }
+                    if m.bug == 4 {
+                        return .Some(finish_success(after))
+                    }
+                    return .Some(after_processing_ok(after))
+                }
+                return .Some(MediaState { attempts: next_attempts, poll_state: 1, ..s })
+            }
+            let after: MediaState = if state == 2u8 { MediaState { poll_state: 2, ..s } } else { s }
+            if m.bug == 4 {
+                .Some(finish_success(after))
+            } else {
+                .Some(after_processing_ok(after))
+            }
+        },
+        MediaAct.Metadata { ok } => {
+            if s.phase != 5u8 { return .None }
+            if !ok {
+                return .Some(finish_failure(s, 7))
+            }
+            .Some(finish_success(MediaState { metadata_ok: true, ..s }))
+        },
+    }
+}
+
+priv fn model_check(s: MediaState, mut broken: Vec<verify.FailureId>) {
+    if s.mime_kind == 3u8 && s.phase > 0u8 && s.result != 2u8 {
+        broken.push(verify.FailureId.invariant("unsupported-mime", verify.FailureKind.Custom("unsupported-proceeded")))
+    }
+    if s.result == 0u8 && s.phase >= 2u8 && !s.init_ok {
+        broken.push(verify.FailureId.invariant("init-before-append", verify.FailureKind.Custom("append-without-init")))
+    }
+    if s.result != 2u8 && s.phase >= 3u8 && s.segment != s.chunks {
+        broken.push(verify.FailureId.invariant("append-count", verify.FailureKind.Custom("skipped-append-chunks")))
+    }
+    if s.result == 0u8 && s.phase >= 4u8 && !s.finalize_ok {
+        broken.push(verify.FailureId.invariant("finalize-before-poll", verify.FailureKind.Custom("poll-without-finalize")))
+    }
+    if s.poll_state == 3u8 && s.result != 2u8 {
+        broken.push(verify.FailureId.invariant("failed-processing", verify.FailureKind.Custom("ignored-failed-processing")))
+    }
+    if s.result == 1u8 && needs_metadata(s.mime_kind, s.alt) && !s.metadata_ok {
+        broken.push(verify.FailureId.invariant("success-requires-metadata", verify.FailureKind.Custom("skipped-alt-metadata")))
+    }
+    if s.metadata_ok && !needs_metadata(s.mime_kind, s.alt) {
+        broken.push(verify.FailureId.invariant("metadata-only-image", verify.FailureKind.Custom("metadata-for-non-image")))
+    }
+    if s.attempts > 20u8 {
+        broken.push(verify.FailureId.invariant("attempts-bound", verify.FailureKind.Custom("too-many-polls")))
+    }
+    if s.phase == 6u8 && s.result == 0u8 {
+        broken.push(verify.FailureId.invariant("done-has-result", verify.FailureKind.Custom("done-without-result")))
+    }
+    if s.phase == 4u8 && s.poll_state != 1u8 {
+        broken.push(verify.FailureId.invariant("polling-state", verify.FailureKind.Custom("polling-without-pending")))
+    }
+}
+
+priv fn media_action_name(a: MediaAct) -> str {
+    match a {
+        MediaAct.Configure { mime_kind, chunks, alt } => "configure ${mime_kind} ${chunks} ${alt}",
+        MediaAct.Init { ok } => "init ${ok}",
+        MediaAct.Append { ok } => "append ${ok}",
+        MediaAct.Finalize { ok, state } => "finalize ${ok} ${state}",
+        MediaAct.Poll { status_ok, state } => "poll ${status_ok} ${state}",
+        MediaAct.Metadata { ok } => "metadata ${ok}",
+    }
+}
+
+impl verify.Named<MediaAct> for MediaUploadModel {
+    fn action_name(_m: Self, a: MediaAct) -> str { media_action_name(a) }
+}
+
+impl verify.Model<MediaState, MediaAct> for MediaUploadModel {
+    fn init(_m: Self, mut out: Vec<MediaState>) {
+        out.push(initial_state())
+    }
+
+    fn actions(_m: Self, s: MediaState, mut out: Vec<MediaAct>) {
+        if s.phase == 0u8 {
+            out.push(MediaAct.Configure { mime_kind: 0, chunks: 1, alt: false })
+            out.push(MediaAct.Configure { mime_kind: 1, chunks: 0, alt: true })
+            out.push(MediaAct.Configure { mime_kind: 2, chunks: 2, alt: false })
+            out.push(MediaAct.Configure { mime_kind: 3, chunks: 1, alt: false })
+            out.push(MediaAct.Init { ok: true })
+            out.push(MediaAct.Init { ok: false })
+        } else if s.phase == 2u8 {
+            out.push(MediaAct.Append { ok: true })
+            out.push(MediaAct.Append { ok: false })
+        } else if s.phase == 3u8 {
+            out.push(MediaAct.Finalize { ok: true, state: 0 })
+            out.push(MediaAct.Finalize { ok: true, state: 1 })
+            out.push(MediaAct.Finalize { ok: true, state: 2 })
+            out.push(MediaAct.Finalize { ok: true, state: 3 })
+            out.push(MediaAct.Finalize { ok: false, state: 0 })
+        } else if s.phase == 4u8 {
+            out.push(MediaAct.Poll { status_ok: true, state: 1 })
+            out.push(MediaAct.Poll { status_ok: true, state: 2 })
+            out.push(MediaAct.Poll { status_ok: true, state: 3 })
+            out.push(MediaAct.Poll { status_ok: true, state: 0 })
+            out.push(MediaAct.Poll { status_ok: false, state: 1 })
+        } else if s.phase == 5u8 {
+            out.push(MediaAct.Metadata { ok: true })
+            out.push(MediaAct.Metadata { ok: false })
+        }
+    }
+
+    fn step(m: Self, s: MediaState, a: MediaAct) -> Option<MediaState> {
+        model_step(m, s, a)
+    }
+
+    fn check(_m: Self, s: MediaState, mut broken: Vec<verify.FailureId>) {
+        model_check(s, mut broken)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// SUT wrapping the real pure media helpers
+// ---------------------------------------------------------------------------
+
+priv fn processing_body(state: u8) -> str {
+    match state {
+        1 => "{\"processing_info\":{\"state\":\"pending\",\"check_after_secs\":0}}",
+        2 => "{\"processing_info\":{\"state\":\"succeeded\"}}",
+        3 => "{\"processing_info\":{\"state\":\"failed\",\"error\":{\"message\":\"processing failed\"}}}",
+        _ => "{}",
+    }
+}
+
+pub struct MediaUploadSut {
+    pub state: MediaState,
+    pub category: Option<str>,
+}
+
+priv fn new_sut() -> MediaUploadSut {
+    MediaUploadSut { state: initial_state(), category: .Some("tweet_image") }
+}
+
+impl verify.Sut<MediaState, MediaAct> for MediaUploadSut {
+    fn reset(mut sut: Self) {
+        sut.state = initial_state()
+        sut.category = .Some("tweet_image")
+    }
+
+    fn apply(mut sut: Self, a: MediaAct) fails { verify.Refused } {
+        match a {
+            MediaAct.Configure { mime_kind, chunks, alt } => {
+                if sut.state.phase != 0u8 { fail verify.Refused {} }
+                sut.category = bloodybird.lib.twitter_client_media.media_category_for_mime(mime_for_kind(mime_kind))
+                sut.state = MediaState { mime_kind, chunks, alt, ..sut.state }
+            },
+            MediaAct.Init { ok } => {
+                if sut.state.phase != 0u8 { fail verify.Refused {} }
+                let category: str = match sut.category.clone() {
+                    .Some(c) => c,
+                    .None => {
+                        sut.state = finish_failure(sut.state, 1)
+                        return
+                    },
+                }
+                let form: str = bloodybird.lib.twitter_client_media.init_form(4, mime_for_kind(sut.state.mime_kind), category)
+                if !form.contains("command=INIT") { fail verify.Refused {} }
+                if !ok {
+                    sut.state = finish_failure(sut.state, 2)
+                    return
+                }
+                let next_phase: u8 = if sut.state.chunks == 0u8 { 3 } else { 2 }
+                sut.state = MediaState { phase: next_phase, init_ok: true, ..sut.state }
+            },
+            MediaAct.Append { ok } => {
+                if sut.state.phase != 2u8 { fail verify.Refused {} }
+                let chunk: Vec<u8> = std.bytes.of_str("abcd")
+                let form = bloodybird.lib.twitter_client_media.append_form("999", sut.state.segment.to_u64(), mime_for_kind(sut.state.mime_kind), chunk)
+                if form.parts.len() != 4 { fail verify.Refused {} }
+                if !ok {
+                    sut.state = finish_failure(sut.state, 3)
+                    return
+                }
+                let next_segment: u8 = sut.state.segment + 1
+                let next_phase: u8 = if next_segment >= sut.state.chunks { 3 } else { 2 }
+                sut.state = MediaState { phase: next_phase, segment: next_segment, append_ok: true, ..sut.state }
+            },
+            MediaAct.Finalize { ok, state } => {
+                if sut.state.phase != 3u8 { fail verify.Refused {} }
+                let form: str = bloodybird.lib.twitter_client_media.finalize_form("999")
+                if !form.contains("command=FINALIZE") { fail verify.Refused {} }
+                if !ok {
+                    sut.state = finish_failure(sut.state, 4)
+                    return
+                }
+                let info = bloodybird.lib.twitter_client_media.parse_processing_info(processing_body(state))
+                if bloodybird.lib.twitter_client_media.initial_should_poll(info.clone()) {
+                    match bloodybird.lib.twitter_client_media.poll_decision(info, 0) {
+                        bloodybird.lib.twitter_client_media.ProcessingDecision.Fail { .. } => {
+                            sut.state = finish_failure(MediaState { finalize_ok: true, ..sut.state }, 5)
+                        },
+                        _ => {
+                            sut.state = MediaState { phase: 4, finalize_ok: true, poll_state: 1, attempts: 0, ..sut.state }
+                        },
+                    }
+                } else {
+                    let after: MediaState = MediaState { finalize_ok: true, ..sut.state }
+                    sut.state = after_processing_ok(after)
+                }
+            },
+            MediaAct.Poll { status_ok, state } => {
+                if sut.state.phase != 4u8 { fail verify.Refused {} }
+                let url: str = bloodybird.lib.twitter_client_media.status_url("999")
+                if !url.contains("command=STATUS") { fail verify.Refused {} }
+                if !status_ok {
+                    sut.state = finish_failure(sut.state, 6)
+                    return
+                }
+                let info = bloodybird.lib.twitter_client_media.parse_processing_info(processing_body(state))
+                if !info.present {
+                    sut.state = after_processing_ok(sut.state)
+                    return
+                }
+                if !bloodybird.lib.twitter_client_media.status_should_continue(info.clone()) {
+                    sut.state = after_processing_ok(MediaState { poll_state: state, ..sut.state })
+                    return
+                }
+                match bloodybird.lib.twitter_client_media.poll_decision(info, sut.state.attempts.to_u64()) {
+                    bloodybird.lib.twitter_client_media.ProcessingDecision.Fail { .. } => {
+                        sut.state = finish_failure(MediaState { poll_state: 3, ..sut.state }, 5)
+                    },
+                    _ => {
+                        let next_attempts: u8 = sut.state.attempts + 1
+                        if next_attempts >= 20u8 {
+                            sut.state = after_processing_ok(MediaState { attempts: next_attempts, ..sut.state })
+                        } else {
+                            sut.state = MediaState { attempts: next_attempts, poll_state: 1, ..sut.state }
+                        }
+                    },
+                }
+            },
+            MediaAct.Metadata { ok } => {
+                if sut.state.phase != 5u8 { fail verify.Refused {} }
+                let body: str = bloodybird.lib.twitter_client_media.metadata_body("999", "alt")
+                if !body.contains("alt_text") { fail verify.Refused {} }
+                if !ok {
+                    sut.state = finish_failure(sut.state, 7)
+                    return
+                }
+                sut.state = finish_success(MediaState { metadata_ok: true, ..sut.state })
+            },
+        }
+    }
+
+    fn observe(sut: Self) -> MediaState {
+        sut.state
+    }
+}
+
+@derive(Copy)
+pub struct BrokenMediaUploadSut {
+    pub state: MediaState,
+    pub bug: u8,
+}
+
+impl verify.Sut<MediaState, MediaAct> for BrokenMediaUploadSut {
+    fn reset(mut sut: Self) {
+        sut.state = initial_state()
+    }
+
+    fn apply(mut sut: Self, a: MediaAct) fails { verify.Refused } {
+        let model = MediaUploadModel { bug: sut.bug }
+        match model_step(model, sut.state, a) {
+            .Some(next) => sut.state = next,
+            .None => fail verify.Refused {},
+        }
+    }
+
+    fn observe(sut: Self) -> MediaState {
+        sut.state
+    }
+}

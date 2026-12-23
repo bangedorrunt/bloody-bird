@@ -1,4 +1,4 @@
-namespace bloodybird.verify.retry_404_model
+namespace bloodybird.lib.twitter_client_base
 
 /// Abstract state of the GraphQL 404-refresh-retry protocol (`retry_on_404_pure` and
 /// `retry_404_finish` in `lib/twitter_client_base.blood`).
@@ -30,7 +30,7 @@ pub struct Retry404Model {
     pub bug: u8
 }
 
-pub fn initial_state() -> RetryState {
+priv fn initial_state() -> RetryState {
     RetryState {
         phase: 0,
         first_success: false,
@@ -45,7 +45,7 @@ pub fn initial_state() -> RetryState {
     }
 }
 
-pub fn retry_action_name(a: RetryAct) -> str {
+priv fn retry_action_name(a: RetryAct) -> str {
     match a {
         RetryAct.FirstAttempt { success, had404 } => "first ${success} ${had404}",
         RetryAct.Refresh { ok } => "refresh ${ok}",
@@ -70,7 +70,7 @@ priv fn should_retry(m: Retry404Model, success: bool, had404: bool) -> bool {
     !success && had404
 }
 
-fn model_step(m: Retry404Model, s: RetryState, a: RetryAct) -> Option<RetryState> {
+priv fn model_step(m: Retry404Model, s: RetryState, a: RetryAct) -> Option<RetryState> {
     match a {
         RetryAct.FirstAttempt { success, had404 } => {
             if s.phase != 0u8 { return .None }
@@ -134,7 +134,7 @@ fn model_step(m: Retry404Model, s: RetryState, a: RetryAct) -> Option<RetryState
     }
 }
 
-fn model_check(s: RetryState, mut broken: Vec<verify.FailureId>) {
+priv fn model_check(s: RetryState, mut broken: Vec<verify.FailureId>) {
     if s.phase == 3u8 {
         if s.attempts == 2u8 && s.first_success {
             broken.push(verify.FailureId.invariant("success-no-retry", verify.FailureKind.Custom("retried-after-success")))
@@ -213,21 +213,21 @@ impl verify.Model<RetryState, RetryAct> for Retry404Model {
 // SUT wrapping the real pure retry functions
 // ---------------------------------------------------------------------------
 
-priv fn attempt(success: bool, had404: bool) -> bloodybird.lib.twitter_client_base.GraphqlAttempt {
+priv fn attempt(success: bool, had404: bool) -> GraphqlAttempt {
     let status: u16 = if had404 { 404 } else if success { 200 } else { 500 }
     let error: Option<str> = if success { .None } else if had404 { .Some("HTTP 404") } else { .Some("HTTP 500") }
-    bloodybird.lib.twitter_client_base.GraphqlAttempt { success, had404, status, body: "", error }
+    GraphqlAttempt { success, had404, status, body: "", error }
 }
 
 pub struct Retry404Sut {
     pub phase: u8,
-    pub first: Option<bloodybird.lib.twitter_client_base.GraphqlAttempt>,
+    pub first: Option<GraphqlAttempt>,
     pub refresh_ok: bool,
-    pub second: Option<bloodybird.lib.twitter_client_base.GraphqlAttempt>,
-    pub outcome: Option<bloodybird.lib.twitter_client_base.GraphqlRetryResult>,
+    pub second: Option<GraphqlAttempt>,
+    pub outcome: Option<GraphqlRetryResult>,
 }
 
-pub fn new_sut() -> Retry404Sut {
+priv fn new_sut() -> Retry404Sut {
     Retry404Sut { phase: 0, first: .None, refresh_ok: true, second: .None, outcome: .None }
 }
 
@@ -244,11 +244,11 @@ impl verify.Sut<RetryState, RetryAct> for Retry404Sut {
         match a {
             RetryAct.FirstAttempt { success, had404 } => {
                 if sut.phase != 0u8 { fail verify.Refused {} }
-                let first: bloodybird.lib.twitter_client_base.GraphqlAttempt = attempt(success, had404)
-                let decision = bloodybird.lib.twitter_client_base.retry_on_404_pure(success, had404)
+                let first: GraphqlAttempt = attempt(success, had404)
+                let decision = retry_on_404_pure(success, had404)
                 sut.first = .Some(first.clone())
                 if !decision.should_retry {
-                    sut.outcome = .Some(bloodybird.lib.twitter_client_base.retry_404_finish(first.clone(), true, first))
+                    sut.outcome = .Some(retry_404_finish(first.clone(), true, first))
                     sut.phase = 3
                 } else {
                     sut.phase = 1
@@ -261,13 +261,13 @@ impl verify.Sut<RetryState, RetryAct> for Retry404Sut {
             },
             RetryAct.SecondAttempt { success, had404 } => {
                 if sut.phase != 2u8 { fail verify.Refused {} }
-                let second: bloodybird.lib.twitter_client_base.GraphqlAttempt = attempt(success, had404)
-                let first: bloodybird.lib.twitter_client_base.GraphqlAttempt = match sut.first.clone() {
+                let second: GraphqlAttempt = attempt(success, had404)
+                let first: GraphqlAttempt = match sut.first.clone() {
                     .Some(f) => f,
                     .None => fail verify.Refused {},
                 }
                 sut.second = .Some(second.clone())
-                sut.outcome = .Some(bloodybird.lib.twitter_client_base.retry_404_finish(first, sut.refresh_ok, second))
+                sut.outcome = .Some(retry_404_finish(first, sut.refresh_ok, second))
                 sut.phase = 3
             },
         }

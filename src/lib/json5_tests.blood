@@ -1,4 +1,4 @@
-namespace bloodybird.lib.json5_tests
+namespace bloodybird.lib.json5
 
 fn gen_key(mut t: std.Tape) -> str {
     let palette: str = "abcXYZ_$012"
@@ -12,46 +12,46 @@ fn gen_key(mut t: std.Tape) -> str {
     key
 }
 
-fn gen_value(mut t: std.Tape, depth: u64) -> bloodybird.lib.json5.Value {
+fn gen_value(mut t: std.Tape, depth: u64) -> Value {
     let max_choice: u64 = if depth == 0u64 { 4u64 } else { 6u64 }
     let choice: u64 = t.uint_span(0u64, max_choice - 1u64)
     match choice {
-        0 => bloodybird.lib.json5.Value.Null,
-        1 => bloodybird.lib.json5.Value.Bool(t.bool()),
-        2 => bloodybird.lib.json5.Value.Number(t.uint_span(0u64, 100000u64).to_f64()),
-        3 => bloodybird.lib.json5.Value.Str(t.ascii(8u64)),
+        0 => Value.Null,
+        1 => Value.Bool(t.bool()),
+        2 => Value.Number(t.uint_span(0u64, 100000u64).to_f64()),
+        3 => Value.Str(t.ascii(8u64)),
         4 => {
             let n: u64 = t.uint_span(0u64, 3u64)
-            let items: Vec<bloodybird.lib.json5.Value> = []
+            let items: Vec<Value> = []
             for _ in 0..n {
                 items.push(gen_value(mut t, depth - 1u64))
             }
-            bloodybird.lib.json5.Value.Array(items)
+            Value.Array(items)
         },
         _ => {
             let n: u64 = t.uint_span(0u64, 3u64)
-            let entries: Vec<(str, bloodybird.lib.json5.Value)> = []
+            let entries: Vec<(str, Value)> = []
             for _ in 0..n {
                 let key: str = gen_key(mut t)
-                let value: bloodybird.lib.json5.Value = gen_value(mut t, depth - 1u64)
+                let value: Value = gen_value(mut t, depth - 1u64)
                 entries.push((key, value))
             }
-            bloodybird.lib.json5.Value.Object(entries)
+            Value.Object(entries)
         },
     }
 }
 
-fn parse_ok(raw: str) -> bloodybird.lib.json5.Value {
-    match bloodybird.lib.json5.parse(raw) {
+fn parse_ok(raw: str) -> Value {
+    match parse(raw) {
         .Ok(v) => v,
-        .Err(_) => bloodybird.lib.json5.Value.Null,
+        .Err(_) => Value.Null,
     }
 }
 
 test "json5: parses config fixture with unquoted key" {
     let v = parse_ok("{ chromeProfileDir: \"/tmp/Brave/Profile 1\" }")
-    let got = bloodybird.lib.json5.Value.object_get(v, "chromeProfileDir")
-    assert got == .Some(bloodybird.lib.json5.Value.Str("/tmp/Brave/Profile 1"))
+    let got = Value.object_get(v, "chromeProfileDir")
+    assert got == .Some(Value.Str("/tmp/Brave/Profile 1"))
 }
 
 test "json5: comments, trailing commas, single quotes, unquoted keys" {
@@ -66,15 +66,15 @@ test "json5: comments, trailing commas, single quotes, unquoted keys" {
     }
     """
     let v = parse_ok(raw)
-    assert bloodybird.lib.json5.Value.object_get(v, "cookieSource") == .Some(bloodybird.lib.json5.Value.Str("chrome"))
-    assert bloodybird.lib.json5.Value.object_get(v, "timeoutMs") == .Some(bloodybird.lib.json5.Value.Number(5000.0))
-    assert bloodybird.lib.json5.Value.object_get(v, "quoteDepth") == .Some(bloodybird.lib.json5.Value.Number(2.0))
-    let nested = bloodybird.lib.json5.Value.object_get(v, "nested")
+    assert Value.object_get(v, "cookieSource") == .Some(Value.Str("chrome"))
+    assert Value.object_get(v, "timeoutMs") == .Some(Value.Number(5000.0))
+    assert Value.object_get(v, "quoteDepth") == .Some(Value.Number(2.0))
+    let nested = Value.object_get(v, "nested")
     if nested is .Some(n) {
-        assert bloodybird.lib.json5.Value.object_get(n, "b") == .Some(bloodybird.lib.json5.Value.Bool(true))
-        match bloodybird.lib.json5.Value.object_get(n, "a") {
+        assert Value.object_get(n, "b") == .Some(Value.Bool(true))
+        match Value.object_get(n, "a") {
             .Some(arr) => match arr {
-                bloodybird.lib.json5.Value.Array(items) => assert items.len() == 3,
+                Value.Array(items) => assert items.len() == 3,
                 _ => assert false,
             },
             .None => assert false,
@@ -86,43 +86,43 @@ test "json5: comments, trailing commas, single quotes, unquoted keys" {
 
 test "json5: strings and escapes" {
     let v = parse_ok("\"line\\nnext\\t\\\"q\\\"\\\\\\u0041\\x42\"")
-    assert v == bloodybird.lib.json5.Value.Str("line\nnext\t\"q\"\\AB")
+    assert v == Value.Str("line\nnext\t\"q\"\\AB")
     let single = parse_ok("'it\\'s ok'")
-    assert single == bloodybird.lib.json5.Value.Str("it's ok")
+    assert single == Value.Str("it's ok")
     let unicode = parse_ok("\"\\u{1F600}\"")
-    assert unicode == bloodybird.lib.json5.Value.Str("😀")
+    assert unicode == Value.Str("😀")
 }
 
 test "json5: numbers" {
-    assert parse_ok("0x10") == bloodybird.lib.json5.Value.Number(16.0)
-    assert parse_ok("-0x10") == bloodybird.lib.json5.Value.Number(-16.0)
-    assert parse_ok("-1.5e2") == bloodybird.lib.json5.Value.Number(-150.0)
-    assert parse_ok(".5") == bloodybird.lib.json5.Value.Number(0.5)
-    assert parse_ok("5.") == bloodybird.lib.json5.Value.Number(5.0)
-    assert parse_ok("+3") == bloodybird.lib.json5.Value.Number(3.0)
-    assert parse_ok("Infinity") == bloodybird.lib.json5.Value.Number(std.f64.INFINITY)
+    assert parse_ok("0x10") == Value.Number(16.0)
+    assert parse_ok("-0x10") == Value.Number(-16.0)
+    assert parse_ok("-1.5e2") == Value.Number(-150.0)
+    assert parse_ok(".5") == Value.Number(0.5)
+    assert parse_ok("5.") == Value.Number(5.0)
+    assert parse_ok("+3") == Value.Number(3.0)
+    assert parse_ok("Infinity") == Value.Number(std.f64.INFINITY)
     let nan = parse_ok("NaN")
     match nan {
-        bloodybird.lib.json5.Value.Number(n) => assert std.f64.is_nan(n),
+        Value.Number(n) => assert std.f64.is_nan(n),
         _ => assert false,
     }
 }
 
 test "json5: duplicate keys last wins" {
     let v = parse_ok("{ a: 1, a: 2 }")
-    assert bloodybird.lib.json5.Value.object_get(v, "a") == .Some(bloodybird.lib.json5.Value.Number(2.0))
+    assert Value.object_get(v, "a") == .Some(Value.Number(2.0))
 }
 
 test "json5: empty containers" {
-    assert parse_ok("{}") == bloodybird.lib.json5.Value.Object([])
-    assert parse_ok("[]") == bloodybird.lib.json5.Value.Array([])
+    assert parse_ok("{}") == Value.Object([])
+    assert parse_ok("[]") == Value.Array([])
 }
 
 test "json5: rejects malformed input" {
     let bad: Vec<str> = ["{", "[1,,2]", "\"unterminated", "/* unterminated", "{a:}", "{a 1}", "tru", "1 2", "{a:1} extra", ""]
     let rejected: u64 = 0
     for i in 0..bad.len() {
-        match bloodybird.lib.json5.parse(bad[i]) {
+        match parse(bad[i]) {
             .Ok(_) => (),
             .Err(_) => rejected += 1,
         }
@@ -132,11 +132,11 @@ test "json5: rejects malformed input" {
 
 test "json5 property: stringify then parse round-trips generated values" {
     verify.property(.{ seed: 191u64, trials: 200u64, name: "json5_roundtrip" }) { mut t =>
-        let v: bloodybird.lib.json5.Value = gen_value(mut t, 3u64)
-        let plain: str = bloodybird.lib.json5.stringify(v, false)
-        let fancy: str = bloodybird.lib.json5.stringify(v, true)
-        match (bloodybird.lib.json5.parse(plain), bloodybird.lib.json5.parse(fancy)) {
-            (.Ok(a), .Ok(b)) => bloodybird.lib.json5.Value.equals(a, v) && bloodybird.lib.json5.Value.equals(b, v),
+        let v: Value = gen_value(mut t, 3u64)
+        let plain: str = stringify(v, false)
+        let fancy: str = stringify(v, true)
+        match (parse(plain), parse(fancy)) {
+            (.Ok(a), .Ok(b)) => value_equals(a, v) && value_equals(b, v),
             _ => false,
         }
     }
@@ -145,11 +145,11 @@ test "json5 property: stringify then parse round-trips generated values" {
 test "json5 property: arbitrary ASCII input parses or errors, never traps" {
     verify.property(.{ seed: 192u64, trials: 200u64, name: "json5_arbitrary" }) { mut t =>
         let raw: str = t.ascii(24u64)
-        match bloodybird.lib.json5.parse(raw) {
+        match parse(raw) {
             .Ok(v) => {
-                let again: str = bloodybird.lib.json5.stringify(v, false)
-                match bloodybird.lib.json5.parse(again) {
-                    .Ok(v2) => bloodybird.lib.json5.Value.equals(v, v2),
+                let again: str = stringify(v, false)
+                match parse(again) {
+                    .Ok(v2) => value_equals(v, v2),
                     .Err(_) => false,
                 }
             },

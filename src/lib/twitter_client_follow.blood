@@ -1,0 +1,312 @@
+namespace bloodybird.lib.twitter_client_follow
+
+// Mirrors src/lib/twitter-client-follow.ts: REST friendships create/destroy with GraphQL
+// CreateFriendship / DestroyFriendship fallback and 404 refresh/retry.
+
+@derive(Eq)
+pub enum FollowRestOutcome {
+    Success { user_id: Option<str> = .None, username: Option<str> = .None }
+    Failure { error: str }
+    Retry { error: str }
+}
+
+@derive(Eq)
+pub enum FollowGraphqlOutcome {
+    Success { user_id: Option<str> = .None, username: Option<str> = .None }
+    Retry { error: str, had404: bool }
+}
+
+pub fn follow_rest_urls(action: str) -> Vec<str> {
+    [
+        "https://x.com/i/api/1.1/friendships/${action}.json",
+        "https://api.twitter.com/1.1/friendships/${action}.json",
+    ]
+}
+
+pub fn follow_rest_form(user_id: str) -> str {
+    bloodybird.lib.twitter_client_read.build_query([
+        ("user_id", user_id.clone()),
+        ("skip_status", "true"),
+    ])
+}
+
+pub fn follow_graphql_operation(follow: bool) -> str {
+    if follow { "CreateFriendship" } else { "DestroyFriendship" }
+}
+
+pub fn follow_graphql_fallbacks(follow: bool) -> Vec<str> {
+    if follow {
+        ["8h9JVdV8dlSyqyRDJEPCsA", "OPwKc1HXnBT_bWXfAlo-9g"]
+    } else {
+        ["ppXWuagMNXgvzx6WoXBW0Q", "8h9JVdV8dlSyqyRDJEPCsA"]
+    }
+}
+
+/// Mirrors `getFollowQueryIds`: unique ordered `[primary, ...fallbacks]`.
+pub fn follow_query_ids(primary: str, follow: bool) -> Vec<str> {
+    let all: Vec<str> = []
+    all.push(primary.clone())
+    let fallbacks: Vec<str> = follow_graphql_fallbacks(follow)
+    for i in 0..fallbacks.len() {
+        all.push(fallbacks[i].clone())
+    }
+    bloodybird.lib.twitter_client_utils.unique_ordered(all)
+}
+
+pub fn follow_graphql_body(query_id: str, user_id: str) -> str {
+    "{\"variables\":{\"user_id\":${bloodybird.lib.twitter_client_base.json_string(user_id)}},\"queryId\":${bloodybird.lib.twitter_client_base.json_string(query_id)}}"
+}
+
+fn json_errors_list(data: std.json.Value) -> Vec<std.json.Value> {
+    match bloodybird.lib.twitter_client_read.json_get(data, "errors") {
+        .Some(inner) => bloodybird.lib.twitter_client_read.json_as_list(inner) ?? [],
+        .None => [],
+    }
+}
+
+/// Mirrors `followViaRest` response handling.
+pub fn parse_follow_rest_response(status: u16, body: str) -> FollowRestOutcome {
+    if !bloodybird.lib.twitter_client_read.is_ok(status) {
+        match bloodybird.lib.twitter_client_read.parse_json(body) {
+            .Some(data) => {
+                let errors: Vec<std.json.Value> = json_errors_list(data)
+                if errors.len() > 0 {
+                    let first: std.json.Value = errors[0].clone()
+                    let message: str = bloodybird.lib.twitter_client_read.json_get_str(first.clone(), "message") ?? ""
+                    let code_value: Option<std.json.Value> = bloodybird.lib.twitter_client_read.json_get(first, "code")
+                    let code_num: Option<f64> = match code_value.clone() {
+                        .Some(std.json.Value.Number { value }) => try {
+                            .Some(std.num.parse_f64(value.text)?)
+                        } catch {
+                            std.Malformed { .. } => .None,
+                        },
+                        _ => .None,
+                    }
+                    let code_text: str = match code_value {
+                        .Some(std.json.Value.Number { value }) => value.text.clone(),
+                        .Some(std.json.Value.Str { value }) => value.clone(),
+                        _ => "undefined",
+                    }
+                    if code_num == .Some(160.0) {
+                        return FollowRestOutcome.Success { user_id: .None, username: .None }
+                    }
+                    if code_num == .Some(162.0) {
+                        return FollowRestOutcome.Failure { error: "You have been blocked from following this account" }
+                    }
+                    if code_num == .Some(108.0) {
+                        return FollowRestOutcome.Failure { error: "User not found" }
+                    }
+                    return FollowRestOutcome.Retry { error: "${message} (code ${code_text})" }
+                }
+            },
+            .None => (),
+        }
+        return FollowRestOutcome.Retry { error: bloodybird.lib.twitter_client_read.http_error_message(status, body) }
+    }
+    let data: std.json.Value = match bloodybird.lib.twitter_client_read.parse_json(body) {
+        .Some(v) => v,
+        .None => return FollowRestOutcome.Retry { error: "Invalid JSON response" },
+    }
+    match bloodybird.lib.twitter_client_read.json_errors_joined(data.clone(), ", ") {
+        .Some(message) => return FollowRestOutcome.Retry { error: message },
+        .None => (),
+    }
+    let id_str: Option<str> = bloodybird.lib.twitter_client_read.json_get_str(data.clone(), "id_str")
+    let screen_name: Option<str> = bloodybird.lib.twitter_client_read.json_get_str(data, "screen_name")
+    let has_id: bool = match id_str.clone() {
+        .Some(s) => s.len() > 0,
+        .None => false,
+    }
+    let has_name: bool = match screen_name.clone() {
+        .Some(s) => s.len() > 0,
+        .None => false,
+    }
+    if has_id || has_name {
+        FollowRestOutcome.Success { user_id: id_str, username: screen_name }
+    } else {
+        FollowRestOutcome.Success { user_id: .None, username: .None }
+    }
+}
+
+/// Mirrors one GraphQL follow attempt response.
+pub fn parse_follow_graphql_response(status: u16, body: str) -> FollowGraphqlOutcome {
+    if status == 404 {
+        return FollowGraphqlOutcome.Retry { error: "HTTP 404", had404: true }
+    }
+    if !bloodybird.lib.twitter_client_read.is_ok(status) {
+        return FollowGraphqlOutcome.Retry {
+            error: bloodybird.lib.twitter_client_read.http_error_message(status, body),
+            had404: false,
+        }
+    }
+    let data: std.json.Value = match bloodybird.lib.twitter_client_read.parse_json(body) {
+        .Some(v) => v,
+        .None => return FollowGraphqlOutcome.Retry { error: "Invalid JSON response", had404: false },
+    }
+    match bloodybird.lib.twitter_client_read.json_errors_joined(data.clone(), ", ") {
+        .Some(message) => return FollowGraphqlOutcome.Retry { error: message, had404: false },
+        .None => (),
+    }
+    let result: Option<std.json.Value> = bloodybird.lib.twitter_client_read.json_nested(data, ["data", "user", "result"])
+    let user_id: Option<str> = match result.clone() {
+        .Some(r) => bloodybird.lib.twitter_client_read.json_get_str(r, "rest_id"),
+        .None => .None,
+    }
+    let username: Option<str> = match result {
+        .Some(r) => bloodybird.lib.twitter_client_read.json_nested_str(r, ["legacy", "screen_name"]),
+        .None => .None,
+    }
+    FollowGraphqlOutcome.Success { user_id, username }
+}
+
+fn follow_via_rest(
+    client: bloodybird.lib.twitter_client_base.TwitterClient,
+    user_id: str,
+    action: str,
+) -> bloodybird.lib.twitter_client_types.FollowMutationResult needs { bloodybird.lib.transport.Transport, std.sys.Random } {
+    let urls: Vec<str> = follow_rest_urls(action.clone())
+    let form: str = follow_rest_form(user_id)
+    let last_error: Option<str> = .None
+    for i in 0..urls.len() {
+        let headers: Vec<(str, str)> = bloodybird.lib.twitter_client_base.get_base_headers(client)
+        let headers_ct: Vec<(str, str)> = bloodybird.lib.twitter_client_read.set_header(
+            headers,
+            "content-type",
+            "application/x-www-form-urlencoded",
+        )
+        let req: bloodybird.lib.transport.TransportRequest = bloodybird.lib.transport.TransportRequest {
+            method: "POST",
+            url: urls[i].clone(),
+            headers: headers_ct,
+            body: bloodybird.lib.transport.TransportBody.Text(form.clone()),
+            timeout_ms: .None,
+        }
+        let outcome: bloodybird.lib.twitter_client_read.HttpOutcome = bloodybird.lib.twitter_client_read.http_send(client, req)
+        match outcome {
+            bloodybird.lib.twitter_client_read.HttpOutcome.Err { message } => {
+                last_error = .Some(message.clone())
+            },
+            bloodybird.lib.twitter_client_read.HttpOutcome.Ok { status, body, .. } => {
+                match parse_follow_rest_response(status, body) {
+                    FollowRestOutcome.Success { user_id: uid, username } => {
+                        return bloodybird.lib.twitter_client_types.FollowMutationResult.Success { user_id: uid, username }
+                    },
+                    FollowRestOutcome.Failure { error } => {
+                        return bloodybird.lib.twitter_client_types.FollowMutationResult.Failure { error }
+                    },
+                    FollowRestOutcome.Retry { error } => {
+                        last_error = .Some(error)
+                    },
+                }
+            },
+        }
+    }
+    bloodybird.lib.twitter_client_types.FollowMutationResult.Failure {
+        error: last_error ?? "Unknown error during ${action}",
+    }
+}
+
+fn follow_graphql_try_once(
+    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    user_id: str,
+    follow: bool,
+) -> FollowGraphqlOutcome needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    let operation: str = follow_graphql_operation(follow)
+    let primary: str = bloodybird.lib.twitter_client_base.get_query_id(mut client, operation.clone()) ?? ""
+    let query_ids: Vec<str> = follow_query_ids(primary, follow)
+    let last_error: Option<str> = .None
+    let had404: bool = false
+    for i in 0..query_ids.len() {
+        let url: str = "${bloodybird.lib.twitter_client_constants.TWITTER_API_BASE}/${query_ids[i]}/${operation}"
+        let body: str = follow_graphql_body(query_ids[i], user_id)
+        let headers: Vec<(str, str)> = bloodybird.lib.twitter_client_base.get_headers(client)
+        let req: bloodybird.lib.transport.TransportRequest = bloodybird.lib.transport.TransportRequest {
+            method: "POST",
+            url,
+            headers,
+            body: bloodybird.lib.transport.TransportBody.Json(body),
+            timeout_ms: .None,
+        }
+        let outcome: bloodybird.lib.twitter_client_read.HttpOutcome = bloodybird.lib.twitter_client_read.http_send(client, req)
+        match outcome {
+            bloodybird.lib.twitter_client_read.HttpOutcome.Err { message } => {
+                last_error = .Some(message.clone())
+            },
+            bloodybird.lib.twitter_client_read.HttpOutcome.Ok { status, body, .. } => {
+                match parse_follow_graphql_response(status, body) {
+                    FollowGraphqlOutcome.Success { user_id: uid, username } => {
+                        return FollowGraphqlOutcome.Success { user_id: uid, username }
+                    },
+                    FollowGraphqlOutcome.Retry { error, had404: h } => {
+                        if h {
+                            had404 = true
+                        }
+                        last_error = .Some(error)
+                    },
+                }
+            },
+        }
+    }
+    FollowGraphqlOutcome.Retry {
+        error: last_error ?? "Unknown error during ${operation}",
+        had404,
+    }
+}
+
+fn follow_via_graphql(
+    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    user_id: str,
+    follow: bool,
+) -> bloodybird.lib.twitter_client_types.FollowMutationResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    let first: FollowGraphqlOutcome = follow_graphql_try_once(mut client, user_id.clone(), follow)
+    match first {
+        FollowGraphqlOutcome.Success { user_id: uid, username } => {
+            bloodybird.lib.twitter_client_types.FollowMutationResult.Success { user_id: uid, username }
+        },
+        FollowGraphqlOutcome.Retry { error, had404 } => {
+            if !had404 {
+                return bloodybird.lib.twitter_client_types.FollowMutationResult.Failure { error }
+            }
+            let _ = bloodybird.lib.twitter_client_base.refresh_query_ids(mut client)
+            let second: FollowGraphqlOutcome = follow_graphql_try_once(mut client, user_id, follow)
+            match second {
+                FollowGraphqlOutcome.Success { user_id: uid, username } => {
+                    bloodybird.lib.twitter_client_types.FollowMutationResult.Success { user_id: uid, username }
+                },
+                FollowGraphqlOutcome.Retry { error: second_error, .. } => {
+                    bloodybird.lib.twitter_client_types.FollowMutationResult.Failure { error: second_error }
+                },
+            }
+        },
+    }
+}
+
+/// Mirrors `follow`.
+pub fn follow(
+    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    user_id: str,
+) -> bloodybird.lib.twitter_client_types.FollowMutationResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    let _ = bloodybird.lib.twitter_client_base.ensure_client_user_id(mut client)
+    let rest: bloodybird.lib.twitter_client_types.FollowMutationResult = follow_via_rest(client.clone(), user_id.clone(), "create")
+    match rest {
+        bloodybird.lib.twitter_client_types.FollowMutationResult.Success { .. } => rest,
+        bloodybird.lib.twitter_client_types.FollowMutationResult.Failure { .. } => {
+            follow_via_graphql(mut client, user_id, true)
+        },
+    }
+}
+
+/// Mirrors `unfollow`.
+pub fn unfollow(
+    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    user_id: str,
+) -> bloodybird.lib.twitter_client_types.FollowMutationResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    let _ = bloodybird.lib.twitter_client_base.ensure_client_user_id(mut client)
+    let rest: bloodybird.lib.twitter_client_types.FollowMutationResult = follow_via_rest(client.clone(), user_id.clone(), "destroy")
+    match rest {
+        bloodybird.lib.twitter_client_types.FollowMutationResult.Success { .. } => rest,
+        bloodybird.lib.twitter_client_types.FollowMutationResult.Failure { .. } => {
+            follow_via_graphql(mut client, user_id, false)
+        },
+    }
+}

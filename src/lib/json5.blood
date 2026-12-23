@@ -21,7 +21,7 @@ fn err(message: str, position: u64) -> ParseError {
     ParseError { message: message.clone(), position }
 }
 
-pub fn Value.equals(a: Value, b: Value) -> bool {
+priv fn value_equals(a: Value, b: Value) -> bool {
     match (a, b) {
         (Value.Null, Value.Null) => true,
         (Value.Bool(x), Value.Bool(y)) => x == y,
@@ -32,7 +32,7 @@ pub fn Value.equals(a: Value, b: Value) -> bool {
                 return false
             }
             for i in 0..xs.len() {
-                if !Value.equals(xs[i].clone(), ys[i].clone()) {
+                if !value_equals(xs[i].clone(), ys[i].clone()) {
                     return false
                 }
             }
@@ -43,7 +43,7 @@ pub fn Value.equals(a: Value, b: Value) -> bool {
                 return false
             }
             for i in 0..xs.len() {
-                if xs[i].0 != ys[i].0 || !Value.equals(xs[i].1.clone(), ys[i].1.clone()) {
+                if xs[i].0 != ys[i].0 || !value_equals(xs[i].1.clone(), ys[i].1.clone()) {
                     return false
                 }
             }
@@ -615,7 +615,7 @@ pub fn parse(raw: str) -> Result<Value, ParseError> {
     .Ok(value)
 }
 
-fn escape_into(mut out: str, s: str, quote: u8) {
+priv fn escape_into(mut out: str, s: str, quote: u8) {
     for i in 0..s.len() {
         let b: u8 = s.byte(i)
         if b == quote {
@@ -647,7 +647,7 @@ fn escape_into(mut out: str, s: str, quote: u8) {
     }
 }
 
-fn stringify_into(v: Value, mut out: str, fancy: bool) {
+priv fn stringify_into(v: Value, mut out: str, fancy: bool) {
     match v {
         Value.Null => out.push("null"),
         Value.Bool(b) => out.push(if b { "true" } else { "false" }),
@@ -730,7 +730,7 @@ fn stringify_into(v: Value, mut out: str, fancy: bool) {
 
 /// Serializes a value as JSON5. `fancy` adds single quotes, unquoted keys, trailing commas,
 /// and comments so property tests exercise the full supported subset.
-pub fn stringify(v: Value, fancy: bool) -> str {
+priv fn stringify(v: Value, fancy: bool) -> str {
     let out: str = ""
     stringify_into(v, mut out, fancy)
     out

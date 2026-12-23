@@ -1,7 +1,6 @@
 namespace bloodybird
 
-// CLI entry: wires the read-side commands ported in Phase 3a. Posting commands
-// (tweet, reply, unbookmark, follow, unfollow) remain stubbed until Phase 3b.
+// CLI entry: wires all 24 commands (read side from Phase 3a, write side from Phase 3b).
 
 fn write_stdout(text: str) needs { std.sys.Stdio } {
     let _ = try {
@@ -83,7 +82,22 @@ fn dispatch(
     if name == "query-ids" {
         return bloodybird.commands.query_ids.run_query_ids(parsed.clone(), ctx.clone(), mut sink)
     }
-    sink.err_line("error: command '${name}' is not wired yet in this Phase 3a build")
+    if name == "tweet" {
+        return bloodybird.commands.post.run_tweet(parsed.clone(), ctx.clone(), mut sink)
+    }
+    if name == "reply" {
+        return bloodybird.commands.post.run_reply(parsed.clone(), ctx.clone(), mut sink)
+    }
+    if name == "unbookmark" {
+        return bloodybird.commands.unbookmark.run_unbookmark(parsed.clone(), ctx.clone(), mut sink)
+    }
+    if name == "follow" {
+        return bloodybird.commands.follow.run_follow(parsed.clone(), ctx.clone(), mut sink)
+    }
+    if name == "unfollow" {
+        return bloodybird.commands.follow.run_unfollow(parsed.clone(), ctx.clone(), mut sink)
+    }
+    sink.err_line("error: unknown command '${name}'")
     2
 }
 

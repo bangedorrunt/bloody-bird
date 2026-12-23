@@ -1,15 +1,15 @@
-namespace bloodybird.verify.news_merge_model_tests
+namespace bloodybird.verify.news_merge_model
 
 test "news merge model: exhaustive exploration and conformance" {
-    let model = bloodybird.verify.news_merge_model.NewsMergeModel { bug: 0 }
-    let sp = verify.spec<bloodybird.verify.news_merge_model.NewsMergeModel, bloodybird.verify.news_merge_model.NewsMergeState, bloodybird.verify.news_merge_model.NewsMergeAct>(model)
+    let model = NewsMergeModel { bug: 0 }
+    let sp = verify.spec<NewsMergeModel, NewsMergeState, NewsMergeAct>(model)
     let found = sp.try_explore(.{ name: "news_merge", deadlock: false })
     if found.verdict is verify.Proof.Proved { stats: verify.ProofStats.Graph { states, edges, .. } } {
         assert states > 0 && edges > 0
     } else {
         assert false
     }
-    let sut = bloodybird.verify.news_merge_model.new_sut()
+    let sut = new_sut()
     let proof = sp.try_conform(found.space, mut sut, .{ name: "news_merge" })
     if proof is verify.Proof.Proved { .. } {
         assert true
@@ -19,8 +19,8 @@ test "news merge model: exhaustive exploration and conformance" {
 }
 
 test "news merge model: planted dedup bug is caught by the dedup invariant" {
-    let mutant = verify.spec<bloodybird.verify.news_merge_model.NewsMergeModel, bloodybird.verify.news_merge_model.NewsMergeState, bloodybird.verify.news_merge_model.NewsMergeAct>(
-        bloodybird.verify.news_merge_model.NewsMergeModel { bug: 1 },
+    let mutant = verify.spec<NewsMergeModel, NewsMergeState, NewsMergeAct>(
+        NewsMergeModel { bug: 1 },
     )
     let proof = mutant.try_explore(.{ name: "news_merge_mutant" }).verdict
     let verdict = verify.breaks("skip-dedup", proof, op: .Some("dedup"), kind: .Some(verify.FailureKind.Custom("duplicate-headline")))
@@ -28,8 +28,8 @@ test "news merge model: planted dedup bug is caught by the dedup invariant" {
 }
 
 test "news merge model: planted no-truncation bug is caught by the count invariant" {
-    let mutant = verify.spec<bloodybird.verify.news_merge_model.NewsMergeModel, bloodybird.verify.news_merge_model.NewsMergeState, bloodybird.verify.news_merge_model.NewsMergeAct>(
-        bloodybird.verify.news_merge_model.NewsMergeModel { bug: 2 },
+    let mutant = verify.spec<NewsMergeModel, NewsMergeState, NewsMergeAct>(
+        NewsMergeModel { bug: 2 },
     )
     let proof = mutant.try_explore(.{ name: "news_merge_mutant" }).verdict
     let verdict = verify.breaks("no-truncation", proof, op: .Some("count"), kind: .Some(verify.FailureKind.Custom("count-exceeded")))
@@ -37,8 +37,8 @@ test "news merge model: planted no-truncation bug is caught by the count invaria
 }
 
 test "news merge model: planted no-early-stop bug is caught by the early-stop invariant" {
-    let mutant = verify.spec<bloodybird.verify.news_merge_model.NewsMergeModel, bloodybird.verify.news_merge_model.NewsMergeState, bloodybird.verify.news_merge_model.NewsMergeAct>(
-        bloodybird.verify.news_merge_model.NewsMergeModel { bug: 3 },
+    let mutant = verify.spec<NewsMergeModel, NewsMergeState, NewsMergeAct>(
+        NewsMergeModel { bug: 3 },
     )
     let proof = mutant.try_explore(.{ name: "news_merge_mutant" }).verdict
     let verdict = verify.breaks("no-early-stop", proof, op: .Some("early-stop"), kind: .Some(verify.FailureKind.Custom("fetched-past-enough")))
@@ -46,8 +46,8 @@ test "news merge model: planted no-early-stop bug is caught by the early-stop in
 }
 
 test "news merge model: honest proof survives the mutation gate" {
-    let honest = verify.spec<bloodybird.verify.news_merge_model.NewsMergeModel, bloodybird.verify.news_merge_model.NewsMergeState, bloodybird.verify.news_merge_model.NewsMergeAct>(
-        bloodybird.verify.news_merge_model.NewsMergeModel { bug: 0 },
+    let honest = verify.spec<NewsMergeModel, NewsMergeState, NewsMergeAct>(
+        NewsMergeModel { bug: 0 },
     )
     let proof = honest.try_explore(.{ name: "news_merge_honest" }).verdict
     let verdict = verify.breaks("honest", proof, .{})
@@ -58,12 +58,12 @@ test "news merge model: honest proof survives the mutation gate" {
 }
 
 test "news merge model: conformance catches a broken SUT that skips dedup" {
-    let sp = verify.spec<bloodybird.verify.news_merge_model.NewsMergeModel, bloodybird.verify.news_merge_model.NewsMergeState, bloodybird.verify.news_merge_model.NewsMergeAct>(
-        bloodybird.verify.news_merge_model.NewsMergeModel { bug: 0 },
+    let sp = verify.spec<NewsMergeModel, NewsMergeState, NewsMergeAct>(
+        NewsMergeModel { bug: 0 },
     )
     let found = sp.try_explore(.{ name: "news_merge_sut" })
-    let broken = bloodybird.verify.news_merge_model.BrokenNewsMergeSut {
-        state: bloodybird.verify.news_merge_model.initial_state(),
+    let broken = BrokenNewsMergeSut {
+        state: initial_state(),
         bug: 1,
     }
     let proof = sp.try_conform(found.space, mut broken, .{ name: "news_merge_sut" })
@@ -72,12 +72,12 @@ test "news merge model: conformance catches a broken SUT that skips dedup" {
 }
 
 test "news merge model: conformance catches a broken SUT that skips truncation" {
-    let sp = verify.spec<bloodybird.verify.news_merge_model.NewsMergeModel, bloodybird.verify.news_merge_model.NewsMergeState, bloodybird.verify.news_merge_model.NewsMergeAct>(
-        bloodybird.verify.news_merge_model.NewsMergeModel { bug: 0 },
+    let sp = verify.spec<NewsMergeModel, NewsMergeState, NewsMergeAct>(
+        NewsMergeModel { bug: 0 },
     )
     let found = sp.try_explore(.{ name: "news_merge_sut" })
-    let broken = bloodybird.verify.news_merge_model.BrokenNewsMergeSut {
-        state: bloodybird.verify.news_merge_model.initial_state(),
+    let broken = BrokenNewsMergeSut {
+        state: initial_state(),
         bug: 2,
     }
     let proof = sp.try_conform(found.space, mut broken, .{ name: "news_merge_sut" })
@@ -86,12 +86,12 @@ test "news merge model: conformance catches a broken SUT that skips truncation" 
 }
 
 test "news merge model: conformance catches a broken SUT that skips early stop" {
-    let sp = verify.spec<bloodybird.verify.news_merge_model.NewsMergeModel, bloodybird.verify.news_merge_model.NewsMergeState, bloodybird.verify.news_merge_model.NewsMergeAct>(
-        bloodybird.verify.news_merge_model.NewsMergeModel { bug: 0 },
+    let sp = verify.spec<NewsMergeModel, NewsMergeState, NewsMergeAct>(
+        NewsMergeModel { bug: 0 },
     )
     let found = sp.try_explore(.{ name: "news_merge_sut" })
-    let broken = bloodybird.verify.news_merge_model.BrokenNewsMergeSut {
-        state: bloodybird.verify.news_merge_model.initial_state(),
+    let broken = BrokenNewsMergeSut {
+        state: initial_state(),
         bug: 3,
     }
     let proof = sp.try_conform(found.space, mut broken, .{ name: "news_merge_sut" })

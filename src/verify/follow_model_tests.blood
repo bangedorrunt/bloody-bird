@@ -1,0 +1,99 @@
+namespace bloodybird.verify.follow_model
+
+test "follow model: exhaustive exploration and conformance" {
+    let model = FollowModel { bug: 0 }
+    let sp = verify.spec<FollowModel, FollowState, FollowAct>(model)
+    let found = sp.try_explore(.{ name: "follow", deadlock: false })
+    if found.verdict is verify.Proof.Proved { stats: verify.ProofStats.Graph { states, edges, .. } } {
+        assert states > 0 && edges > 0
+    } else {
+        assert false
+    }
+    let sut = new_sut()
+    let proof = sp.try_conform(found.space, mut sut, .{ name: "follow" })
+    if proof is verify.Proof.Proved { .. } {
+        assert true
+    } else {
+        assert false
+    }
+}
+
+test "follow model: planted skip-second-host bug is caught" {
+    let mutant = verify.spec<FollowModel, FollowState, FollowAct>(
+        FollowModel { bug: 1 },
+    )
+    let proof = mutant.try_explore(.{ name: "follow_mutant_host" }).verdict
+    let verdict = verify.breaks("skip-second-host", proof, op: .Some("rest-before-graphql"), kind: .Some(verify.FailureKind.Custom("graphql-before-both-rest-hosts")))
+    verdict.assert_caught()
+}
+
+test "follow model: planted retry-without-refresh bug is caught" {
+    let mutant = verify.spec<FollowModel, FollowState, FollowAct>(
+        FollowModel { bug: 2 },
+    )
+    let proof = mutant.try_explore(.{ name: "follow_mutant_norefresh" }).verdict
+    let verdict = verify.breaks("retry-without-refresh", proof, op: .Some("refresh-before-retry"), kind: .Some(verify.FailureKind.Custom("graphql-retried-without-refresh")))
+    verdict.assert_caught()
+}
+
+test "follow model: planted no-retry-after-404 bug is caught" {
+    let mutant = verify.spec<FollowModel, FollowState, FollowAct>(
+        FollowModel { bug: 3 },
+    )
+    let proof = mutant.try_explore(.{ name: "follow_mutant_404" }).verdict
+    let verdict = verify.breaks("no-retry-after-404", proof, op: .Some("404-refreshes"), kind: .Some(verify.FailureKind.Custom("404-not-refreshed")))
+    verdict.assert_caught()
+}
+
+test "follow model: planted rest-terminal-success bug is caught" {
+    let mutant = verify.spec<FollowModel, FollowState, FollowAct>(
+        FollowModel { bug: 4 },
+    )
+    let proof = mutant.try_explore(.{ name: "follow_mutant_terminal" }).verdict
+    let verdict = verify.breaks("rest-terminal-success", proof, op: .Some("rest-terminal-failure"), kind: .Some(verify.FailureKind.Custom("rest-terminal-treated-as-success")))
+    verdict.assert_caught()
+}
+
+test "follow model: planted graphql-error-success bug is caught" {
+    let mutant = verify.spec<FollowModel, FollowState, FollowAct>(
+        FollowModel { bug: 5 },
+    )
+    let proof = mutant.try_explore(.{ name: "follow_mutant_gql" }).verdict
+    let verdict = verify.breaks("graphql-error-success", proof, op: .Some("graphql-error-not-success"), kind: .Some(verify.FailureKind.Custom("graphql-error-treated-as-success")))
+    verdict.assert_caught()
+}
+
+test "follow model: planted skip-graphql-fallback bug is caught" {
+    let mutant = verify.spec<FollowModel, FollowState, FollowAct>(
+        FollowModel { bug: 6 },
+    )
+    let proof = mutant.try_explore(.{ name: "follow_mutant_fallback" }).verdict
+    let verdict = verify.breaks("skip-graphql-fallback", proof, op: .Some("rest-failure-falls-back"), kind: .Some(verify.FailureKind.Custom("graphql-fallback-skipped")))
+    verdict.assert_caught()
+}
+
+test "follow model: honest proof survives the mutation gate" {
+    let honest = verify.spec<FollowModel, FollowState, FollowAct>(
+        FollowModel { bug: 0 },
+    )
+    let proof = honest.try_explore(.{ name: "follow_honest" }).verdict
+    let verdict = verify.breaks("honest", proof, .{})
+    match verdict {
+        .Survived { .. } => assert true,
+        _ => assert false,
+    }
+}
+
+test "follow model: conformance catches a broken SUT that skips the second REST host" {
+    let sp = verify.spec<FollowModel, FollowState, FollowAct>(
+        FollowModel { bug: 0 },
+    )
+    let found = sp.try_explore(.{ name: "follow_sut" })
+    let broken = BrokenFollowSut {
+        state: initial_state(),
+        bug: 1,
+    }
+    let proof = sp.try_conform(found.space, mut broken, .{ name: "follow_sut" })
+    let verdict = verify.breaks("sut-skip-second-host", proof, op: .Some("rest 0 5"), kind: .Some(verify.FailureKind.ConformDrift))
+    verdict.assert_caught()
+}

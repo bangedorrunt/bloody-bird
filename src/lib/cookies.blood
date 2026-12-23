@@ -357,14 +357,14 @@ pub fn extract_cookies_from_safari() -> CookieExtractionResult needs { BrowserCo
     read_twitter_cookies_from_browser_pure(bloodybird.lib.config.CookieSource.Safari, .None, .None, result)
 }
 
-pub fn extract_cookies_from_chrome(profile: Option<str>) -> CookieExtractionResult needs { BrowserCookieProvider } {
+priv fn extract_cookies_from_chrome(profile: Option<str>) -> CookieExtractionResult needs { BrowserCookieProvider } {
     let result: BrowserCookieResult = BrowserCookieProvider.get_cookies(
         bloodybird.lib.config.CookieSource.Chrome, profile.clone(), .None, .None,
     )
     read_twitter_cookies_from_browser_pure(bloodybird.lib.config.CookieSource.Chrome, profile, .None, result)
 }
 
-pub fn extract_cookies_from_firefox(profile: Option<str>) -> CookieExtractionResult needs { BrowserCookieProvider } {
+priv fn extract_cookies_from_firefox(profile: Option<str>) -> CookieExtractionResult needs { BrowserCookieProvider } {
     let result: BrowserCookieResult = BrowserCookieProvider.get_cookies(
         bloodybird.lib.config.CookieSource.Firefox, .None, profile.clone(), .None,
     )

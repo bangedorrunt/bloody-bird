@@ -1,4 +1,4 @@
-namespace bloodybird.lib.twitter_client_base_tests
+namespace bloodybird.lib.twitter_client_base
 
 fn valid_cookies() -> bloodybird.lib.cookies.TwitterCookies {
     bloodybird.lib.cookies.TwitterCookies {
@@ -21,11 +21,11 @@ fn overrides() -> bloodybird.data.features.FeatureOverrides {
     bloodybird.lib.runtime_features.load_feature_overrides_pure(.None, .None)
 }
 
-fn make_client() -> bloodybird.lib.twitter_client_base.TwitterClient {
-    let result = bloodybird.lib.twitter_client_base.new_with_ids(valid_options(), store(), overrides(), "uuid-1", "device-1")
+fn make_client() -> TwitterClient {
+    let result = new_with_ids(valid_options(), store(), overrides(), "uuid-1", "device-1")
     match result {
         .Ok(c) => c,
-        .Err(_) => bloodybird.lib.twitter_client_base.TwitterClient {
+        .Err(_) => TwitterClient {
             auth_token: "",
             ct0: "",
             cookie_header: "",
@@ -49,7 +49,7 @@ fn err_reply(message: str) -> bloodybird.lib.transport.FakeReply {
 }
 
 fn fake_state(move replies: Vec<bloodybird.lib.transport.FakeReply>) -> std.sync.Shared<std.sync.Mutex<bloodybird.lib.transport.FakeState>> {
-    std.sync.Shared.new_mutex<bloodybird.lib.transport.FakeState>(bloodybird.lib.transport.FakeState.new(replies))
+    std.sync.Shared.new_mutex<bloodybird.lib.transport.FakeState>(bloodybird.lib.transport.FakeState { replies, index: 0, requests: [] })
 }
 
 fn header_value(headers: Vec<(str, str)>, name: str) -> Option<str> {
@@ -91,19 +91,19 @@ fn request_header(handle: std.sync.Shared<std.sync.Mutex<bloodybird.lib.transpor
 
 test "base: constructor rejects missing authToken or ct0" {
     let no_auth = bloodybird.lib.twitter_client_types.TwitterClientOptions { cookies: bloodybird.lib.cookies.TwitterCookies { auth_token: .None, ct0: .Some("t"), cookie_header: .None, source: .None } }
-    let r1 = bloodybird.lib.twitter_client_base.new_with_ids(no_auth, store(), overrides(), "u", "d")
+    let r1 = new_with_ids(no_auth, store(), overrides(), "u", "d")
     match r1 {
         .Err(e) => assert e == "Both authToken and ct0 cookies are required",
         .Ok(_) => assert false,
     }
     let no_ct0 = bloodybird.lib.twitter_client_types.TwitterClientOptions { cookies: bloodybird.lib.cookies.TwitterCookies { auth_token: .Some("a"), ct0: .None, cookie_header: .None, source: .None } }
-    let r2 = bloodybird.lib.twitter_client_base.new_with_ids(no_ct0, store(), overrides(), "u", "d")
+    let r2 = new_with_ids(no_ct0, store(), overrides(), "u", "d")
     match r2 {
         .Err(e) => assert e == "Both authToken and ct0 cookies are required",
         .Ok(_) => assert false,
     }
     let empty = bloodybird.lib.twitter_client_types.TwitterClientOptions { cookies: bloodybird.lib.cookies.TwitterCookies { auth_token: .Some(""), ct0: .Some("t"), cookie_header: .None, source: .None } }
-    let r3 = bloodybird.lib.twitter_client_base.new_with_ids(empty, store(), overrides(), "u", "d")
+    let r3 = new_with_ids(empty, store(), overrides(), "u", "d")
     match r3 {
         .Err(e) => assert e == "Both authToken and ct0 cookies are required",
         .Ok(_) => assert false,
@@ -117,14 +117,14 @@ test "base: constructor fills defaults and normalizes quote depth" {
         timeout_ms: .Some(0),
         quote_depth: .Some(2.9),
     }
-    let client = match bloodybird.lib.twitter_client_base.new_with_ids(opts, store(), overrides(), "uuid-x", "device-y") {
+    let client = match new_with_ids(opts, store(), overrides(), "uuid-x", "device-y") {
         .Ok(c) => c,
         .Err(_) => { assert false; return },
     }
     assert client.auth_token == "a"
     assert client.ct0 == "c"
     assert client.cookie_header == "auth_token=a; ct0=c"
-    assert client.user_agent == bloodybird.lib.twitter_client_base.DEFAULT_USER_AGENT
+    assert client.user_agent == DEFAULT_USER_AGENT
     assert client.timeout_ms == .None
     assert client.quote_depth == 2
     assert client.client_uuid == "uuid-x"
@@ -136,7 +136,7 @@ test "base: constructor fills defaults and normalizes quote depth" {
         timeout_ms: .Some(5000),
         quote_depth: .None,
     }
-    let client2 = match bloodybird.lib.twitter_client_base.new_with_ids(opts2, store(), overrides(), "u", "d") {
+    let client2 = match new_with_ids(opts2, store(), overrides(), "u", "d") {
         .Ok(c) => c,
         .Err(_) => { assert false; return },
     }
@@ -148,8 +148,8 @@ test "base: constructor fills defaults and normalizes quote depth" {
 
 test "base: new mints deterministic UUIDs under Random.Fixed" {
     provide { std.sys.Random.Fixed } {
-        let r1 = bloodybird.lib.twitter_client_base.new(valid_options(), store(), overrides())
-        let r2 = bloodybird.lib.twitter_client_base.new(valid_options(), store(), overrides())
+        let r1 = new(valid_options(), store(), overrides())
+        let r2 = new(valid_options(), store(), overrides())
         let c1 = match r1 { .Ok(c) => c, .Err(_) => { assert false; return } }
         let c2 = match r2 { .Ok(c) => c, .Err(_) => { assert false; return } }
         assert c1.client_uuid.len() == 36
@@ -161,7 +161,7 @@ test "base: new mints deterministic UUIDs under Random.Fixed" {
 
 test "base: headers include auth, csrf, cookie, transaction id and optional user id" {
     let client = make_client()
-    let headers = bloodybird.lib.twitter_client_base.base_headers(client.clone(), "tx-123")
+    let headers = base_headers(client.clone(), "tx-123")
     assert header_value(headers.clone(), "accept") == .Some("*/*")
     assert header_value(headers.clone(), "accept-language") == .Some("en-US,en;q=0.9")
     assert header_value(headers.clone(), "authorization") == .Some("Bearer AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7ttfk8LF81IUq16cHjhLTvJu4FA33AGWWjCpTnA")
@@ -173,32 +173,32 @@ test "base: headers include auth, csrf, cookie, transaction id and optional user
     assert header_value(headers.clone(), "x-twitter-client-deviceid") == .Some("device-1")
     assert header_value(headers.clone(), "x-client-transaction-id") == .Some("tx-123")
     assert header_value(headers.clone(), "cookie") == .Some("auth_token=auth-token; ct0=csrf-token")
-    assert header_value(headers.clone(), "user-agent") == .Some(bloodybird.lib.twitter_client_base.DEFAULT_USER_AGENT)
+    assert header_value(headers.clone(), "user-agent") == .Some(DEFAULT_USER_AGENT)
     assert header_value(headers.clone(), "origin") == .Some("https://x.com")
     assert header_value(headers.clone(), "referer") == .Some("https://x.com/")
     assert header_value(headers.clone(), "x-twitter-client-user-id") == .None
     let with_user = client.clone()
     with_user.client_user_id = .Some("u-9")
-    let headers2 = bloodybird.lib.twitter_client_base.base_headers(with_user, "tx-2")
+    let headers2 = base_headers(with_user, "tx-2")
     assert header_value(headers2, "x-twitter-client-user-id") == .Some("u-9")
 }
 
 test "base: json and upload headers differ by content-type" {
     provide { std.sys.Random.Fixed } {
         let client = make_client()
-        let json_headers = bloodybird.lib.twitter_client_base.get_json_headers(client.clone())
+        let json_headers = get_json_headers(client.clone())
         assert header_value(json_headers.clone(), "content-type") == .Some("application/json")
         assert header_value(json_headers.clone(), "x-client-transaction-id") is .Some(_)
-        let upload_headers = bloodybird.lib.twitter_client_base.get_upload_headers(client.clone())
+        let upload_headers = get_upload_headers(client.clone())
         assert header_value(upload_headers.clone(), "content-type") == .None
-        let headers = bloodybird.lib.twitter_client_base.get_headers(client)
+        let headers = get_headers(client)
         assert header_value(headers, "content-type") == .Some("application/json")
     }
 }
 
 test "base: create_transaction_id is 32 hex chars" {
     provide { std.sys.Random.Fixed } {
-        let tx = bloodybird.lib.twitter_client_base.create_transaction_id()
+        let tx = create_transaction_id()
         assert tx.len() == 32
         for i in 0..tx.len() {
             let b = tx.byte(i)
@@ -215,15 +215,15 @@ test "base: query ids fall back to constants without cache" {
     provide { std.sys.MemFs, std.sys.Clock.Fixed } {
         let client = make_client()
         let c1 = client.clone()
-        assert bloodybird.lib.twitter_client_base.get_query_id(mut c1, "TweetDetail") == .Some("_NvJCnIjOW__EP5-RF197A")
+        assert get_query_id(mut c1, "TweetDetail") == .Some("_NvJCnIjOW__EP5-RF197A")
         let c2 = client.clone()
-        let detail = bloodybird.lib.twitter_client_base.get_tweet_detail_query_ids(mut c2)
+        let detail = get_tweet_detail_query_ids(mut c2)
         assert detail.len() == 3
         assert detail[0] == "_NvJCnIjOW__EP5-RF197A"
         assert detail[1] == "97JF30KziU00483E_8elBA"
         assert detail[2] == "aFvUsJm2c-oDkJV75blV6g"
         let c3 = client.clone()
-        let search = bloodybird.lib.twitter_client_base.get_search_timeline_query_ids(mut c3)
+        let search = get_search_timeline_query_ids(mut c3)
         assert search.len() == 4
         assert search[0] == "6AAys3t42mosm_yTI_QENg"
         assert search[1] == "M1jEez78PEfVfbQLvlWMvQ"
@@ -238,14 +238,14 @@ test "base: query ids prefer fresh cache and dedupe primary" {
         std.sys.write_text("/cache/query-ids.json", "{\"fetchedAt\":\"1970-01-01T00:00:00.000Z\",\"ttlMs\":60000,\"ids\":{\"TweetDetail\":\"97JF30KziU00483E_8elBA\",\"SearchTimeline\":\"CUSTOM\"},\"discovery\":{\"pages\":[],\"bundles\":[]}}")?
         let client = make_client()
         let c1 = client.clone()
-        assert bloodybird.lib.twitter_client_base.get_query_id(mut c1, "TweetDetail") == .Some("97JF30KziU00483E_8elBA")
+        assert get_query_id(mut c1, "TweetDetail") == .Some("97JF30KziU00483E_8elBA")
         let c2 = client.clone()
-        let detail = bloodybird.lib.twitter_client_base.get_tweet_detail_query_ids(mut c2)
+        let detail = get_tweet_detail_query_ids(mut c2)
         assert detail.len() == 2
         assert detail[0] == "97JF30KziU00483E_8elBA"
         assert detail[1] == "aFvUsJm2c-oDkJV75blV6g"
         let c3 = client.clone()
-        let search = bloodybird.lib.twitter_client_base.get_search_timeline_query_ids(mut c3)
+        let search = get_search_timeline_query_ids(mut c3)
         assert search[0] == "CUSTOM"
         assert search.len() == 4
     }
@@ -261,7 +261,7 @@ test "base: get_current_user maps API response and sets client user id" {
     defer std.sync.Shared.release_mutex(handle)
     provide { std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
         let client = make_client()
-        let result = bloodybird.lib.twitter_client_base.get_current_user(mut client)
+        let result = get_current_user(mut client)
         assert result.success == true
         let user = result.user ?? bloodybird.lib.twitter_client_types.CurrentUser { id: "", username: "", name: "" }
         assert user.id == "12345"
@@ -281,7 +281,7 @@ test "base: get_current_user skips response without identifiers" {
     defer std.sync.Shared.release_mutex(handle)
     provide { std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
         let client = make_client()
-        let result = bloodybird.lib.twitter_client_base.get_current_user(mut client)
+        let result = get_current_user(mut client)
         assert result.success == true
         assert client.client_user_id == .Some("12345")
     }
@@ -295,7 +295,7 @@ test "base: get_current_user surfaces HTTP errors" {
     defer std.sync.Shared.release_mutex(handle)
     provide { std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
         let client = make_client()
-        let result = bloodybird.lib.twitter_client_base.get_current_user(mut client)
+        let result = get_current_user(mut client)
         assert result.success == false
         let err = result.error ?? ""
         assert err.contains("HTTP 401")
@@ -310,7 +310,7 @@ test "base: get_current_user uses HTML fallback after four API 404s" {
     defer std.sync.Shared.release_mutex(handle)
     provide { std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
         let client = make_client()
-        let result = bloodybird.lib.twitter_client_base.get_current_user(mut client)
+        let result = get_current_user(mut client)
         assert result.success == true
         let user = result.user ?? bloodybird.lib.twitter_client_types.CurrentUser { id: "", username: "", name: "" }
         assert user.username == "fallback"
@@ -321,7 +321,7 @@ test "base: get_current_user uses HTML fallback after four API 404s" {
     assert request_count(handle) == 5
     assert request_url(handle, 4) == "https://x.com/settings/account"
     assert request_header(handle, 4, "cookie") == .Some("auth_token=auth-token; ct0=csrf-token")
-    assert request_header(handle, 4, "user-agent") == .Some(bloodybird.lib.twitter_client_base.DEFAULT_USER_AGENT)
+    assert request_header(handle, 4, "user-agent") == .Some(DEFAULT_USER_AGENT)
     assert request_header(handle, 4, "x-csrf-token") == .None
 }
 
@@ -331,7 +331,7 @@ test "base: get_current_user skips bad JSON and continues" {
     defer std.sync.Shared.release_mutex(handle)
     provide { std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
         let client = make_client()
-        let result = bloodybird.lib.twitter_client_base.get_current_user(mut client)
+        let result = get_current_user(mut client)
         assert result.success == true
         assert client.client_user_id == .Some("12345")
     }
@@ -344,7 +344,7 @@ test "base: get_current_user continues on transport errors and succeeds via HTML
     defer std.sync.Shared.release_mutex(handle)
     provide { std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
         let client = make_client()
-        let result = bloodybird.lib.twitter_client_base.get_current_user(mut client)
+        let result = get_current_user(mut client)
         assert result.success == true
         let user = result.user ?? bloodybird.lib.twitter_client_types.CurrentUser { id: "", username: "", name: "" }
         assert user.username == "fallback"
@@ -359,7 +359,7 @@ test "base: get_current_user parses nested user object and user_id_str" {
     defer std.sync.Shared.release_mutex(handle)
     provide { std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
         let client = make_client()
-        let result = bloodybird.lib.twitter_client_base.get_current_user(mut client)
+        let result = get_current_user(mut client)
         assert result.success == true
         let user = result.user ?? bloodybird.lib.twitter_client_types.CurrentUser { id: "", username: "", name: "" }
         assert user.id == "777"
@@ -374,9 +374,9 @@ test "base: ensure_client_user_id short-circuits and populates" {
     defer std.sync.Shared.release_mutex(handle)
     provide { std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
         let client = make_client()
-        assert bloodybird.lib.twitter_client_base.ensure_client_user_id(mut client) == true
+        assert ensure_client_user_id(mut client) == true
         assert client.client_user_id == .Some("12345")
-        assert bloodybird.lib.twitter_client_base.ensure_client_user_id(mut client) == true
+        assert ensure_client_user_id(mut client) == true
     }
     assert request_count(handle) == 1
 }
@@ -386,27 +386,27 @@ test "base: ensure_client_user_id short-circuits and populates" {
 // ---------------------------------------------------------------------------
 
 test "base: retry_on_404_pure truth table" {
-    let d1 = bloodybird.lib.twitter_client_base.retry_on_404_pure(true, true)
+    let d1 = retry_on_404_pure(true, true)
     assert d1.should_refresh == false
     assert d1.should_retry == false
-    let d2 = bloodybird.lib.twitter_client_base.retry_on_404_pure(false, false)
+    let d2 = retry_on_404_pure(false, false)
     assert d2.should_refresh == false
     assert d2.should_retry == false
-    let d3 = bloodybird.lib.twitter_client_base.retry_on_404_pure(false, true)
+    let d3 = retry_on_404_pure(false, true)
     assert d3.should_refresh == true
     assert d3.should_retry == true
 }
 
 test "base: graphql body includes variables, features, queryId and optional extra fields" {
-    let body = bloodybird.lib.twitter_client_base.graphql_body("QID", "{\"a\":1}", "{\"f\":true}", .None)
+    let body = graphql_body("QID", "{\"a\":1}", "{\"f\":true}", .None)
     assert body == "{\"variables\":{\"a\":1},\"features\":{\"f\":true},\"queryId\":\"QID\"}"
-    let body2 = bloodybird.lib.twitter_client_base.graphql_body("QID", "{}", "{}", .Some("\"fieldToggles\":{\"x\":true}"))
+    let body2 = graphql_body("QID", "{}", "{}", .Some("\"fieldToggles\":{\"x\":true}"))
     assert body2 == "{\"variables\":{},\"features\":{},\"queryId\":\"QID\",\"fieldToggles\":{\"x\":true}}"
     let map: Map<str, bool> = Map.new()
     map.insert("b", false)
     map.insert("a", true)
-    assert bloodybird.lib.twitter_client_base.bool_map_to_json(map) == "{\"b\":false,\"a\":true}"
-    assert bloodybird.lib.twitter_client_base.json_string("a\"b\\c\n") == "\"a\\\"b\\\\c\\n\""
+    assert bool_map_to_json(map) == "{\"b\":false,\"a\":true}"
+    assert json_string("a\"b\\c\n") == "\"a\\\"b\\\\c\\n\""
 }
 
 test "base: graphql post success does not refresh" {
@@ -415,7 +415,7 @@ test "base: graphql post success does not refresh" {
     defer std.sync.Shared.release_mutex(handle)
     provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
         let client = make_client()
-        let out = bloodybird.lib.twitter_client_base.graphql_post_with_404_retry(mut client, "TweetDetail", "{\"id\":\"1\"}", "{\"f\":true}", .None)
+        let out = graphql_post_with_404_retry(mut client, "TweetDetail", "{\"id\":\"1\"}", "{\"f\":true}", .None)
         assert out.result.success == true
         assert out.result.had404 == false
         assert out.refreshed == false
@@ -447,11 +447,11 @@ test "base: graphql post 404 refreshes query ids and retries once" {
     defer std.sync.Shared.release_mutex(handle)
     provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
         let client = make_client()
-        let out = bloodybird.lib.twitter_client_base.graphql_post_with_404_retry(mut client, "TweetDetail", "{}", "{}", .None)
+        let out = graphql_post_with_404_retry(mut client, "TweetDetail", "{}", "{}", .None)
         assert out.result.success == true
         assert out.refreshed == true
         assert out.attempts == 2
-        assert bloodybird.lib.twitter_client_base.get_query_id(mut client, "TweetDetail") == .Some("NEWID")
+        assert get_query_id(mut client, "TweetDetail") == .Some("NEWID")
     }
     assert request_count(handle) == 7
     assert request_url(handle, 0).contains("/_NvJCnIjOW__EP5-RF197A/TweetDetail")
@@ -475,7 +475,7 @@ test "base: graphql post 404 retry that also 404s reports failure" {
     defer std.sync.Shared.release_mutex(handle)
     provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
         let client = make_client()
-        let out = bloodybird.lib.twitter_client_base.graphql_post_with_404_retry(mut client, "TweetDetail", "{}", "{}", .None)
+        let out = graphql_post_with_404_retry(mut client, "TweetDetail", "{}", "{}", .None)
         assert out.result.success == false
         assert out.result.had404 == true
         assert out.refreshed == true
@@ -490,7 +490,7 @@ test "base: graphql post non-404 failure does not retry" {
     defer std.sync.Shared.release_mutex(handle)
     provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
         let client = make_client()
-        let out = bloodybird.lib.twitter_client_base.graphql_post_with_404_retry(mut client, "TweetDetail", "{}", "{}", .None)
+        let out = graphql_post_with_404_retry(mut client, "TweetDetail", "{}", "{}", .None)
         assert out.result.success == false
         assert out.result.had404 == false
         assert out.refreshed == false
@@ -506,7 +506,7 @@ test "base: graphql post surfaces GraphQL errors without retry" {
     defer std.sync.Shared.release_mutex(handle)
     provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
         let client = make_client()
-        let out = bloodybird.lib.twitter_client_base.graphql_post_with_404_retry(mut client, "TweetDetail", "{}", "{}", .None)
+        let out = graphql_post_with_404_retry(mut client, "TweetDetail", "{}", "{}", .None)
         assert out.result.success == false
         assert out.result.had404 == false
         assert out.refreshed == false
@@ -521,7 +521,7 @@ test "base: graphql post transport error is a failure without retry" {
     defer std.sync.Shared.release_mutex(handle)
     provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
         let client = make_client()
-        let out = bloodybird.lib.twitter_client_base.graphql_post_with_404_retry(mut client, "TweetDetail", "{}", "{}", .None)
+        let out = graphql_post_with_404_retry(mut client, "TweetDetail", "{}", "{}", .None)
         assert out.result.success == false
         assert out.result.had404 == false
         assert out.refreshed == false
@@ -538,11 +538,11 @@ test "base: fetch_with_timeout applies client timeout only when positive" {
         let client = make_client()
         client.timeout_ms = .Some(1234)
         let req = bloodybird.lib.transport.TransportRequest { method: "GET", url: "https://x.com/a" }
-        let _ = bloodybird.lib.twitter_client_base.fetch_with_timeout(client.clone(), req)?
+        let _ = fetch_with_timeout(client.clone(), req)?
         let client2 = make_client()
         client2.timeout_ms = .None
         let req2 = bloodybird.lib.transport.TransportRequest { method: "GET", url: "https://x.com/b" }
-        let _ = bloodybird.lib.twitter_client_base.fetch_with_timeout(client2, req2)?
+        let _ = fetch_with_timeout(client2, req2)?
     }
     let t0 = std.sync.Shared.with_mutex<bloodybird.lib.transport.FakeState, Option<u64>>(handle, |mut s: bloodybird.lib.transport.FakeState| -> Option<u64> { s.requests[0].timeout_ms })
     let t1 = std.sync.Shared.with_mutex<bloodybird.lib.transport.FakeState, Option<u64>>(handle, |mut s: bloodybird.lib.transport.FakeState| -> Option<u64> { s.requests[1].timeout_ms })
@@ -551,52 +551,3 @@ test "base: fetch_with_timeout applies client timeout only when positive" {
 }
 
 
-// ---------------------------------------------------------------------------
-// Facade
-// ---------------------------------------------------------------------------
-
-test "facade: create_client builds a usable client from env and fs" {
-    let env = std.sys.EnvMap.empty()
-    let env = env.set("HOME", "/home/u")?
-    let env = env.set("PWD", "/work")?
-    let env = env.set("BIRD_QUERY_IDS_CACHE", "/cache/q.json")?
-    let env = env.set("BIRD_FEATURES_PATH", "/cache/f.json")?
-    provide { std.sys.Env.Fixed(env), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed } {
-        let client = match bloodybird.lib.twitter_client.create_client(valid_options()) {
-            .Ok(c) => c,
-            .Err(_) => { assert false; return },
-        }
-        assert client.query_ids.cache_path == "/cache/q.json"
-        assert client.feature_overrides.global.get_cloned("post_ctas_fetch_enabled") == .Some(true)
-        assert client.client_uuid.len() == 36
-    }
-}
-
-test "facade: wrappers delegate to base client" {
-    let st = fake_state([ok_reply(200, "{\"user_id\":\"12345\",\"screen_name\":\"tester\",\"name\":\"Test User\"}")])
-    let handle = std.sync.Shared.share(st)
-    defer std.sync.Shared.release_mutex(handle)
-    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
-        let client = match bloodybird.lib.twitter_client.new_with_ids(valid_options(), store(), overrides(), "u", "d") {
-            .Ok(c) => c,
-            .Err(_) => { assert false; return },
-        }
-        let c1 = client.clone()
-        assert bloodybird.lib.twitter_client.get_query_id(mut c1, "TweetDetail") == .Some("_NvJCnIjOW__EP5-RF197A")
-        let c2 = client.clone()
-        assert bloodybird.lib.twitter_client.get_tweet_detail_query_ids(mut c2).len() == 3
-        let c3 = client.clone()
-        assert bloodybird.lib.twitter_client.get_search_timeline_query_ids(mut c3).len() == 4
-        let headers = bloodybird.lib.twitter_client.get_headers(client.clone())
-        assert header_value(headers, "content-type") == .Some("application/json")
-        let result = bloodybird.lib.twitter_client.get_current_user(mut client)
-        assert result.success == true
-        assert bloodybird.lib.twitter_client.ensure_client_user_id(mut client) == true
-        assert bloodybird.lib.twitter_client.retry_on_404_pure(false, true).should_retry == true
-        assert bloodybird.lib.twitter_client.bool_map_to_json(Map.new()) == "{}"
-        assert bloodybird.lib.twitter_client.json_string("x") == "\"x\""
-        assert bloodybird.lib.twitter_client.graphql_body("Q", "{}", "{}", .None).contains("\"queryId\":\"Q\"")
-        bloodybird.lib.twitter_client.sleep(1)
-    }
-    assert request_count(handle) == 1
-}

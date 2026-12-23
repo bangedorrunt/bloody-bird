@@ -96,7 +96,7 @@ pub struct TransportResponse {
     pub body: str = ""
 }
 
-pub fn TransportResponse.header(resp: TransportResponse, name: str) -> Option<str> {
+priv fn response_header(resp: TransportResponse, name: str) -> Option<str> {
     for i in 0..resp.headers.len() {
         if std.text.eq_ignore_ascii_case(resp.headers[i].0, name) {
             return .Some(resp.headers[i].1.clone())
@@ -131,10 +131,6 @@ pub struct FakeState {
     pub replies: Vec<FakeReply> = []
     pub index: u64 = 0
     pub requests: Vec<TransportRequest> = []
-}
-
-pub fn FakeState.new(move replies: Vec<FakeReply>) -> FakeState {
-    FakeState { replies, index: 0, requests: [] }
 }
 
 /// Deterministic fake transport: replies are consumed in order and every request is recorded.

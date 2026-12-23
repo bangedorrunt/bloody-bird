@@ -1,0 +1,99 @@
+namespace bloodybird.verify.posting_model
+
+test "posting model: exhaustive exploration and conformance" {
+    let model = PostingModel { bug: 0 }
+    let sp = verify.spec<PostingModel, PostState, PostAct>(model)
+    let found = sp.try_explore(.{ name: "posting", deadlock: false })
+    if found.verdict is verify.Proof.Proved { stats: verify.ProofStats.Graph { states, edges, .. } } {
+        assert states > 0 && edges > 0
+    } else {
+        assert false
+    }
+    let sut = new_sut()
+    let proof = sp.try_conform(found.space, mut sut, .{ name: "posting" })
+    if proof is verify.Proof.Proved { .. } {
+        assert true
+    } else {
+        assert false
+    }
+}
+
+test "posting model: planted retry-non-404 bug is caught" {
+    let mutant = verify.spec<PostingModel, PostState, PostAct>(
+        PostingModel { bug: 1 },
+    )
+    let proof = mutant.try_explore(.{ name: "posting_mutant_non404" }).verdict
+    let verdict = verify.breaks("retry-non-404", proof, op: .Some("retry-only-on-404"), kind: .Some(verify.FailureKind.Custom("retried-non-404")))
+    verdict.assert_caught()
+}
+
+test "posting model: planted retry-without-refresh bug is caught" {
+    let mutant = verify.spec<PostingModel, PostState, PostAct>(
+        PostingModel { bug: 2 },
+    )
+    let proof = mutant.try_explore(.{ name: "posting_mutant_norefresh" }).verdict
+    let verdict = verify.breaks("retry-without-refresh", proof, op: .Some("refresh-before-retry"), kind: .Some(verify.FailureKind.Custom("retried-without-refresh")))
+    verdict.assert_caught()
+}
+
+test "posting model: planted no-retry-on-404 bug is caught" {
+    let mutant = verify.spec<PostingModel, PostState, PostAct>(
+        PostingModel { bug: 3 },
+    )
+    let proof = mutant.try_explore(.{ name: "posting_mutant_noretry" }).verdict
+    let verdict = verify.breaks("no-retry-on-404", proof, op: .Some("404-retries"), kind: .Some(verify.FailureKind.Custom("404-not-retried")))
+    verdict.assert_caught()
+}
+
+test "posting model: planted ignore-226 bug is caught" {
+    let mutant = verify.spec<PostingModel, PostState, PostAct>(
+        PostingModel { bug: 4 },
+    )
+    let proof = mutant.try_explore(.{ name: "posting_mutant_226" }).verdict
+    let verdict = verify.breaks("ignore-226", proof, op: .Some("226-fallback"), kind: .Some(verify.FailureKind.Custom("226-fallback-skipped")))
+    verdict.assert_caught()
+}
+
+test "posting model: planted skip-bare bug is caught" {
+    let mutant = verify.spec<PostingModel, PostState, PostAct>(
+        PostingModel { bug: 5 },
+    )
+    let proof = mutant.try_explore(.{ name: "posting_mutant_bare" }).verdict
+    let verdict = verify.breaks("skip-bare", proof, op: .Some("bare-after-second-404"), kind: .Some(verify.FailureKind.Custom("bare-fallback-skipped")))
+    verdict.assert_caught()
+}
+
+test "posting model: planted fallback-success bug is caught" {
+    let mutant = verify.spec<PostingModel, PostState, PostAct>(
+        PostingModel { bug: 6 },
+    )
+    let proof = mutant.try_explore(.{ name: "posting_mutant_fallback" }).verdict
+    let verdict = verify.breaks("fallback-success", proof, op: .Some("success-has-id"), kind: .Some(verify.FailureKind.Custom("success-without-id")))
+    verdict.assert_caught()
+}
+
+test "posting model: honest proof survives the mutation gate" {
+    let honest = verify.spec<PostingModel, PostState, PostAct>(
+        PostingModel { bug: 0 },
+    )
+    let proof = honest.try_explore(.{ name: "posting_honest" }).verdict
+    let verdict = verify.breaks("honest", proof, .{})
+    match verdict {
+        .Survived { .. } => assert true,
+        _ => assert false,
+    }
+}
+
+test "posting model: conformance catches a broken SUT that ignores 226" {
+    let sp = verify.spec<PostingModel, PostState, PostAct>(
+        PostingModel { bug: 0 },
+    )
+    let found = sp.try_explore(.{ name: "posting_sut" })
+    let broken = BrokenPostingSut {
+        state: initial_state(),
+        bug: 4,
+    }
+    let proof = sp.try_conform(found.space, mut broken, .{ name: "posting_sut" })
+    let verdict = verify.breaks("sut-ignore-226", proof, op: .Some("first 0 2"), kind: .Some(verify.FailureKind.ConformDrift))
+    verdict.assert_caught()
+}

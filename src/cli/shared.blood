@@ -66,6 +66,33 @@ pub fn validate_media_specs(specs: Vec<MediaSpec>) -> Result<(), str> {
     .Ok(())
 }
 
+/// Mirrors `loadMedia` from src/cli/shared.ts: detect MIME, read each file, attach alt text
+/// by index, then validate the media counts.
+pub fn load_media(paths: Vec<str>, alts: Vec<str>) -> Result<Vec<MediaSpec>, str> needs { std.sys.Fs } {
+    if paths.len() == 0 {
+        return .Ok([])
+    }
+    let specs: Vec<MediaSpec> = []
+    for i in 0..paths.len() {
+        let path: str = paths[i].clone()
+        let mime: str = match detect_mime(path.clone()) {
+            .Some(m) => m,
+            .None => return .Err("Unsupported media type for ${path}. Supported: jpg, jpeg, png, webp, gif, mp4, mov"),
+        }
+        let buffer: Vec<u8> = try {
+            std.sys.Fs.read(path.clone())?
+        } catch {
+            std.sys.IoError { .. } => return .Err("Failed to read media file: ${path}"),
+        }
+        let alt: Option<str> = if i < alts.len() { .Some(alts[i].clone()) } else { .None }
+        specs.push(MediaSpec { path, alt, mime, buffer })
+    }
+    match validate_media_specs(specs.clone()) {
+        .Ok(_) => .Ok(specs),
+        .Err(e) => .Err(e),
+    }
+}
+
 // ---------------------------------------------------------------------------
 // CLI context, sink, credentials, and client construction
 // ---------------------------------------------------------------------------

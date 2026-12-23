@@ -28,13 +28,13 @@ pub fn default_query_ids() -> Map<str, str> {
 }
 
 /// Looks up one baked query ID.
-pub fn query_id(operation: str) -> Option<str> {
+priv fn query_id(operation: str) -> Option<str> {
     let m: Map<str, str> = default_query_ids()
     m.get_cloned(operation)
 }
 
 /// Operation names in source order.
-pub fn operation_names() -> Vec<str> {
+priv fn operation_names() -> Vec<str> {
     let out: Vec<str> = []
     let m: Map<str, str> = default_query_ids()
     for k in m.keys_view() {

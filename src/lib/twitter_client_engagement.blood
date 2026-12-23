@@ -2,7 +2,7 @@ namespace bloodybird.lib.twitter_client_engagement
 
 // Mirrors src/lib/twitter-client-engagement.ts: like/unlike/retweet/unretweet/bookmark.
 
-fn parse_mutation_response(outcome: bloodybird.lib.twitter_client_read.HttpOutcome) -> bloodybird.lib.twitter_client_types.BookmarkMutationResult {
+priv fn parse_mutation_response(outcome: bloodybird.lib.twitter_client_read.HttpOutcome) -> bloodybird.lib.twitter_client_types.BookmarkMutationResult {
     match outcome {
         bloodybird.lib.twitter_client_read.HttpOutcome.Err { message } => {
             bloodybird.lib.twitter_client_types.BookmarkMutationResult.Failure { error: message.clone() }
@@ -25,7 +25,7 @@ fn parse_mutation_response(outcome: bloodybird.lib.twitter_client_read.HttpOutco
     }
 }
 
-fn engagement_variables(operation: str, tweet_id: str) -> str {
+priv fn engagement_variables(operation: str, tweet_id: str) -> str {
     if operation == "DeleteRetweet" {
         "{\"tweet_id\":${bloodybird.lib.twitter_client_base.json_string(tweet_id)},\"source_tweet_id\":${bloodybird.lib.twitter_client_base.json_string(tweet_id)}}"
     } else {
@@ -33,7 +33,7 @@ fn engagement_variables(operation: str, tweet_id: str) -> str {
     }
 }
 
-fn perform_engagement_mutation(
+priv fn perform_engagement_mutation(
     mut client: bloodybird.lib.twitter_client_base.TwitterClient,
     operation: str,
     tweet_id: str,
@@ -76,26 +76,26 @@ fn perform_engagement_mutation(
 }
 
 /// Mirrors `like`.
-pub fn like(mut client: bloodybird.lib.twitter_client_base.TwitterClient, tweet_id: str) -> bloodybird.lib.twitter_client_types.BookmarkMutationResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+priv fn like(mut client: bloodybird.lib.twitter_client_base.TwitterClient, tweet_id: str) -> bloodybird.lib.twitter_client_types.BookmarkMutationResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
     perform_engagement_mutation(mut client, "FavoriteTweet", tweet_id)
 }
 
 /// Mirrors `unlike`.
-pub fn unlike(mut client: bloodybird.lib.twitter_client_base.TwitterClient, tweet_id: str) -> bloodybird.lib.twitter_client_types.BookmarkMutationResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+priv fn unlike(mut client: bloodybird.lib.twitter_client_base.TwitterClient, tweet_id: str) -> bloodybird.lib.twitter_client_types.BookmarkMutationResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
     perform_engagement_mutation(mut client, "UnfavoriteTweet", tweet_id)
 }
 
 /// Mirrors `retweet`.
-pub fn retweet(mut client: bloodybird.lib.twitter_client_base.TwitterClient, tweet_id: str) -> bloodybird.lib.twitter_client_types.BookmarkMutationResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+priv fn retweet(mut client: bloodybird.lib.twitter_client_base.TwitterClient, tweet_id: str) -> bloodybird.lib.twitter_client_types.BookmarkMutationResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
     perform_engagement_mutation(mut client, "CreateRetweet", tweet_id)
 }
 
 /// Mirrors `unretweet`.
-pub fn unretweet(mut client: bloodybird.lib.twitter_client_base.TwitterClient, tweet_id: str) -> bloodybird.lib.twitter_client_types.BookmarkMutationResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+priv fn unretweet(mut client: bloodybird.lib.twitter_client_base.TwitterClient, tweet_id: str) -> bloodybird.lib.twitter_client_types.BookmarkMutationResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
     perform_engagement_mutation(mut client, "DeleteRetweet", tweet_id)
 }
 
 /// Mirrors `bookmark`.
-pub fn bookmark(mut client: bloodybird.lib.twitter_client_base.TwitterClient, tweet_id: str) -> bloodybird.lib.twitter_client_types.BookmarkMutationResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+priv fn bookmark(mut client: bloodybird.lib.twitter_client_base.TwitterClient, tweet_id: str) -> bloodybird.lib.twitter_client_types.BookmarkMutationResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
     perform_engagement_mutation(mut client, "CreateBookmark", tweet_id)
 }

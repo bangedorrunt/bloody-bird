@@ -1,4 +1,4 @@
-namespace bloodybird.lib.output_tests
+namespace bloodybird.lib.output
 
 fn empty_env() -> Map<str, str> {
     Map.new()
@@ -10,107 +10,107 @@ fn env_with(key: str, value: str) -> Map<str, str> {
     m
 }
 
-priv fn cfg(plain: bool, emoji: bool, color: bool, hyperlinks: bool) -> bloodybird.lib.output.OutputConfig {
-    bloodybird.lib.output.OutputConfig { plain, emoji, color, hyperlinks }
+priv fn cfg(plain: bool, emoji: bool, color: bool, hyperlinks: bool) -> OutputConfig {
+    OutputConfig { plain, emoji, color, hyperlinks }
 }
 
 test "output: defaults to emoji + color + hyperlinks on TTY" {
-    let c = bloodybird.lib.output.resolve_output_config_from_argv([], empty_env(), true)
+    let c = resolve_output_config_from_argv([], empty_env(), true)
     assert c == cfg(false, true, true, true)
 }
 
 test "output: disables hyperlinks on non-TTY" {
-    let c = bloodybird.lib.output.resolve_output_config_from_argv([], empty_env(), false)
+    let c = resolve_output_config_from_argv([], empty_env(), false)
     assert !c.hyperlinks
 }
 
 test "output: plain disables emoji + color + hyperlinks" {
-    let c = bloodybird.lib.output.resolve_output_config_from_argv(["--plain"], empty_env(), true)
+    let c = resolve_output_config_from_argv(["--plain"], empty_env(), true)
     assert c == cfg(true, false, false, false)
-    assert bloodybird.lib.output.status_prefix(bloodybird.lib.output.StatusKind.Ok, c) == "[ok] "
-    assert bloodybird.lib.output.label_prefix(bloodybird.lib.output.LabelKind.Url, c) == "url: "
+    assert status_prefix(StatusKind.Ok, c) == "[ok] "
+    assert label_prefix(LabelKind.Url, c) == "url: "
 }
 
 test "output: NO_COLOR disables colors by default" {
-    let c = bloodybird.lib.output.resolve_output_config_from_argv([], env_with("NO_COLOR", "1"), true)
+    let c = resolve_output_config_from_argv([], env_with("NO_COLOR", "1"), true)
     assert !c.color
 }
 
 test "output: TERM=dumb disables colors by default" {
-    let c = bloodybird.lib.output.resolve_output_config_from_argv([], env_with("TERM", "dumb"), true)
+    let c = resolve_output_config_from_argv([], env_with("TERM", "dumb"), true)
     assert !c.color
 }
 
 test "output: --no-color disables colors" {
-    let c = bloodybird.lib.output.resolve_output_config_from_argv(["--no-color"], empty_env(), true)
+    let c = resolve_output_config_from_argv(["--no-color"], empty_env(), true)
     assert c == cfg(false, true, false, true)
 }
 
 test "output: --no-emoji switches to text prefixes" {
-    let c = bloodybird.lib.output.resolve_output_config_from_argv(["--no-emoji"], empty_env(), true)
+    let c = resolve_output_config_from_argv(["--no-emoji"], empty_env(), true)
     assert !c.emoji
-    assert bloodybird.lib.output.status_prefix(bloodybird.lib.output.StatusKind.Warn, c) == "Warning: "
+    assert status_prefix(StatusKind.Warn, c) == "Warning: "
 }
 
 test "output: commander opts override defaults" {
-    let c = bloodybird.lib.output.resolve_output_config_from_commander(.{ emoji: .Some(false), color: .Some(false) }, empty_env(), true)
+    let c = resolve_output_config_from_commander(.{ emoji: .Some(false), color: .Some(false) }, empty_env(), true)
     assert c == cfg(false, false, false, true)
-    assert bloodybird.lib.output.status_prefix(bloodybird.lib.output.StatusKind.Info, c) == "Info: "
-    assert bloodybird.lib.output.label_prefix(bloodybird.lib.output.LabelKind.Date, c) == "Date: "
+    assert status_prefix(StatusKind.Info, c) == "Info: "
+    assert label_prefix(LabelKind.Date, c) == "Date: "
 }
 
 test "output: commander plain wins over emoji/color" {
-    let c = bloodybird.lib.output.resolve_output_config_from_commander(.{ plain: true, emoji: .Some(true), color: .Some(true) }, empty_env(), true)
+    let c = resolve_output_config_from_commander(.{ plain: true, emoji: .Some(true), color: .Some(true) }, empty_env(), true)
     assert c == cfg(true, false, false, false)
 }
 
 test "output: commander disables hyperlinks on non-TTY" {
-    let c = bloodybird.lib.output.resolve_output_config_from_commander(.{}, empty_env(), false)
+    let c = resolve_output_config_from_commander(.{}, empty_env(), false)
     assert !c.hyperlinks
 }
 
 test "output: formats stats line for all modes" {
-    let stats = bloodybird.lib.output.TweetStats { like_count: .None, retweet_count: .None, reply_count: .Some(2) }
-    assert bloodybird.lib.output.format_stats_line(stats, cfg(true, false, false, false)) == "likes: 0  retweets: 0  replies: 2"
-    assert bloodybird.lib.output.format_stats_line(stats, cfg(false, false, false, false)) == "Likes 0  Retweets 0  Replies 2"
-    assert bloodybird.lib.output.format_stats_line(stats, cfg(false, true, false, false)) == "❤️ 0  🔁 0  💬 2"
+    let stats = TweetStats { like_count: .None, retweet_count: .None, reply_count: .Some(2) }
+    assert format_stats_line(stats, cfg(true, false, false, false)) == "likes: 0  retweets: 0  replies: 2"
+    assert format_stats_line(stats, cfg(false, false, false, false)) == "Likes 0  Retweets 0  Replies 2"
+    assert format_stats_line(stats, cfg(false, true, false, false)) == "❤️ 0  🔁 0  💬 2"
 }
 
 test "output: always includes tweet URL in all modes" {
     let id = "1234567890"
     let url = "https://x.com/i/status/1234567890"
-    assert bloodybird.lib.output.format_tweet_url_line(id, cfg(true, false, false, false)).contains(url)
-    assert bloodybird.lib.output.format_tweet_url_line(id, cfg(false, false, false, false)).contains(url)
-    assert bloodybird.lib.output.format_tweet_url_line(id, cfg(false, true, false, true)).contains(url)
+    assert format_tweet_url_line(id, cfg(true, false, false, false)).contains(url)
+    assert format_tweet_url_line(id, cfg(false, false, false, false)).contains(url)
+    assert format_tweet_url_line(id, cfg(false, true, false, true)).contains(url)
 }
 
 test "output: hyperlink returns plain text when hyperlinks disabled" {
     let c = cfg(true, false, false, false)
-    assert bloodybird.lib.output.hyperlink("https://x.com/test", .None, .Some(c)) == "https://x.com/test"
+    assert hyperlink("https://x.com/test", .None, .Some(c)) == "https://x.com/test"
 }
 
 test "output: hyperlink returns plain text on non-TTY" {
     let c = cfg(false, true, false, false)
-    assert bloodybird.lib.output.hyperlink("https://x.com/test", .None, .Some(c)) == "https://x.com/test"
+    assert hyperlink("https://x.com/test", .None, .Some(c)) == "https://x.com/test"
 }
 
 test "output: hyperlink wraps URL with OSC 8 escapes when enabled" {
     let c = cfg(false, true, true, true)
-    let result = bloodybird.lib.output.hyperlink("https://x.com/test", .None, .Some(c))
+    let result = hyperlink("https://x.com/test", .None, .Some(c))
     assert result.contains("\x1b]8;;")
     assert result.contains("\x07")
 }
 
 test "output: hyperlink uses custom display text" {
     let c = cfg(false, true, true, true)
-    let result = bloodybird.lib.output.hyperlink("https://x.com/test", .Some("Click here"), .Some(c))
+    let result = hyperlink("https://x.com/test", .Some("Click here"), .Some(c))
     assert result.contains("Click here")
     assert result.contains("\x1b]8;;https://x.com/test\x07")
 }
 
 test "output: hyperlink strips OSC control characters from url and text" {
     let c = cfg(false, true, true, true)
-    let result = bloodybird.lib.output.hyperlink("https://x.com/\x1btest\x07", .Some("Hi\x1b\x07"), .Some(c))
+    let result = hyperlink("https://x.com/\x1btest\x07", .Some("Hi\x1b\x07"), .Some(c))
     assert !result.contains("\x1btest\x07")
     assert !result.contains("Hi\x1b\x07")
 }
@@ -119,12 +119,12 @@ test "output: status and label prefixes for every kind" {
     let plain = cfg(true, false, false, false)
     let emoji = cfg(false, true, false, false)
     let text = cfg(false, false, false, false)
-    assert bloodybird.lib.output.status_prefix(bloodybird.lib.output.StatusKind.Err, plain) == "[err] "
-    assert bloodybird.lib.output.status_prefix(bloodybird.lib.output.StatusKind.Hint, emoji) == "ℹ️ "
-    assert bloodybird.lib.output.status_prefix(bloodybird.lib.output.StatusKind.Hint, text) == "Hint: "
-    assert bloodybird.lib.output.label_prefix(bloodybird.lib.output.LabelKind.UserId, plain) == "user_id: "
-    assert bloodybird.lib.output.label_prefix(bloodybird.lib.output.LabelKind.UserId, emoji) == "🪪 "
-    assert bloodybird.lib.output.label_prefix(bloodybird.lib.output.LabelKind.UserId, text) == "User ID: "
+    assert status_prefix(StatusKind.Err, plain) == "[err] "
+    assert status_prefix(StatusKind.Hint, emoji) == "ℹ️ "
+    assert status_prefix(StatusKind.Hint, text) == "Hint: "
+    assert label_prefix(LabelKind.UserId, plain) == "user_id: "
+    assert label_prefix(LabelKind.UserId, emoji) == "🪪 "
+    assert label_prefix(LabelKind.UserId, text) == "User ID: "
 }
 
 test "output property: plain mode disables every decoration" {
@@ -132,13 +132,13 @@ test "output property: plain mode disables every decoration" {
         let c = cfg(true, t.bool(), t.bool(), t.bool())
         let kind_idx: u64 = t.uint_span(0u64, 4u64)
         let status = match kind_idx {
-            0 => bloodybird.lib.output.StatusKind.Ok,
-            1 => bloodybird.lib.output.StatusKind.Warn,
-            2 => bloodybird.lib.output.StatusKind.Err,
-            3 => bloodybird.lib.output.StatusKind.Info,
-            _ => bloodybird.lib.output.StatusKind.Hint,
+            0 => StatusKind.Ok,
+            1 => StatusKind.Warn,
+            2 => StatusKind.Err,
+            3 => StatusKind.Info,
+            _ => StatusKind.Hint,
         }
-        let p = bloodybird.lib.output.status_prefix(status, c)
+        let p = status_prefix(status, c)
         p.starts_with("[") && p.ends_with(" ")
     }
 }
@@ -148,7 +148,7 @@ test "output property: hyperlink strips ESC and BEL from generated text" {
         let raw: str = t.ascii(12u64)
         let url: str = "https://x.com/${raw}\x1b\x07"
         let c = cfg(false, true, true, true)
-        let out = bloodybird.lib.output.hyperlink(url, .Some(raw.clone()), .Some(c))
+        let out = hyperlink(url, .Some(raw.clone()), .Some(c))
         out.starts_with("\x1b]8;;") && out.ends_with("\x1b]8;;\x07") && !out.contains("\x1b\x07")
     }
 }

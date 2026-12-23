@@ -35,7 +35,7 @@ pub struct CookieModel {
     pub bug: u8
 }
 
-pub fn initial_state() -> CookieState {
+priv fn initial_state() -> CookieState {
     CookieState {
         cli_auth: false,
         cli_ct0: false,
@@ -53,7 +53,7 @@ pub fn initial_state() -> CookieState {
     }
 }
 
-pub fn cookie_action_name(a: CookieAct) -> str {
+priv fn cookie_action_name(a: CookieAct) -> str {
     match a {
         CookieAct.SetCliAuth { present } => "set-cli-auth ${present}",
         CookieAct.SetCliCt0 { present } => "set-cli-ct0 ${present}",
@@ -68,7 +68,7 @@ impl verify.Named<CookieAct> for CookieModel {
     fn action_name(_m: Self, a: CookieAct) -> str { cookie_action_name(a) }
 }
 
-fn model_step(m: CookieModel, s: CookieState, a: CookieAct) -> Option<CookieState> {
+priv fn model_step(m: CookieModel, s: CookieState, a: CookieAct) -> Option<CookieState> {
     match a {
         CookieAct.SetCliAuth { present } => {
             if s.resolved_done { return .None }
@@ -152,7 +152,7 @@ fn model_step(m: CookieModel, s: CookieState, a: CookieAct) -> Option<CookieStat
     }
 }
 
-fn model_check(s: CookieState, mut broken: Vec<verify.FailureId>) {
+priv fn model_check(s: CookieState, mut broken: Vec<verify.FailureId>) {
     if s.resolved && !s.cookie_header {
         broken.push(verify.FailureId.invariant("resolved", verify.FailureKind.Custom("resolved-without-cookie-header")))
     }
@@ -217,7 +217,7 @@ impl verify.Model<CookieState, CookieAct> for CookieModel {
     }
 }
 
-fn browser_result_for(mode: u8) -> bloodybird.lib.cookies.BrowserCookieResult {
+priv fn browser_result_for(mode: u8) -> bloodybird.lib.cookies.BrowserCookieResult {
     let cookies: Vec<bloodybird.lib.cookies.BrowserCookie> = []
     let warnings: Vec<str> = []
     if mode == 1u8 || mode == 3u8 || mode == 4u8 {
@@ -242,7 +242,7 @@ pub struct CookieSut {
     pub result: Option<bloodybird.lib.cookies.CookieExtractionResult>,
 }
 
-pub fn new_sut() -> CookieSut {
+priv fn new_sut() -> CookieSut {
     CookieSut {
         cli_auth: false,
         cli_ct0: false,
@@ -253,7 +253,7 @@ pub fn new_sut() -> CookieSut {
     }
 }
 
-fn source_code(source: Option<str>) -> u8 {
+priv fn source_code(source: Option<str>) -> u8 {
     match source {
         .Some(s) => {
             if s == "CLI argument" {
@@ -270,7 +270,7 @@ fn source_code(source: Option<str>) -> u8 {
     }
 }
 
-fn warning_contains(warnings: Vec<str>, needle: str) -> bool {
+priv fn warning_contains(warnings: Vec<str>, needle: str) -> bool {
     for i in 0..warnings.len() {
         if warnings[i].contains(needle) {
             return true

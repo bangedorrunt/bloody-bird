@@ -28,7 +28,7 @@ pub fn err_reply(message: str) -> bloodybird.lib.transport.FakeReply {
 }
 
 pub fn fake_state(move replies: Vec<bloodybird.lib.transport.FakeReply>) -> std.sync.Shared<std.sync.Mutex<bloodybird.lib.transport.FakeState>> {
-    std.sync.Shared.new_mutex<bloodybird.lib.transport.FakeState>(bloodybird.lib.transport.FakeState.new(replies))
+    std.sync.Shared.new_mutex<bloodybird.lib.transport.FakeState>(bloodybird.lib.transport.FakeState { replies, index: 0, requests: [] })
 }
 
 pub fn request_count(handle: std.sync.Shared<std.sync.Mutex<bloodybird.lib.transport.FakeState>>) -> u64 {
@@ -49,6 +49,15 @@ pub fn request_body(handle: std.sync.Shared<std.sync.Mutex<bloodybird.lib.transp
             bloodybird.lib.transport.TransportBody.Json(b) => b.clone(),
             bloodybird.lib.transport.TransportBody.Text(b) => b.clone(),
             _ => "",
+        }
+    })
+}
+
+pub fn request_multipart(handle: std.sync.Shared<std.sync.Mutex<bloodybird.lib.transport.FakeState>>, index: u64) -> Option<bloodybird.lib.transport.MultipartForm> {
+    std.sync.Shared.with_mutex<bloodybird.lib.transport.FakeState, Option<bloodybird.lib.transport.MultipartForm>>(handle, |mut s: bloodybird.lib.transport.FakeState| -> Option<bloodybird.lib.transport.MultipartForm> {
+        match s.requests[index].body {
+            bloodybird.lib.transport.TransportBody.Multipart(form) => .Some(form.clone()),
+            _ => .None,
         }
     })
 }

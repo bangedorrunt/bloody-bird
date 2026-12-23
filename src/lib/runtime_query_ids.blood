@@ -512,7 +512,7 @@ pub fn store_apply_refresh(
     RefreshStep { state: next_state, result, fetched: true, wrote_cache: true }
 }
 
-pub fn store_clear_memory(state: QueryIdStoreState) -> QueryIdStoreState {
+priv fn store_clear_memory(state: QueryIdStoreState) -> QueryIdStoreState {
     QueryIdStoreState {
         cache_path: state.cache_path.clone(),
         ttl_ms: state.ttl_ms,
@@ -970,7 +970,7 @@ pub fn QueryIdStore.get_snapshot_info(mut store: QueryIdStore) -> Option<Snapsho
 
 pub fn QueryIdStore.get_query_id(mut store: QueryIdStore, operation: str) -> Option<str> needs { std.sys.Fs, std.sys.Clock } {
     match QueryIdStore.get_snapshot_info(mut store) {
-        .Some(info) => info.snapshot.ids.get_cloned(operation),
+        .Some(_) => store_get_query_id(store.state.clone(), operation, current_ms()),
         .None => .None,
     }
 }
@@ -981,15 +981,8 @@ pub fn QueryIdStore.refresh(
     force: bool,
 ) -> Result<Option<SnapshotInfo>, QueryIdError> needs { std.sys.Fs, std.sys.Clock, bloodybird.lib.transport.Transport } {
     let current: Option<SnapshotInfo> = QueryIdStore.get_snapshot_info(mut store)
-    if !force {
-        match current.clone() {
-            .Some(info) => {
-                if info.is_fresh {
-                    return .Ok(.Some(info))
-                }
-            },
-            .None => (),
-        }
+    if !store_should_fetch(store.state.clone(), current_ms(), force) {
+        return .Ok(current)
     }
     let bundle_urls: Vec<str> = match discover_bundles() {
         .Ok(urls) => urls,
@@ -1024,7 +1017,7 @@ pub fn QueryIdStore.refresh(
     .Ok(step.result)
 }
 
-pub fn QueryIdStore.clear_memory(mut store: QueryIdStore) {
+priv fn clear_memory(mut store: QueryIdStore) {
     store.state = store_clear_memory(store.state.clone())
 }
 

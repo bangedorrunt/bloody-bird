@@ -1,6 +1,6 @@
-namespace bloodybird.lib.cookies_tests
+namespace bloodybird.lib.cookies
 
-fn env_map(pairs: Vec<(str, str)>) -> Map<str, str> {
+fn test_env_map(pairs: Vec<(str, str)>) -> Map<str, str> {
     let m: Map<str, str> = Map.new()
     for i in 0..pairs.len() {
         m.insert(pairs[i].0.clone(), pairs[i].1.clone())
@@ -8,28 +8,28 @@ fn env_map(pairs: Vec<(str, str)>) -> Map<str, str> {
     m
 }
 
-fn empty_browser() -> bloodybird.lib.cookies.BrowserCookieResult {
-    bloodybird.lib.cookies.BrowserCookieResult {}
+fn empty_browser() -> BrowserCookieResult {
+    BrowserCookieResult {}
 }
 
-fn browser_with(auth: str, ct0: str) -> bloodybird.lib.cookies.BrowserCookieResult {
-    bloodybird.lib.cookies.BrowserCookieResult {
+fn browser_with(auth: str, ct0: str) -> BrowserCookieResult {
+    BrowserCookieResult {
         cookies: [
-            bloodybird.lib.cookies.BrowserCookie { name: "auth_token", value: auth.clone(), domain: .Some("x.com") },
-            bloodybird.lib.cookies.BrowserCookie { name: "ct0", value: ct0.clone(), domain: .Some("x.com") },
+            BrowserCookie { name: "auth_token", value: auth.clone(), domain: .Some("x.com") },
+            BrowserCookie { name: "ct0", value: ct0.clone(), domain: .Some("x.com") },
         ],
         warnings: [],
     }
 }
 
 fn resolve_with_browsers(
-    options: bloodybird.lib.cookies.CredentialsOptions,
+    options: CredentialsOptions,
     env: Map<str, str>,
-    safari: bloodybird.lib.cookies.BrowserCookieResult,
-    chrome: bloodybird.lib.cookies.BrowserCookieResult,
-    firefox: bloodybird.lib.cookies.BrowserCookieResult,
-) -> bloodybird.lib.cookies.CookieExtractionResult {
-    bloodybird.lib.cookies.resolve_credentials_with(options, env, true, { source, chrome_profile, firefox_profile, timeout =>
+    safari: BrowserCookieResult,
+    chrome: BrowserCookieResult,
+    firefox: BrowserCookieResult,
+) -> CookieExtractionResult {
+    resolve_credentials_with(options, env, true, { source, chrome_profile, firefox_profile, timeout =>
         let _ = chrome_profile
         let _ = firefox_profile
         let _ = timeout
@@ -42,20 +42,20 @@ fn resolve_with_browsers(
 }
 
 test "cookies: honors cookieSource=firefox even when Safari has cookies" {
-    let options = bloodybird.lib.cookies.CredentialsOptions {
+    let options = CredentialsOptions {
         cookie_source: .Some([bloodybird.lib.config.CookieSource.Firefox]),
     }
-    let result = resolve_with_browsers(options, env_map([]), browser_with("safari_auth", "safari_ct0"), empty_browser(), browser_with("firefox_auth", "firefox_ct0"))
+    let result = resolve_with_browsers(options, test_env_map([]), browser_with("safari_auth", "safari_ct0"), empty_browser(), browser_with("firefox_auth", "firefox_ct0"))
     assert result.cookies.auth_token == .Some("firefox_auth")
     assert result.cookies.ct0 == .Some("firefox_ct0")
     assert result.cookies.source == .Some("Firefox default profile")
 }
 
 test "cookies: honors cookieSource=safari" {
-    let options = bloodybird.lib.cookies.CredentialsOptions {
+    let options = CredentialsOptions {
         cookie_source: .Some([bloodybird.lib.config.CookieSource.Safari]),
     }
-    let result = resolve_with_browsers(options, env_map([]), browser_with("safari_auth", "safari_ct0"), empty_browser(), empty_browser())
+    let result = resolve_with_browsers(options, test_env_map([]), browser_with("safari_auth", "safari_ct0"), empty_browser(), empty_browser())
     assert result.cookies.auth_token == .Some("safari_auth")
     assert result.cookies.ct0 == .Some("safari_ct0")
     assert result.cookies.cookie_header == .Some("auth_token=safari_auth; ct0=safari_ct0")
@@ -63,21 +63,21 @@ test "cookies: honors cookieSource=safari" {
 }
 
 test "cookies: firefox profile label" {
-    let options = bloodybird.lib.cookies.CredentialsOptions {
+    let options = CredentialsOptions {
         cookie_source: .Some([bloodybird.lib.config.CookieSource.Firefox]),
         firefox_profile: .Some("abc.default-release"),
     }
-    let result = resolve_with_browsers(options, env_map([]), empty_browser(), empty_browser(), browser_with("firefox_auth", "firefox_ct0"))
+    let result = resolve_with_browsers(options, test_env_map([]), empty_browser(), empty_browser(), browser_with("firefox_auth", "firefox_ct0"))
     assert result.cookies.auth_token == .Some("firefox_auth")
     assert result.cookies.source == .Some("Firefox profile \"abc.default-release\"")
 }
 
 test "cookies: CLI arguments beat env vars" {
-    let options = bloodybird.lib.cookies.CredentialsOptions {
+    let options = CredentialsOptions {
         auth_token: .Some("cli_auth"),
         ct0: .Some("cli_ct0"),
     }
-    let result = resolve_with_browsers(options, env_map([("AUTH_TOKEN", "env_auth"), ("CT0", "env_ct0")]), empty_browser(), empty_browser(), empty_browser())
+    let result = resolve_with_browsers(options, test_env_map([("AUTH_TOKEN", "env_auth"), ("CT0", "env_ct0")]), empty_browser(), empty_browser(), empty_browser())
     assert result.cookies.auth_token == .Some("cli_auth")
     assert result.cookies.ct0 == .Some("cli_ct0")
     assert result.cookies.cookie_header == .Some("auth_token=cli_auth; ct0=cli_ct0")
@@ -85,110 +85,110 @@ test "cookies: CLI arguments beat env vars" {
 }
 
 test "cookies: AUTH_TOKEN and CT0 env vars" {
-    let options = bloodybird.lib.cookies.CredentialsOptions { cookie_source: .Some([bloodybird.lib.config.CookieSource.Safari]) }
-    let result = resolve_with_browsers(options, env_map([("AUTH_TOKEN", "test_auth_token"), ("CT0", "test_ct0")]), empty_browser(), empty_browser(), empty_browser())
+    let options = CredentialsOptions { cookie_source: .Some([bloodybird.lib.config.CookieSource.Safari]) }
+    let result = resolve_with_browsers(options, test_env_map([("AUTH_TOKEN", "test_auth_token"), ("CT0", "test_ct0")]), empty_browser(), empty_browser(), empty_browser())
     assert result.cookies.auth_token == .Some("test_auth_token")
     assert result.cookies.ct0 == .Some("test_ct0")
     assert result.cookies.source == .Some("env AUTH_TOKEN")
 }
 
 test "cookies: TWITTER_AUTH_TOKEN and TWITTER_CT0 fallback" {
-    let options = bloodybird.lib.cookies.CredentialsOptions { cookie_source: .Some([bloodybird.lib.config.CookieSource.Safari]) }
-    let result = resolve_with_browsers(options, env_map([("TWITTER_AUTH_TOKEN", "twitter_auth"), ("TWITTER_CT0", "twitter_ct0")]), empty_browser(), empty_browser(), empty_browser())
+    let options = CredentialsOptions { cookie_source: .Some([bloodybird.lib.config.CookieSource.Safari]) }
+    let result = resolve_with_browsers(options, test_env_map([("TWITTER_AUTH_TOKEN", "twitter_auth"), ("TWITTER_CT0", "twitter_ct0")]), empty_browser(), empty_browser(), empty_browser())
     assert result.cookies.auth_token == .Some("twitter_auth")
     assert result.cookies.ct0 == .Some("twitter_ct0")
     assert result.cookies.source == .Some("env TWITTER_AUTH_TOKEN")
 }
 
 test "cookies: trims whitespace and treats empty strings as null" {
-    let options = bloodybird.lib.cookies.CredentialsOptions { cookie_source: .Some([bloodybird.lib.config.CookieSource.Safari]) }
-    let trimmed = resolve_with_browsers(options, env_map([("AUTH_TOKEN", "  trimmed_auth  "), ("CT0", "  trimmed_ct0  ")]), empty_browser(), empty_browser(), empty_browser())
+    let options = CredentialsOptions { cookie_source: .Some([bloodybird.lib.config.CookieSource.Safari]) }
+    let trimmed = resolve_with_browsers(options, test_env_map([("AUTH_TOKEN", "  trimmed_auth  "), ("CT0", "  trimmed_ct0  ")]), empty_browser(), empty_browser(), empty_browser())
     assert trimmed.cookies.auth_token == .Some("trimmed_auth")
     assert trimmed.cookies.ct0 == .Some("trimmed_ct0")
-    let empty = resolve_with_browsers(bloodybird.lib.cookies.CredentialsOptions { cookie_source: .Some([bloodybird.lib.config.CookieSource.Safari]) }, env_map([("AUTH_TOKEN", "   "), ("CT0", "")]), empty_browser(), empty_browser(), empty_browser())
+    let empty = resolve_with_browsers(CredentialsOptions { cookie_source: .Some([bloodybird.lib.config.CookieSource.Safari]) }, test_env_map([("AUTH_TOKEN", "   "), ("CT0", "")]), empty_browser(), empty_browser(), empty_browser())
     assert empty.cookies.auth_token == .None
     assert empty.cookies.ct0 == .None
     assert empty.warnings.len() > 0
 }
 
 test "cookies: warns when credentials are missing" {
-    let options = bloodybird.lib.cookies.CredentialsOptions { cookie_source: .Some([bloodybird.lib.config.CookieSource.Safari]) }
-    let result = resolve_with_browsers(options, env_map([]), empty_browser(), empty_browser(), empty_browser())
+    let options = CredentialsOptions { cookie_source: .Some([bloodybird.lib.config.CookieSource.Safari]) }
+    let result = resolve_with_browsers(options, test_env_map([]), empty_browser(), empty_browser(), empty_browser())
     assert result.warnings.contains("Missing auth_token - provide via --auth-token, AUTH_TOKEN env var, or login to x.com in Safari/Chrome/Firefox")
     assert result.warnings.contains("Missing ct0 - provide via --ct0, CT0 env var, or login to x.com in Safari/Chrome/Firefox")
 }
 
 test "cookies: default browser order tries safari then chrome then firefox" {
-    let options = bloodybird.lib.cookies.CredentialsOptions {}
-    let result = resolve_with_browsers(options, env_map([]), empty_browser(), empty_browser(), browser_with("firefox_auth", "firefox_ct0"))
+    let options = CredentialsOptions {}
+    let result = resolve_with_browsers(options, test_env_map([]), empty_browser(), empty_browser(), browser_with("firefox_auth", "firefox_ct0"))
     assert result.cookies.auth_token == .Some("firefox_auth")
     assert result.cookies.source == .Some("Firefox default profile")
     assert result.warnings.len() == 2
 }
 
 test "cookies: prefers twitter.com cookies when x.com is missing and falls back to first" {
-    let twitter = bloodybird.lib.cookies.BrowserCookieResult {
+    let twitter = BrowserCookieResult {
         cookies: [
-            bloodybird.lib.cookies.BrowserCookie { name: "auth_token", value: "twitter_auth", domain: .Some("twitter.com") },
-            bloodybird.lib.cookies.BrowserCookie { name: "ct0", value: "twitter_ct0", domain: .Some("twitter.com") },
+            BrowserCookie { name: "auth_token", value: "twitter_auth", domain: .Some("twitter.com") },
+            BrowserCookie { name: "ct0", value: "twitter_ct0", domain: .Some("twitter.com") },
         ],
     }
-    let options = bloodybird.lib.cookies.CredentialsOptions { cookie_source: .Some([bloodybird.lib.config.CookieSource.Chrome]) }
-    let result = resolve_with_browsers(options, env_map([]), empty_browser(), twitter, empty_browser())
+    let options = CredentialsOptions { cookie_source: .Some([bloodybird.lib.config.CookieSource.Chrome]) }
+    let result = resolve_with_browsers(options, test_env_map([]), empty_browser(), twitter, empty_browser())
     assert result.cookies.auth_token == .Some("twitter_auth")
     assert result.cookies.ct0 == .Some("twitter_ct0")
-    let first = bloodybird.lib.cookies.BrowserCookieResult {
+    let first = BrowserCookieResult {
         cookies: [
-            bloodybird.lib.cookies.BrowserCookie { name: "auth_token", value: "first_auth", domain: .Some("example.com") },
-            bloodybird.lib.cookies.BrowserCookie { name: "ct0", value: "first_ct0", domain: .Some("example.com") },
+            BrowserCookie { name: "auth_token", value: "first_auth", domain: .Some("example.com") },
+            BrowserCookie { name: "ct0", value: "first_ct0", domain: .Some("example.com") },
         ],
     }
-    let options2 = bloodybird.lib.cookies.CredentialsOptions { cookie_source: .Some([bloodybird.lib.config.CookieSource.Firefox]) }
-    let result2 = resolve_with_browsers(options2, env_map([]), empty_browser(), empty_browser(), first)
+    let options2 = CredentialsOptions { cookie_source: .Some([bloodybird.lib.config.CookieSource.Firefox]) }
+    let result2 = resolve_with_browsers(options2, test_env_map([]), empty_browser(), empty_browser(), first)
     assert result2.cookies.auth_token == .Some("first_auth")
     assert result2.cookies.ct0 == .Some("first_ct0")
 }
 
 test "cookies: partial browser cookies are not accepted" {
-    let partial = bloodybird.lib.cookies.BrowserCookieResult {
-        cookies: [bloodybird.lib.cookies.BrowserCookie { name: "auth_token", value: "only_auth", domain: .Some("x.com") }],
+    let partial = BrowserCookieResult {
+        cookies: [BrowserCookie { name: "auth_token", value: "only_auth", domain: .Some("x.com") }],
     }
-    let options = bloodybird.lib.cookies.CredentialsOptions { cookie_source: .Some([bloodybird.lib.config.CookieSource.Chrome]) }
-    let result = resolve_with_browsers(options, env_map([]), empty_browser(), partial, empty_browser())
+    let options = CredentialsOptions { cookie_source: .Some([bloodybird.lib.config.CookieSource.Chrome]) }
+    let result = resolve_with_browsers(options, test_env_map([]), empty_browser(), partial, empty_browser())
     assert result.cookies.auth_token == .None
     assert result.cookies.ct0 == .None
     assert result.warnings.contains("No Twitter cookies found in Chrome. Make sure you are logged into x.com in Chrome.")
 }
 
 test "cookies: env partial falls through to browser and browser wins" {
-    let options = bloodybird.lib.cookies.CredentialsOptions { cookie_source: .Some([bloodybird.lib.config.CookieSource.Chrome]) }
-    let result = resolve_with_browsers(options, env_map([("AUTH_TOKEN", "env_auth")]), empty_browser(), browser_with("chrome_auth", "chrome_ct0"), empty_browser())
+    let options = CredentialsOptions { cookie_source: .Some([bloodybird.lib.config.CookieSource.Chrome]) }
+    let result = resolve_with_browsers(options, test_env_map([("AUTH_TOKEN", "env_auth")]), empty_browser(), browser_with("chrome_auth", "chrome_ct0"), empty_browser())
     assert result.cookies.auth_token == .Some("chrome_auth")
     assert result.cookies.ct0 == .Some("chrome_ct0")
     assert result.cookies.source == .Some("Chrome default profile")
 }
 
 test "cookies: cookie timeout defaults to 30s on macOS and honors explicit timeout" {
-    assert bloodybird.lib.cookies.resolve_cookie_timeout_ms(.None, true) == .Some(30000)
-    assert bloodybird.lib.cookies.resolve_cookie_timeout_ms(.None, false) == .None
-    assert bloodybird.lib.cookies.resolve_cookie_timeout_ms(.Some(15000.0), true) == .Some(15000)
-    assert bloodybird.lib.cookies.resolve_cookie_timeout_ms(.Some(0.0), true) == .Some(30000)
+    assert resolve_cookie_timeout_ms(.None, true) == .Some(30000)
+    assert resolve_cookie_timeout_ms(.None, false) == .None
+    assert resolve_cookie_timeout_ms(.Some(15000.0), true) == .Some(15000)
+    assert resolve_cookie_timeout_ms(.Some(0.0), true) == .Some(30000)
 }
 
 test "cookies: fake provider drives extractCookiesFromChrome and Firefox warnings" {
-    let fake = bloodybird.lib.cookies.FakeBrowserCookies {
+    let fake = FakeBrowserCookies {
         chrome: browser_with("test_auth", "test_ct0"),
-        firefox: bloodybird.lib.cookies.BrowserCookieResult {
+        firefox: BrowserCookieResult {
             cookies: [],
             warnings: ["Firefox cookies database not found."],
         },
     }
-    provide { bloodybird.lib.cookies.BrowserCookieProvider.Fake(fake) } {
-        let chrome = bloodybird.lib.cookies.extract_cookies_from_chrome(.Some("Default"))
+    provide { BrowserCookieProvider.Fake(fake) } {
+        let chrome = extract_cookies_from_chrome(.Some("Default"))
         assert chrome.cookies.auth_token == .Some("test_auth")
         assert chrome.cookies.source == .Some("Chrome profile \"Default\"")
         assert chrome.warnings.len() == 0
-        let firefox = bloodybird.lib.cookies.extract_cookies_from_firefox(.Some("missing-profile"))
+        let firefox = extract_cookies_from_firefox(.Some("missing-profile"))
         assert firefox.cookies.auth_token == .None
         assert firefox.warnings.contains("Firefox cookies database not found.")
         assert firefox.warnings.contains("No Twitter cookies found in Firefox. Make sure you are logged into x.com in Firefox and the profile exists.")
@@ -197,8 +197,8 @@ test "cookies: fake provider drives extractCookiesFromChrome and Firefox warning
 
 test "cookies: effectful resolveCredentials reads Env.Fixed and Fake provider" {
     let env = std.sys.EnvMap.empty().set("AUTH_TOKEN", "env_auth")?.set("CT0", "env_ct0")?
-    provide { std.sys.Env.Fixed(env), bloodybird.lib.cookies.BrowserCookieProvider.Fake(bloodybird.lib.cookies.FakeBrowserCookies {}) } {
-        let result = bloodybird.lib.cookies.resolve_credentials(bloodybird.lib.cookies.CredentialsOptions {})
+    provide { std.sys.Env.Fixed(env), BrowserCookieProvider.Fake(FakeBrowserCookies {}) } {
+        let result = resolve_credentials(CredentialsOptions {})
         assert result.cookies.auth_token == .Some("env_auth")
         assert result.cookies.ct0 == .Some("env_ct0")
         assert result.cookies.source == .Some("env AUTH_TOKEN")
@@ -246,7 +246,7 @@ test "cookies: parses Safari binarycookies fixture" {
     push_u32_be(mut file, 1u32)
     push_u32_be(mut file, page.len().to_u32())
     file.push_bytes(page.view_of())
-    let cookies = bloodybird.lib.cookies.parse_binary_cookies(file.view_of())
+    let cookies = parse_binary_cookies(file.view_of())
     assert cookies.len() == 1
     assert cookies[0].name == "auth_token"
     assert cookies[0].value == "abc"

@@ -1,4 +1,4 @@
-namespace bloodybird.lib.twitter_client_engagement_tests
+namespace bloodybird.lib.twitter_client_engagement
 
 fn client_with_user() -> bloodybird.lib.twitter_client_base.TwitterClient {
     let client = bloodybird.lib.test_support.make_client()
@@ -13,7 +13,7 @@ test "engagement: like posts FavoriteTweet with tweet_id" {
     provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
         bloodybird.lib.test_support.seed_cache()
         let client = client_with_user()
-        let result = bloodybird.lib.twitter_client_engagement.like(mut client, "123")
+        let result = like(mut client, "123")
         assert result is bloodybird.lib.twitter_client_types.BookmarkMutationResult.Success
     }
     assert bloodybird.lib.test_support.request_count(handle) == 1
@@ -33,10 +33,10 @@ test "engagement: unlike, retweet, unretweet and bookmark hit their operations" 
     provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
         bloodybird.lib.test_support.seed_cache()
         let client = client_with_user()
-        assert bloodybird.lib.twitter_client_engagement.unlike(mut client, "1") is bloodybird.lib.twitter_client_types.BookmarkMutationResult.Success
-        assert bloodybird.lib.twitter_client_engagement.retweet(mut client, "2") is bloodybird.lib.twitter_client_types.BookmarkMutationResult.Success
-        assert bloodybird.lib.twitter_client_engagement.unretweet(mut client, "3") is bloodybird.lib.twitter_client_types.BookmarkMutationResult.Success
-        assert bloodybird.lib.twitter_client_engagement.bookmark(mut client, "4") is bloodybird.lib.twitter_client_types.BookmarkMutationResult.Success
+        assert unlike(mut client, "1") is bloodybird.lib.twitter_client_types.BookmarkMutationResult.Success
+        assert retweet(mut client, "2") is bloodybird.lib.twitter_client_types.BookmarkMutationResult.Success
+        assert unretweet(mut client, "3") is bloodybird.lib.twitter_client_types.BookmarkMutationResult.Success
+        assert bookmark(mut client, "4") is bloodybird.lib.twitter_client_types.BookmarkMutationResult.Success
     }
     assert bloodybird.lib.test_support.request_count(handle) == 4
     assert bloodybird.lib.test_support.request_url(handle, 0).contains("/UnfavoriteTweet")
@@ -61,7 +61,7 @@ test "engagement: like 404 refreshes query ids and retries" {
     provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
         bloodybird.lib.test_support.seed_cache()
         let client = client_with_user()
-        let result = bloodybird.lib.twitter_client_engagement.like(mut client, "123")
+        let result = like(mut client, "123")
         assert result is bloodybird.lib.twitter_client_types.BookmarkMutationResult.Success
     }
     assert bloodybird.lib.test_support.request_count(handle) == 6
@@ -77,12 +77,12 @@ test "engagement: GraphQL and network errors become failures" {
     provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
         bloodybird.lib.test_support.seed_cache()
         let client = client_with_user()
-        let first = bloodybird.lib.twitter_client_engagement.like(mut client, "123")
+        let first = like(mut client, "123")
         match first {
             bloodybird.lib.twitter_client_types.BookmarkMutationResult.Failure { error } => assert error == "rate limited",
             _ => assert false,
         }
-        let second = bloodybird.lib.twitter_client_engagement.like(mut client, "123")
+        let second = like(mut client, "123")
         match second {
             bloodybird.lib.twitter_client_types.BookmarkMutationResult.Failure { error } => assert error == "offline",
             _ => assert false,

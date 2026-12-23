@@ -1,0 +1,285 @@
+namespace bloodybird.lib.twitter_client_posting_tests
+
+fn client_with_user() -> bloodybird.lib.twitter_client_base.TwitterClient {
+    let client = bloodybird.lib.test_support.make_client()
+    client.client_user_id = .Some("42")
+    client
+}
+
+fn tweet_ok_body(id: str) -> str {
+    "{\"data\":{\"create_tweet\":{\"tweet_results\":{\"result\":{\"rest_id\":\"${id}\",\"legacy\":{\"full_text\":\"Hello world!\"}}}}}}"
+}
+
+test "posting: tweet posts CreateTweet with features and referer" {
+    let st = bloodybird.lib.test_support.fake_state([bloodybird.lib.test_support.ok_reply(200, tweet_ok_body("1234567890"))])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = client_with_user()
+        let result = bloodybird.lib.twitter_client_posting.tweet(mut client, "Hello world!", [])
+        match result {
+            bloodybird.lib.twitter_client_types.TweetResult.Success { tweet_id } => assert tweet_id == "1234567890",
+            _ => assert false,
+        }
+    }
+    assert bloodybird.lib.test_support.request_count(handle) == 1
+    assert bloodybird.lib.test_support.request_method(handle, 0) == "POST"
+    assert bloodybird.lib.test_support.request_url(handle, 0).contains("CreateTweet")
+    let body = bloodybird.lib.test_support.request_body(handle, 0)
+    assert body.contains("\"tweet_text\":\"Hello world!\"")
+    assert body.contains("\"rweb_video_screen_enabled\":true")
+    assert body.contains("\"creator_subscriptions_tweet_preview_api_enabled\":true")
+    assert bloodybird.lib.test_support.request_header(handle, 0, "referer") == .Some("https://x.com/compose/post")
+}
+
+test "posting: tweet attaches media IDs" {
+    let st = bloodybird.lib.test_support.fake_state([bloodybird.lib.test_support.ok_reply(200, tweet_ok_body("1234567890"))])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = client_with_user()
+        let result = bloodybird.lib.twitter_client_posting.tweet(mut client, "Hello world!", ["111", "222"])
+        assert result is bloodybird.lib.twitter_client_types.TweetResult.Success { .. }
+    }
+    let body = bloodybird.lib.test_support.request_body(handle, 0)
+    assert body.contains("{\"media_id\":\"111\",\"tagged_users\":[]}")
+    assert body.contains("{\"media_id\":\"222\",\"tagged_users\":[]}")
+}
+
+test "posting: tweet 404 refreshes and falls back to bare GraphQL POST" {
+    let replies: Vec<bloodybird.lib.transport.FakeReply> = []
+    replies.push(bloodybird.lib.test_support.ok_reply(404, ""))
+    for _ in 0..4 {
+        replies.push(bloodybird.lib.test_support.ok_reply(404, "not found"))
+    }
+    replies.push(bloodybird.lib.test_support.ok_reply(404, ""))
+    replies.push(bloodybird.lib.test_support.ok_reply(200, tweet_ok_body("1234567890")))
+    let st = bloodybird.lib.test_support.fake_state(replies)
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = client_with_user()
+        let result = bloodybird.lib.twitter_client_posting.tweet(mut client, "Hello world!", [])
+        match result {
+            bloodybird.lib.twitter_client_types.TweetResult.Success { tweet_id } => assert tweet_id == "1234567890",
+            _ => assert false,
+        }
+    }
+    assert bloodybird.lib.test_support.request_count(handle) == 7
+    assert bloodybird.lib.test_support.request_url(handle, 0).contains("/CreateTweet")
+    assert bloodybird.lib.test_support.request_url(handle, 5).contains("/CreateTweet")
+    assert bloodybird.lib.test_support.request_url(handle, 6) == bloodybird.lib.twitter_client_constants.TWITTER_GRAPHQL_POST_URL
+}
+
+test "posting: tweet surfaces API errors with code" {
+    let st = bloodybird.lib.test_support.fake_state([
+        bloodybird.lib.test_support.ok_reply(200, "{\"errors\":[{\"message\":\"Rate limit exceeded\",\"code\":88}]}"),
+    ])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = client_with_user()
+        let result = bloodybird.lib.twitter_client_posting.tweet(mut client, "Test", [])
+        match result {
+            bloodybird.lib.twitter_client_types.TweetResult.Failure { error } => assert error == "Rate limit exceeded (88)",
+            _ => assert false,
+        }
+    }
+}
+
+test "posting: code 226 falls back to statuses/update.json" {
+    let st = bloodybird.lib.test_support.fake_state([
+        bloodybird.lib.test_support.ok_reply(200, "{\"errors\":[{\"message\":\"Authorization: This request looks like it might be automated.\",\"code\":226}]}"),
+        bloodybird.lib.test_support.ok_reply(200, "{\"id_str\":\"1234567890\"}"),
+    ])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = client_with_user()
+        let result = bloodybird.lib.twitter_client_posting.tweet(mut client, "Hello world!", [])
+        match result {
+            bloodybird.lib.twitter_client_types.TweetResult.Success { tweet_id } => assert tweet_id == "1234567890",
+            _ => assert false,
+        }
+    }
+    assert bloodybird.lib.test_support.request_count(handle) == 2
+    assert bloodybird.lib.test_support.request_url(handle, 1).contains("statuses/update.json")
+    assert bloodybird.lib.test_support.request_method(handle, 1) == "POST"
+    assert bloodybird.lib.test_support.request_body(handle, 1).contains("status=Hello+world%21")
+    assert bloodybird.lib.test_support.request_header(handle, 1, "content-type") == .Some("application/x-www-form-urlencoded")
+}
+
+test "posting: code 226 fallback failure surfaces both errors" {
+    let st = bloodybird.lib.test_support.fake_state([
+        bloodybird.lib.test_support.ok_reply(200, "{\"errors\":[{\"message\":\"Authorization: This request looks like it might be automated.\",\"code\":226}]}"),
+        bloodybird.lib.test_support.ok_reply(403, "Forbidden"),
+    ])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = client_with_user()
+        let result = bloodybird.lib.twitter_client_posting.tweet(mut client, "Hello world!", [])
+        match result {
+            bloodybird.lib.twitter_client_types.TweetResult.Failure { error } => {
+                assert error.contains("(226)")
+                assert error.contains("fallback: HTTP 403")
+            },
+            _ => assert false,
+        }
+    }
+    assert bloodybird.lib.test_support.request_count(handle) == 2
+}
+
+test "posting: code 226 fallback API errors and missing id" {
+    let st = bloodybird.lib.test_support.fake_state([
+        bloodybird.lib.test_support.ok_reply(200, "{\"errors\":[{\"message\":\"Authorization: This request looks like it might be automated.\",\"code\":226}]}"),
+        bloodybird.lib.test_support.ok_reply(200, "{\"errors\":[{\"message\":\"Nope\",\"code\":999}]}"),
+        bloodybird.lib.test_support.ok_reply(200, "{\"errors\":[{\"message\":\"Authorization: This request looks like it might be automated.\",\"code\":226}]}"),
+        bloodybird.lib.test_support.ok_reply(200, "{}"),
+    ])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = client_with_user()
+        let first = bloodybird.lib.twitter_client_posting.tweet(mut client, "Hello world!", [])
+        match first {
+            bloodybird.lib.twitter_client_types.TweetResult.Failure { error } => {
+                assert error.contains("(226)")
+                assert error.contains("fallback: Nope (999)")
+            },
+            _ => assert false,
+        }
+        let second = bloodybird.lib.twitter_client_posting.tweet(mut client, "Hello world!", [])
+        match second {
+            bloodybird.lib.twitter_client_types.TweetResult.Failure { error } => {
+                assert error.contains("(226)")
+                assert error.contains("fallback: Tweet created but no ID returned")
+            },
+            _ => assert false,
+        }
+    }
+}
+
+test "posting: HTTP, network and missing-id failures" {
+    let st = bloodybird.lib.test_support.fake_state([
+        bloodybird.lib.test_support.ok_reply(403, "Forbidden"),
+        bloodybird.lib.test_support.err_reply("Network error"),
+        bloodybird.lib.test_support.ok_reply(200, "{\"data\":{\"create_tweet\":{\"tweet_results\":{\"result\":{\"legacy\":{\"full_text\":\"No id\"}}}}}}"),
+    ])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = client_with_user()
+        let first = bloodybird.lib.twitter_client_posting.tweet(mut client, "Test", [])
+        match first {
+            bloodybird.lib.twitter_client_types.TweetResult.Failure { error } => assert error.contains("HTTP 403"),
+            _ => assert false,
+        }
+        let second = bloodybird.lib.twitter_client_posting.tweet(mut client, "Test", [])
+        match second {
+            bloodybird.lib.twitter_client_types.TweetResult.Failure { error } => assert error == "Network error",
+            _ => assert false,
+        }
+        let third = bloodybird.lib.twitter_client_posting.tweet(mut client, "Hello world!", [])
+        match third {
+            bloodybird.lib.twitter_client_types.TweetResult.Failure { error } => assert error == "Tweet created but no ID returned",
+            _ => assert false,
+        }
+    }
+}
+
+test "posting: reply sets in_reply_to_tweet_id and features" {
+    let st = bloodybird.lib.test_support.fake_state([bloodybird.lib.test_support.ok_reply(200, tweet_ok_body("9876543210"))])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = client_with_user()
+        let result = bloodybird.lib.twitter_client_posting.reply(mut client, "This is a reply", "1234567890", [])
+        match result {
+            bloodybird.lib.twitter_client_types.TweetResult.Success { tweet_id } => assert tweet_id == "9876543210",
+            _ => assert false,
+        }
+    }
+    let body = bloodybird.lib.test_support.request_body(handle, 0)
+    assert body.contains("\"in_reply_to_tweet_id\":\"1234567890\"")
+    assert body.contains("\"tweet_text\":\"This is a reply\"")
+    assert body.contains("\"rweb_video_screen_enabled\":true")
+    assert body.contains("\"creator_subscriptions_tweet_preview_api_enabled\":true")
+}
+
+test "posting: reply code 226 fallback includes reply and media fields" {
+    let st = bloodybird.lib.test_support.fake_state([
+        bloodybird.lib.test_support.ok_reply(200, "{\"errors\":[{\"message\":\"Authorization: This request looks like it might be automated.\",\"code\":226}]}"),
+        bloodybird.lib.test_support.ok_reply(200, "{\"id_str\":\"999\"}"),
+    ])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = client_with_user()
+        let result = bloodybird.lib.twitter_client_posting.reply(mut client, "This is a reply", "1234567890", ["111", "222"])
+        match result {
+            bloodybird.lib.twitter_client_types.TweetResult.Success { tweet_id } => assert tweet_id == "999",
+            _ => assert false,
+        }
+    }
+    assert bloodybird.lib.test_support.request_count(handle) == 2
+    let body = bloodybird.lib.test_support.request_body(handle, 1)
+    assert body.contains("status=This+is+a+reply")
+    assert body.contains("in_reply_to_status_id=1234567890")
+    assert body.contains("auto_populate_reply_metadata=true")
+    assert body.contains("media_ids=111%2C222")
+}
+
+test "posting: ensure_client_user_id fetches current user before CreateTweet" {
+    let st = bloodybird.lib.test_support.fake_state([
+        bloodybird.lib.test_support.ok_reply(200, "{\"screen_name\":\"tester\",\"user_id\":\"42\",\"name\":\"Tester\"}"),
+        bloodybird.lib.test_support.ok_reply(200, tweet_ok_body("123")),
+    ])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = bloodybird.lib.test_support.make_client()
+        let result = bloodybird.lib.twitter_client_posting.tweet(mut client, "hi", [])
+        assert result is bloodybird.lib.twitter_client_types.TweetResult.Success { .. }
+    }
+    assert bloodybird.lib.test_support.request_count(handle) == 2
+    assert bloodybird.lib.test_support.request_url(handle, 0).contains("account/settings.json")
+    assert bloodybird.lib.test_support.request_url(handle, 1).contains("CreateTweet")
+    assert bloodybird.lib.test_support.request_header(handle, 1, "x-twitter-client-user-id") == .Some("42")
+}
+
+test "posting: pure outcome classification and fallback input extraction" {
+    let ok = bloodybird.lib.twitter_client_posting.create_tweet_outcome(200, tweet_ok_body("7"))
+    assert ok is bloodybird.lib.twitter_client_posting.CreateOutcome.Success { .. }
+    let retry = bloodybird.lib.twitter_client_posting.create_tweet_outcome(404, "missing")
+    assert retry is bloodybird.lib.twitter_client_posting.CreateOutcome.Retry404
+    let fallback = bloodybird.lib.twitter_client_posting.create_tweet_outcome(
+        200,
+        "{\"errors\":[{\"message\":\"automated\",\"code\":226}]}",
+    )
+    assert fallback is bloodybird.lib.twitter_client_posting.CreateOutcome.StatusFallback { .. }
+    let failure = bloodybird.lib.twitter_client_posting.create_tweet_outcome(200, "{\"errors\":[{\"message\":\"bad\"}]}")
+    match failure {
+        bloodybird.lib.twitter_client_posting.CreateOutcome.Failure { error } => assert error == "bad",
+        _ => assert false,
+    }
+    let variables = bloodybird.lib.twitter_client_posting.reply_variables_json("hi", "55", ["1", "2"])
+    let input = bloodybird.lib.twitter_client_posting.status_update_input_from_variables(variables) ?? bloodybird.lib.twitter_client_posting.StatusUpdateInput { text: "" }
+    assert input.text == "hi"
+    assert input.in_reply_to_tweet_id == .Some("55")
+    assert input.media_ids == .Some(["1", "2"])
+    let form = bloodybird.lib.twitter_client_posting.status_update_form(input)
+    assert form == "status=hi&in_reply_to_status_id=55&auto_populate_reply_metadata=true&media_ids=1%2C2"
+    assert bloodybird.lib.twitter_client_posting.fallback_error("a (226)", .None) == "a (226) | fallback: Unknown error"
+}

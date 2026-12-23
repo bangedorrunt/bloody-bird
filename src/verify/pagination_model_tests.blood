@@ -1,15 +1,15 @@
-namespace bloodybird.verify.pagination_model_tests
+namespace bloodybird.verify.pagination_model
 
 fn check_conform(fail_at: u8) {
-    let model = bloodybird.verify.pagination_model.PaginationModel { fail_at, bug: 0 }
-    let sp = verify.spec<bloodybird.verify.pagination_model.PaginationModel, bloodybird.verify.pagination_model.PagState, bloodybird.verify.pagination_model.PagAct>(model)
+    let model = PaginationModel { fail_at, bug: 0 }
+    let sp = verify.spec<PaginationModel, PagState, PagAct>(model)
     let found = sp.try_explore(.{ name: "pagination", deadlock: false })
     if found.verdict is verify.Proof.Proved { stats: verify.ProofStats.Graph { states, edges, .. } } {
         assert states > 0 && edges > 0
     } else {
         assert false
     }
-    let sut = bloodybird.verify.pagination_model.PaginationSut {
+    let sut = PaginationSut {
         paginator: bloodybird.lib.paginate_cursor.Paginator.new(.None, .None, 0),
         fail_at,
     }
@@ -30,8 +30,8 @@ test "pagination model: exhaustive exploration and conformance for every failure
 }
 
 test "pagination model: planted dedup bug is caught by the items invariant" {
-    let mutant = verify.spec<bloodybird.verify.pagination_model.PaginationModel, bloodybird.verify.pagination_model.PagState, bloodybird.verify.pagination_model.PagAct>(
-        bloodybird.verify.pagination_model.PaginationModel { fail_at: 0, bug: 1 },
+    let mutant = verify.spec<PaginationModel, PagState, PagAct>(
+        PaginationModel { fail_at: 0, bug: 1 },
     )
     let proof = mutant.try_explore(.{ name: "pagination_mutant" }).verdict
     let verdict = verify.breaks("skip-dedup", proof, op: .Some("items"), kind: .Some(verify.FailureKind.Custom("items-len-mismatch")))
@@ -39,8 +39,8 @@ test "pagination model: planted dedup bug is caught by the items invariant" {
 }
 
 test "pagination model: planted maxPages off-by-one bug is caught by the pages invariant" {
-    let mutant = verify.spec<bloodybird.verify.pagination_model.PaginationModel, bloodybird.verify.pagination_model.PagState, bloodybird.verify.pagination_model.PagAct>(
-        bloodybird.verify.pagination_model.PaginationModel { fail_at: 0, bug: 2 },
+    let mutant = verify.spec<PaginationModel, PagState, PagAct>(
+        PaginationModel { fail_at: 0, bug: 2 },
     )
     let proof = mutant.try_explore(.{ name: "pagination_mutant" }).verdict
     let verdict = verify.breaks("max-pages-off-by-one", proof, op: .Some("pages"), kind: .Some(verify.FailureKind.Custom("max-pages-exceeded")))
@@ -48,8 +48,8 @@ test "pagination model: planted maxPages off-by-one bug is caught by the pages i
 }
 
 test "pagination model: honest proof survives the mutation gate" {
-    let honest = verify.spec<bloodybird.verify.pagination_model.PaginationModel, bloodybird.verify.pagination_model.PagState, bloodybird.verify.pagination_model.PagAct>(
-        bloodybird.verify.pagination_model.PaginationModel { fail_at: 0, bug: 0 },
+    let honest = verify.spec<PaginationModel, PagState, PagAct>(
+        PaginationModel { fail_at: 0, bug: 0 },
     )
     let proof = honest.try_explore(.{ name: "pagination_honest" }).verdict
     let verdict = verify.breaks("honest", proof, .{})
@@ -60,12 +60,12 @@ test "pagination model: honest proof survives the mutation gate" {
 }
 
 test "pagination model: conformance catches a broken SUT that skips dedup" {
-    let sp = verify.spec<bloodybird.verify.pagination_model.PaginationModel, bloodybird.verify.pagination_model.PagState, bloodybird.verify.pagination_model.PagAct>(
-        bloodybird.verify.pagination_model.PaginationModel { fail_at: 0, bug: 0 },
+    let sp = verify.spec<PaginationModel, PagState, PagAct>(
+        PaginationModel { fail_at: 0, bug: 0 },
     )
     let found = sp.try_explore(.{ name: "pagination_sut" })
-    let broken = bloodybird.verify.pagination_model.BrokenPaginationSut {
-        state: bloodybird.verify.pagination_model.initial_state(),
+    let broken = BrokenPaginationSut {
+        state: initial_state(),
         fail_at: 0,
         bug: 1,
     }
@@ -75,12 +75,12 @@ test "pagination model: conformance catches a broken SUT that skips dedup" {
 }
 
 test "pagination model: conformance catches a broken SUT with maxPages off by one" {
-    let sp = verify.spec<bloodybird.verify.pagination_model.PaginationModel, bloodybird.verify.pagination_model.PagState, bloodybird.verify.pagination_model.PagAct>(
-        bloodybird.verify.pagination_model.PaginationModel { fail_at: 0, bug: 0 },
+    let sp = verify.spec<PaginationModel, PagState, PagAct>(
+        PaginationModel { fail_at: 0, bug: 0 },
     )
     let found = sp.try_explore(.{ name: "pagination_sut" })
-    let broken = bloodybird.verify.pagination_model.BrokenPaginationSut {
-        state: bloodybird.verify.pagination_model.initial_state(),
+    let broken = BrokenPaginationSut {
+        state: initial_state(),
         fail_at: 0,
         bug: 2,
     }

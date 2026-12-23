@@ -265,10 +265,6 @@ pub fn fetch_with_timeout(client: TwitterClient, req: bloodybird.lib.transport.T
     .Ok(response)
 }
 
-pub fn sleep(ms: u64) needs { std.sys.Clock } {
-    std.time.sleep(std.time.millis(ms.to_i64()))
-}
-
 // ---------------------------------------------------------------------------
 // Current user
 // ---------------------------------------------------------------------------
@@ -490,7 +486,7 @@ pub struct Retry404Decision {
 }
 
 /// Pure decision mirroring `withRefreshedQueryIdsOn404`: refresh and retry only on a failed 404.
-pub fn retry_on_404_pure(success: bool, had404: bool) -> Retry404Decision {
+priv fn retry_on_404_pure(success: bool, had404: bool) -> Retry404Decision {
     if success || !had404 {
         Retry404Decision { should_refresh: false, should_retry: false }
     } else {
@@ -506,7 +502,7 @@ pub fn transport_error_message(e: bloodybird.lib.transport.TransportError) -> st
     }
 }
 
-fn first_graphql_error(body: str) -> Option<str> {
+priv fn first_graphql_error(body: str) -> Option<str> {
     let data: std.json.Value = try {
         std.json.Value.parse(body)?
     } catch {
@@ -543,7 +539,7 @@ pub fn graphql_body(query_id: str, variables_json: str, features_json: str, extr
 }
 
 /// One GraphQL POST attempt against `${TWITTER_API_BASE}/${queryId}/${operation}`.
-pub fn graphql_post_once(
+priv fn graphql_post_once(
     client: TwitterClient,
     operation: str,
     query_id: str,
@@ -575,7 +571,7 @@ pub fn graphql_post_once(
 /// Pure completion of the 404-refresh-retry protocol: a non-retryable first attempt wins;
 /// otherwise the second attempt is returned with `refreshed = true` even when the refresh
 /// itself failed (refresh errors are ignored and the retry still runs).
-pub fn retry_404_finish(first: GraphqlAttempt, refresh_ok: bool, second: GraphqlAttempt) -> GraphqlRetryResult {
+priv fn retry_404_finish(first: GraphqlAttempt, refresh_ok: bool, second: GraphqlAttempt) -> GraphqlRetryResult {
     let _ = refresh_ok
     let decision: Retry404Decision = retry_on_404_pure(first.success, first.had404)
     if !decision.should_retry {
@@ -587,7 +583,7 @@ pub fn retry_404_finish(first: GraphqlAttempt, refresh_ok: bool, second: Graphql
 
 /// Mirrors `withRefreshedQueryIdsOn404` around one GraphQL operation: on a failed 404,
 /// refresh the query-ID cache (ignoring refresh errors) and retry once with the refreshed ID.
-pub fn graphql_post_with_404_retry(
+priv fn graphql_post_with_404_retry(
     mut client: TwitterClient,
     operation: str,
     variables_json: str,

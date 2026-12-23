@@ -1,0 +1,90 @@
+namespace bloodybird.verify.media_upload_model
+
+test "media upload model: exhaustive exploration and conformance" {
+    let model = MediaUploadModel { bug: 0 }
+    let sp = verify.spec<MediaUploadModel, MediaState, MediaAct>(model)
+    let found = sp.try_explore(.{ name: "media_upload", deadlock: false })
+    if found.verdict is verify.Proof.Proved { stats: verify.ProofStats.Graph { states, edges, .. } } {
+        assert states > 0 && edges > 0
+    } else {
+        assert false
+    }
+    let sut = new_sut()
+    let proof = sp.try_conform(found.space, mut sut, .{ name: "media_upload" })
+    if proof is verify.Proof.Proved { .. } {
+        assert true
+    } else {
+        assert false
+    }
+}
+
+test "media upload model: planted unsupported-mime bug is caught" {
+    let mutant = verify.spec<MediaUploadModel, MediaState, MediaAct>(
+        MediaUploadModel { bug: 1 },
+    )
+    let proof = mutant.try_explore(.{ name: "media_upload_mutant_mime" }).verdict
+    let verdict = verify.breaks("unsupported-mime", proof, op: .Some("unsupported-mime"), kind: .Some(verify.FailureKind.Custom("unsupported-proceeded")))
+    verdict.assert_caught()
+}
+
+test "media upload model: planted skip-append bug is caught" {
+    let mutant = verify.spec<MediaUploadModel, MediaState, MediaAct>(
+        MediaUploadModel { bug: 2 },
+    )
+    let proof = mutant.try_explore(.{ name: "media_upload_mutant_append" }).verdict
+    let verdict = verify.breaks("skip-append", proof, op: .Some("append-count"), kind: .Some(verify.FailureKind.Custom("skipped-append-chunks")))
+    verdict.assert_caught()
+}
+
+test "media upload model: planted ignore-failed-processing bug is caught" {
+    let mutant = verify.spec<MediaUploadModel, MediaState, MediaAct>(
+        MediaUploadModel { bug: 3 },
+    )
+    let proof = mutant.try_explore(.{ name: "media_upload_mutant_failed" }).verdict
+    let verdict = verify.breaks("ignore-failed-processing", proof, op: .Some("failed-processing"), kind: .Some(verify.FailureKind.Custom("ignored-failed-processing")))
+    verdict.assert_caught()
+}
+
+test "media upload model: planted skip-metadata bug is caught" {
+    let mutant = verify.spec<MediaUploadModel, MediaState, MediaAct>(
+        MediaUploadModel { bug: 4 },
+    )
+    let proof = mutant.try_explore(.{ name: "media_upload_mutant_metadata" }).verdict
+    let verdict = verify.breaks("skip-metadata", proof, op: .Some("success-requires-metadata"), kind: .Some(verify.FailureKind.Custom("skipped-alt-metadata")))
+    verdict.assert_caught()
+}
+
+test "media upload model: planted ignore-init-failure bug is caught" {
+    let mutant = verify.spec<MediaUploadModel, MediaState, MediaAct>(
+        MediaUploadModel { bug: 5 },
+    )
+    let proof = mutant.try_explore(.{ name: "media_upload_mutant_init" }).verdict
+    let verdict = verify.breaks("ignore-init-failure", proof, op: .Some("init-before-append"), kind: .Some(verify.FailureKind.Custom("append-without-init")))
+    verdict.assert_caught()
+}
+
+test "media upload model: honest proof survives the mutation gate" {
+    let honest = verify.spec<MediaUploadModel, MediaState, MediaAct>(
+        MediaUploadModel { bug: 0 },
+    )
+    let proof = honest.try_explore(.{ name: "media_upload_honest" }).verdict
+    let verdict = verify.breaks("honest", proof, .{})
+    match verdict {
+        .Survived { .. } => assert true,
+        _ => assert false,
+    }
+}
+
+test "media upload model: conformance catches a broken SUT that skips metadata" {
+    let sp = verify.spec<MediaUploadModel, MediaState, MediaAct>(
+        MediaUploadModel { bug: 0 },
+    )
+    let found = sp.try_explore(.{ name: "media_upload_sut" })
+    let broken = BrokenMediaUploadSut {
+        state: initial_state(),
+        bug: 4,
+    }
+    let proof = sp.try_conform(found.space, mut broken, .{ name: "media_upload_sut" })
+    let verdict = verify.breaks("sut-skip-metadata", proof, op: .Some("finalize true 0"), kind: .Some(verify.FailureKind.ConformDrift))
+    verdict.assert_caught()
+}

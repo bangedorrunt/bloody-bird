@@ -1,0 +1,211 @@
+namespace bloodybird.lib.twitter_client_follow_tests
+
+fn client_with_user() -> bloodybird.lib.twitter_client_base.TwitterClient {
+    let client = bloodybird.lib.test_support.make_client()
+    client.client_user_id = .Some("42")
+    client
+}
+
+test "follow: REST create succeeds and parses user fields" {
+    let st = bloodybird.lib.test_support.fake_state([
+        bloodybird.lib.test_support.ok_reply(200, "{\"id_str\":\"123\",\"screen_name\":\"alice\"}"),
+    ])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = client_with_user()
+        let result = bloodybird.lib.twitter_client_follow.follow(mut client, "123")
+        match result {
+            bloodybird.lib.twitter_client_types.FollowMutationResult.Success { user_id, username } => {
+                assert user_id == .Some("123")
+                assert username == .Some("alice")
+            },
+            _ => assert false,
+        }
+    }
+    assert bloodybird.lib.test_support.request_count(handle) == 1
+    assert bloodybird.lib.test_support.request_url(handle, 0) == "https://x.com/i/api/1.1/friendships/create.json"
+    assert bloodybird.lib.test_support.request_method(handle, 0) == "POST"
+    assert bloodybird.lib.test_support.request_body(handle, 0) == "user_id=123&skip_status=true"
+    assert bloodybird.lib.test_support.request_header(handle, 0, "content-type") == .Some("application/x-www-form-urlencoded")
+}
+
+test "follow: unfollow uses destroy.json" {
+    let st = bloodybird.lib.test_support.fake_state([
+        bloodybird.lib.test_support.ok_reply(200, "{\"id_str\":\"123\",\"screen_name\":\"alice\"}"),
+    ])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = client_with_user()
+        let result = bloodybird.lib.twitter_client_follow.unfollow(mut client, "123")
+        assert result is bloodybird.lib.twitter_client_types.FollowMutationResult.Success { .. }
+    }
+    assert bloodybird.lib.test_support.request_url(handle, 0) == "https://x.com/i/api/1.1/friendships/destroy.json"
+}
+
+test "follow: REST error code 160 succeeds and 162/108 parse as failures" {
+    let st = bloodybird.lib.test_support.fake_state([
+        bloodybird.lib.test_support.ok_reply(400, "{\"errors\":[{\"code\":160,\"message\":\"You already follow\"}]}"),
+    ])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = client_with_user()
+        let first = bloodybird.lib.twitter_client_follow.follow(mut client, "123")
+        assert first is bloodybird.lib.twitter_client_types.FollowMutationResult.Success { .. }
+    }
+    assert bloodybird.lib.test_support.request_count(handle) == 1
+    let blocked = bloodybird.lib.twitter_client_follow.parse_follow_rest_response(403, "{\"errors\":[{\"code\":162,\"message\":\"Blocked\"}]}")
+    match blocked {
+        bloodybird.lib.twitter_client_follow.FollowRestOutcome.Failure { error } => {
+            assert error == "You have been blocked from following this account"
+        },
+        _ => assert false,
+    }
+    let missing = bloodybird.lib.twitter_client_follow.parse_follow_rest_response(404, "{\"errors\":[{\"code\":108,\"message\":\"Cannot find user\"}]}")
+    match missing {
+        bloodybird.lib.twitter_client_follow.FollowRestOutcome.Failure { error } => assert error == "User not found",
+        _ => assert false,
+    }
+}
+
+test "follow: REST retries the second host before GraphQL fallback" {
+    let st = bloodybird.lib.test_support.fake_state([
+        bloodybird.lib.test_support.ok_reply(500, "boom"),
+        bloodybird.lib.test_support.ok_reply(200, "{\"id_str\":\"123\",\"screen_name\":\"alice\"}"),
+    ])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = client_with_user()
+        let result = bloodybird.lib.twitter_client_follow.follow(mut client, "123")
+        assert result is bloodybird.lib.twitter_client_types.FollowMutationResult.Success { .. }
+    }
+    assert bloodybird.lib.test_support.request_count(handle) == 2
+    assert bloodybird.lib.test_support.request_url(handle, 0).contains("x.com/i/api/1.1/friendships/create.json")
+    assert bloodybird.lib.test_support.request_url(handle, 1).contains("api.twitter.com/1.1/friendships/create.json")
+}
+
+test "follow: REST failure falls back to GraphQL CreateFriendship" {
+    let st = bloodybird.lib.test_support.fake_state([
+        bloodybird.lib.test_support.ok_reply(500, "boom"),
+        bloodybird.lib.test_support.ok_reply(500, "boom"),
+        bloodybird.lib.test_support.ok_reply(200, "{\"data\":{\"user\":{\"result\":{\"rest_id\":\"123\",\"legacy\":{\"screen_name\":\"alice\"}}}}}"),
+    ])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = client_with_user()
+        let result = bloodybird.lib.twitter_client_follow.follow(mut client, "123")
+        match result {
+            bloodybird.lib.twitter_client_types.FollowMutationResult.Success { user_id, username } => {
+                assert user_id == .Some("123")
+                assert username == .Some("alice")
+            },
+            _ => assert false,
+        }
+    }
+    assert bloodybird.lib.test_support.request_count(handle) == 3
+    assert bloodybird.lib.test_support.request_url(handle, 2).contains("/CreateFriendship")
+    assert bloodybird.lib.test_support.request_body(handle, 2).contains("\"user_id\":\"123\"")
+}
+
+test "follow: GraphQL 404 refreshes query ids and retries" {
+    let replies: Vec<bloodybird.lib.transport.FakeReply> = []
+    replies.push(bloodybird.lib.test_support.ok_reply(500, "boom"))
+    replies.push(bloodybird.lib.test_support.ok_reply(500, "boom"))
+    for _ in 0..3 {
+        replies.push(bloodybird.lib.test_support.ok_reply(404, "not found"))
+    }
+    for _ in 0..4 {
+        replies.push(bloodybird.lib.test_support.ok_reply(404, "not found"))
+    }
+    replies.push(bloodybird.lib.test_support.ok_reply(200, "{\"data\":{\"user\":{\"result\":{\"rest_id\":\"123\",\"legacy\":{\"screen_name\":\"alice\"}}}}}"))
+    let st = bloodybird.lib.test_support.fake_state(replies)
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = client_with_user()
+        let result = bloodybird.lib.twitter_client_follow.follow(mut client, "123")
+        assert result is bloodybird.lib.twitter_client_types.FollowMutationResult.Success { .. }
+    }
+    assert bloodybird.lib.test_support.request_count(handle) == 10
+    assert bloodybird.lib.test_support.request_url(handle, 2).contains("/CreateFriendship")
+    assert bloodybird.lib.test_support.request_url(handle, 9).contains("/CreateFriendship")
+}
+
+test "follow: GraphQL errors surface the last error" {
+    let st = bloodybird.lib.test_support.fake_state([
+        bloodybird.lib.test_support.ok_reply(500, "boom"),
+        bloodybird.lib.test_support.ok_reply(500, "boom"),
+        bloodybird.lib.test_support.ok_reply(200, "{\"errors\":[{\"message\":\"e1\"}]}"),
+        bloodybird.lib.test_support.ok_reply(200, "{\"errors\":[{\"message\":\"e2\"}]}"),
+    ])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = client_with_user()
+        let result = bloodybird.lib.twitter_client_follow.follow(mut client, "123")
+        match result {
+            bloodybird.lib.twitter_client_types.FollowMutationResult.Failure { error } => assert error == "e2",
+            _ => assert false,
+        }
+    }
+    assert bloodybird.lib.test_support.request_count(handle) == 4
+}
+
+test "follow: ensure_client_user_id runs before REST" {
+    let st = bloodybird.lib.test_support.fake_state([
+        bloodybird.lib.test_support.ok_reply(200, "{\"screen_name\":\"tester\",\"user_id\":\"42\",\"name\":\"Tester\"}"),
+        bloodybird.lib.test_support.ok_reply(200, "{\"id_str\":\"123\",\"screen_name\":\"alice\"}"),
+    ])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = bloodybird.lib.test_support.make_client()
+        let result = bloodybird.lib.twitter_client_follow.follow(mut client, "123")
+        assert result is bloodybird.lib.twitter_client_types.FollowMutationResult.Success { .. }
+    }
+    assert bloodybird.lib.test_support.request_count(handle) == 2
+    assert bloodybird.lib.test_support.request_url(handle, 0).contains("account/settings.json")
+    assert bloodybird.lib.test_support.request_header(handle, 1, "x-twitter-client-user-id") == .Some("42")
+}
+
+test "follow: pure query ids, forms and response parsing" {
+    assert bloodybird.lib.twitter_client_follow.follow_query_ids("8h9JVdV8dlSyqyRDJEPCsA", true) == ["8h9JVdV8dlSyqyRDJEPCsA", "OPwKc1HXnBT_bWXfAlo-9g"]
+    assert bloodybird.lib.twitter_client_follow.follow_query_ids("ppXWuagMNXgvzx6WoXBW0Q", false) == ["ppXWuagMNXgvzx6WoXBW0Q", "8h9JVdV8dlSyqyRDJEPCsA"]
+    assert bloodybird.lib.twitter_client_follow.follow_rest_form("123") == "user_id=123&skip_status=true"
+    assert bloodybird.lib.twitter_client_follow.follow_graphql_body("qid", "123") == "{\"variables\":{\"user_id\":\"123\"},\"queryId\":\"qid\"}"
+    let already = bloodybird.lib.twitter_client_follow.parse_follow_rest_response(400, "{\"errors\":[{\"code\":160,\"message\":\"x\"}]}")
+    assert already is bloodybird.lib.twitter_client_follow.FollowRestOutcome.Success { .. }
+    let retry = bloodybird.lib.twitter_client_follow.parse_follow_rest_response(400, "{\"errors\":[{\"code\":999,\"message\":\"x\"}]}")
+    match retry {
+        bloodybird.lib.twitter_client_follow.FollowRestOutcome.Retry { error } => assert error == "x (code 999)",
+        _ => assert false,
+    }
+    let gql404 = bloodybird.lib.twitter_client_follow.parse_follow_graphql_response(404, "")
+    match gql404 {
+        bloodybird.lib.twitter_client_follow.FollowGraphqlOutcome.Retry { error, had404 } => {
+            assert error == "HTTP 404"
+            assert had404 == true
+        },
+        _ => assert false,
+    }
+    let gql_ok = bloodybird.lib.twitter_client_follow.parse_follow_graphql_response(200, "{\"data\":{\"user\":{\"result\":{\"rest_id\":\"9\",\"legacy\":{\"screen_name\":\"bob\"}}}}}")
+    match gql_ok {
+        bloodybird.lib.twitter_client_follow.FollowGraphqlOutcome.Success { user_id, username } => {
+            assert user_id == .Some("9")
+            assert username == .Some("bob")
+        },
+        _ => assert false,
+    }
+}

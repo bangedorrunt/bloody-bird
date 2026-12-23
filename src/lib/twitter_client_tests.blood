@@ -1,0 +1,66 @@
+namespace bloodybird.lib.twitter_client
+
+fn valid_options() -> bloodybird.lib.twitter_client_types.TwitterClientOptions {
+    bloodybird.lib.twitter_client_types.TwitterClientOptions { cookies: bloodybird.lib.test_support.valid_cookies() }
+}
+
+fn store() -> bloodybird.lib.runtime_query_ids.QueryIdStore {
+    bloodybird.lib.runtime_query_ids.QueryIdStore.new("/cache/query-ids.json", 60000.0)
+}
+
+fn overrides() -> bloodybird.data.features.FeatureOverrides {
+    bloodybird.lib.runtime_features.load_feature_overrides_pure(.None, .None)
+}
+
+fn header_value(headers: Vec<(str, str)>, name: str) -> Option<str> {
+    for i in 0..headers.len() {
+        if std.text.eq_ignore_ascii_case(headers[i].0, name) {
+            return .Some(headers[i].1.clone())
+        }
+    }
+    .None
+}
+
+test "facade: create_client builds a usable client from env and fs" {
+    let env = std.sys.EnvMap.empty()
+    let env = env.set("HOME", "/home/u")?
+    let env = env.set("PWD", "/work")?
+    let env = env.set("BIRD_QUERY_IDS_CACHE", "/cache/q.json")?
+    let env = env.set("BIRD_FEATURES_PATH", "/cache/f.json")?
+    provide { std.sys.Env.Fixed(env), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed } {
+        let client = match create_client(valid_options()) {
+            .Ok(c) => c,
+            .Err(_) => { assert false; return },
+        }
+        assert client.query_ids.cache_path == "/cache/q.json"
+        assert client.feature_overrides.global.get_cloned("post_ctas_fetch_enabled") == .Some(true)
+        assert client.client_uuid.len() == 36
+    }
+}
+
+test "facade: wrappers delegate to base client" {
+    let st = bloodybird.lib.test_support.fake_state([bloodybird.lib.test_support.ok_reply(200, "{\"user_id\":\"12345\",\"screen_name\":\"tester\",\"name\":\"Test User\"}")])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        let client = match new_with_ids(valid_options(), store(), overrides(), "u", "d") {
+            .Ok(c) => c,
+            .Err(_) => { assert false; return },
+        }
+        let c1 = client.clone()
+        assert get_query_id(mut c1, "TweetDetail") == .Some("_NvJCnIjOW__EP5-RF197A")
+        let c2 = client.clone()
+        assert get_tweet_detail_query_ids(mut c2).len() == 3
+        let c3 = client.clone()
+        assert get_search_timeline_query_ids(mut c3).len() == 4
+        let headers = get_headers(client.clone())
+        assert header_value(headers, "content-type") == .Some("application/json")
+        let result = get_current_user(mut client)
+        assert result.success == true
+        assert ensure_client_user_id(mut client) == true
+        assert bool_map_to_json(Map.new()) == "{}"
+        assert json_string("x") == "\"x\""
+        assert graphql_body("Q", "{}", "{}", .None).contains("\"queryId\":\"Q\"")
+    }
+    assert bloodybird.lib.test_support.request_count(handle) == 1
+}

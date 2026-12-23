@@ -18,7 +18,7 @@ fn list_separator() -> str {
     repeat_str("─", 50)
 }
 
-fn check_separator() -> str {
+priv fn check_separator() -> str {
     repeat_str("─", 40)
 }
 
@@ -421,6 +421,6 @@ pub fn format_about_profile(
     lines
 }
 
-pub fn check_rule() -> str {
+priv fn check_rule() -> str {
     check_separator()
 }

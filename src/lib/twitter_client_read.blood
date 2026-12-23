@@ -166,7 +166,7 @@ fn lower_ascii(s: str) -> str {
 }
 
 /// Mirrors `/query:\s*unspecified/i`.
-pub fn contains_query_unspecified(s: str) -> bool {
+priv fn contains_query_unspecified(s: str) -> bool {
     let lower: str = lower_ascii(s)
     let needle: str = "query:"
     let pos: u64 = try {
