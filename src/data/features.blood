@@ -1,6 +1,7 @@
 namespace bloodybird.data.features
 
 /// Mirrors `FeatureOverrides` from src/lib/runtime-features.ts.
+@derive(Eq)
 pub struct FeatureOverrides {
     pub global: Map<str, bool>
     pub sets: Map<str, Map<str, bool>>

@@ -1,0 +1,249 @@
+namespace bloodybird.lib.runtime_query_ids_tests
+
+fn targets(names: Vec<str>) -> Map<str, bool> {
+    let m: Map<str, bool> = Map.new()
+    for i in 0..names.len() {
+        m.insert(names[i].clone(), true)
+    }
+    m
+}
+
+fn ok_reply(body: str) -> bloodybird.lib.transport.FakeReply {
+    bloodybird.lib.transport.FakeReply.Ok {
+        response: bloodybird.lib.transport.TransportResponse { status: 200, headers: [], body: body.clone() },
+    }
+}
+
+fn status_reply(status: u16, body: str) -> bloodybird.lib.transport.FakeReply {
+    bloodybird.lib.transport.FakeReply.Ok {
+        response: bloodybird.lib.transport.TransportResponse { status, headers: [], body: body.clone() },
+    }
+}
+
+fn fake_state(move replies: Vec<bloodybird.lib.transport.FakeReply>) -> std.sync.Shared<std.sync.Mutex<bloodybird.lib.transport.FakeState>> {
+    std.sync.Shared.new_mutex<bloodybird.lib.transport.FakeState>(bloodybird.lib.transport.FakeState.new(replies))
+}
+
+test "query ids: extract_bundle_urls finds client-web and legacy bundles" {
+    let html = "<script src=\"https://abs.twimg.com/responsive-web/client-web/main.test.js\"></script> https://abs.twimg.com/responsive-web/client-web-legacy/other-1.2.js https://abs.twimg.com/responsive-web/client-web/notjs.css"
+    let urls = bloodybird.lib.runtime_query_ids.extract_bundle_urls(html)
+    assert urls.len() == 2
+    assert urls[0] == "https://abs.twimg.com/responsive-web/client-web/main.test.js"
+    assert urls[1] == "https://abs.twimg.com/responsive-web/client-web-legacy/other-1.2.js"
+}
+
+test "query ids: extract_operations matches pattern 1" {
+    let js = "e.exports={queryId:\"AAA\",operationName:\"CreateTweet\"}"
+    let found = bloodybird.lib.runtime_query_ids.extract_operations(js, "main.js", targets(["CreateTweet"]), Map.new())
+    assert (found.get_cloned("CreateTweet") ?? bloodybird.lib.runtime_query_ids.DiscoveredOp { query_id: "", bundle: "" }).query_id == "AAA"
+}
+
+test "query ids: extract_operations matches pattern 2" {
+    let js = "e.exports={operationName:\"CreateRetweet\",queryId:\"BBB\"}"
+    let found = bloodybird.lib.runtime_query_ids.extract_operations(js, "main.js", targets(["CreateRetweet"]), Map.new())
+    assert (found.get_cloned("CreateRetweet") ?? bloodybird.lib.runtime_query_ids.DiscoveredOp { query_id: "", bundle: "" }).query_id == "BBB"
+}
+
+test "query ids: extract_operations matches pattern 3" {
+    let js = "operationName: \"FavoriteTweet\", other: 1, queryId: \"CCC\""
+    let found = bloodybird.lib.runtime_query_ids.extract_operations(js, "main.js", targets(["FavoriteTweet"]), Map.new())
+    assert (found.get_cloned("FavoriteTweet") ?? bloodybird.lib.runtime_query_ids.DiscoveredOp { query_id: "", bundle: "" }).query_id == "CCC"
+}
+
+test "query ids: extract_operations matches pattern 4" {
+    let js = "queryId = \"DDD\", something, operationName = \"TweetDetail\""
+    let found = bloodybird.lib.runtime_query_ids.extract_operations(js, "main.js", targets(["TweetDetail"]), Map.new())
+    assert (found.get_cloned("TweetDetail") ?? bloodybird.lib.runtime_query_ids.DiscoveredOp { query_id: "", bundle: "" }).query_id == "DDD"
+}
+
+test "query ids: extract_operations rejects invalid IDs and non-targets" {
+    let js = """
+      e.exports={queryId:"bad id!",operationName:"CreateTweet"}
+      e.exports={queryId:"AAA",operationName:"CreateTweet"}
+      e.exports={queryId:"ZZZ",operationName:"NotTarget"}
+    """
+    let t = targets(["CreateTweet"])
+    let found = bloodybird.lib.runtime_query_ids.extract_operations(js, "main.js", t, Map.new())
+    assert found.len() == 1
+    assert (found.get_cloned("CreateTweet") ?? bloodybird.lib.runtime_query_ids.DiscoveredOp { query_id: "", bundle: "" }).query_id == "AAA"
+}
+
+test "query ids: parse_snapshot validates and normalizes" {
+    let raw = """
+    {
+      "fetchedAt": "2024-01-01T00:00:00.000Z",
+      "ttlMs": 60000,
+      "ids": { "CreateTweet": "  AAA  ", "Bad": 5, "Empty": "   " },
+      "discovery": { "pages": ["https://x.com/", 1], "bundles": ["main.js", false] }
+    }
+    """
+    let snap = bloodybird.lib.runtime_query_ids.parse_snapshot(raw)
+    let .Some(s) = snap else { assert false; return }
+    assert s.fetched_at == "2024-01-01T00:00:00.000Z"
+    assert s.ttl_ms == 60000.0
+    assert s.ids.len() == 1
+    assert s.ids.get_cloned("CreateTweet") == .Some("AAA")
+    assert s.pages == ["https://x.com/"]
+    assert s.bundles == ["main.js"]
+    assert bloodybird.lib.runtime_query_ids.parse_snapshot("[]") == .None
+    assert bloodybird.lib.runtime_query_ids.parse_snapshot("{\"fetchedAt\":\"\",\"ttlMs\":1,\"ids\":{},\"discovery\":{\"pages\":[],\"bundles\":[]}}") == .None
+    assert bloodybird.lib.runtime_query_ids.parse_snapshot("{\"fetchedAt\":\"x\",\"ttlMs\":0,\"ids\":{},\"discovery\":{\"pages\":[],\"bundles\":[]}}") == .None
+    assert bloodybird.lib.runtime_query_ids.parse_snapshot("{\"fetchedAt\":\"x\",\"ttlMs\":1,\"ids\":{},\"discovery\":{\"pages\":[]}}") == .None
+}
+
+test "query ids: snapshot_to_json round-trips through parse_snapshot" {
+    let ids: Map<str, str> = Map.new()
+    ids.insert("CreateTweet", "AAA")
+    let snap = bloodybird.lib.runtime_query_ids.QueryIdSnapshot {
+        fetched_at: "2024-01-01T00:00:00.000Z",
+        ttl_ms: 86400000.0,
+        ids,
+        pages: ["https://x.com/"],
+        bundles: ["main.js"],
+    }
+    let json = bloodybird.lib.runtime_query_ids.snapshot_to_json(snap)
+    assert json.ends_with("\n")
+    let parsed = bloodybird.lib.runtime_query_ids.parse_snapshot(json)
+    let .Some(p) = parsed else { assert false; return }
+    assert p.ids.get_cloned("CreateTweet") == .Some("AAA")
+    assert p.pages == ["https://x.com/"]
+    assert p.bundles == ["main.js"]
+}
+
+test "query ids: cache path honors BIRD_QUERY_IDS_CACHE and defaults under home" {
+    let env: Map<str, str> = Map.new()
+    env.insert("BIRD_QUERY_IDS_CACHE", "  /tmp/custom.json  ")
+    assert bloodybird.lib.runtime_query_ids.resolve_default_cache_path(env, "/home/u", "/work") == "/tmp/custom.json"
+    let env2: Map<str, str> = Map.new()
+    env2.insert("BIRD_QUERY_IDS_CACHE", "relative.json")
+    assert bloodybird.lib.runtime_query_ids.resolve_default_cache_path(env2, "/home/u", "/work") == "/work/relative.json"
+    assert bloodybird.lib.runtime_query_ids.resolve_default_cache_path(Map.new(), "/home/u", "/work") == "/home/u/.config/bird/query-ids-cache.json"
+}
+
+test "query ids: format_iso_ms matches JS toISOString" {
+    assert bloodybird.lib.runtime_query_ids.format_iso_ms(0) == "1970-01-01T00:00:00.000Z"
+    assert bloodybird.lib.runtime_query_ids.format_iso_ms(1704067200123) == "2024-01-01T00:00:00.123Z"
+    assert bloodybird.lib.runtime_query_ids.format_iso_ms(-1000) == "1969-12-31T23:59:59.000Z"
+}
+
+test "query ids: pure store state machine covers fresh, stale, force and failure" {
+    let ids: Map<str, str> = Map.new()
+    ids.insert("CreateTweet", "AAA")
+    let fresh = bloodybird.lib.runtime_query_ids.QueryIdSnapshot {
+        fetched_at: "2024-01-01T00:00:00.000Z",
+        ttl_ms: 60000.0,
+        ids,
+        pages: [],
+        bundles: [],
+    }
+    let state = bloodybird.lib.runtime_query_ids.QueryIdStoreState.new("/tmp/cache.json", 60000.0)
+    let loaded = bloodybird.lib.runtime_query_ids.store_load(state, .Some(fresh.clone()))
+    let now_ms: f64 = 1704067200000.0
+    assert bloodybird.lib.runtime_query_ids.store_should_fetch(loaded.clone(), now_ms, false) == false
+    assert bloodybird.lib.runtime_query_ids.store_should_fetch(loaded.clone(), now_ms, true) == true
+    assert bloodybird.lib.runtime_query_ids.store_should_fetch(loaded.clone(), now_ms + 60001.0, false) == true
+    assert bloodybird.lib.runtime_query_ids.store_get_query_id(loaded.clone(), "CreateTweet", now_ms) == .Some("AAA")
+    let cleared = bloodybird.lib.runtime_query_ids.store_clear_memory(loaded.clone())
+    assert cleared.memory_snapshot == .None
+    assert cleared.loaded == false
+    let no_ops = bloodybird.lib.runtime_query_ids.store_apply_refresh(loaded.clone(), now_ms, ["CreateTweet"], Map.new(), [], [])
+    assert no_ops.wrote_cache == false
+    let .Some(info) = no_ops.result else { assert false; return }
+    assert info.snapshot.ids.get_cloned("CreateTweet") == .Some("AAA")
+    let discovered: Map<str, bloodybird.lib.runtime_query_ids.DiscoveredOp> = Map.new()
+    discovered.insert("CreateTweet", bloodybird.lib.runtime_query_ids.DiscoveredOp { query_id: "NEW", bundle: "main.js" })
+    let applied = bloodybird.lib.runtime_query_ids.store_apply_refresh(loaded, now_ms, ["CreateTweet"], discovered, ["https://abs.twimg.com/responsive-web/client-web/main.js"], ["https://x.com/"])
+    assert applied.wrote_cache == true
+    let .Some(info2) = applied.result else { assert false; return }
+    assert info2.snapshot.ids.get_cloned("CreateTweet") == .Some("NEW")
+    assert info2.snapshot.bundles == ["main.js"]
+}
+
+test "query ids: refresh scans bundles, persists cache and returns IDs" {
+    let html = "<script src=\"https://abs.twimg.com/responsive-web/client-web/main.test.js\"></script>"
+    let js = "e.exports={queryId:\"AAA\",operationName:\"CreateTweet\"}\ne.exports={queryId:\"DDD\",operationName:\"TweetDetail\"}"
+    let st = fake_state([ok_reply(html), status_reply(404, "not found"), status_reply(404, "not found"), status_reply(404, "not found"), ok_reply(js)])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        let store = bloodybird.lib.runtime_query_ids.QueryIdStore.new("/tmp/bird/query-ids.json", 1000.0)
+        let info = bloodybird.lib.runtime_query_ids.QueryIdStore.refresh(mut store, ["CreateTweet", "TweetDetail"], true)?
+        let .Some(i) = info else { assert false; return }
+        assert i.snapshot.ids.get_cloned("CreateTweet") == .Some("AAA")
+        assert i.snapshot.ids.get_cloned("TweetDetail") == .Some("DDD")
+        assert i.cache_path == "/tmp/bird/query-ids.json"
+        let raw = std.sys.Fs.read_text("/tmp/bird/query-ids.json")?
+        let parsed = bloodybird.lib.runtime_query_ids.parse_snapshot(raw)
+        let .Some(p) = parsed else { assert false; return }
+        assert p.ids.get_cloned("CreateTweet") == .Some("AAA")
+    }
+    let count = std.sync.Shared.with_mutex<bloodybird.lib.transport.FakeState, u64>(handle, |mut s: bloodybird.lib.transport.FakeState| -> u64 { s.requests.len() })
+    assert count == 5
+}
+
+test "query ids: fresh cache is returned without touching transport" {
+    let st = fake_state([])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        std.sys.write_text("/cache.json", "{\"fetchedAt\":\"1970-01-01T00:00:00.000Z\",\"ttlMs\":60000,\"ids\":{\"CreateTweet\":\"AAA\"},\"discovery\":{\"pages\":[\"https://x.com/\"],\"bundles\":[\"main.js\"]}}")?
+        let store = bloodybird.lib.runtime_query_ids.QueryIdStore.new("/cache.json", 60000.0)
+        let info = bloodybird.lib.runtime_query_ids.QueryIdStore.refresh(mut store, ["CreateTweet"], false)?
+        let .Some(i) = info else { assert false; return }
+        assert i.snapshot.ids.get_cloned("CreateTweet") == .Some("AAA")
+        assert i.is_fresh == true
+    }
+    let count = std.sync.Shared.with_mutex<bloodybird.lib.transport.FakeState, u64>(handle, |mut s: bloodybird.lib.transport.FakeState| -> u64 { s.requests.len() })
+    assert count == 0
+}
+
+test "query ids: stale refresh with no matching operations keeps current snapshot" {
+    let html = "<script src=\"https://abs.twimg.com/responsive-web/client-web/main.test.js\"></script>"
+    let js = "console.log(\"no ops here\")"
+    let st = fake_state([ok_reply(html), status_reply(404, "not found"), status_reply(404, "not found"), status_reply(404, "not found"), ok_reply(js)])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        std.sys.write_text("/cache.json", "{\"fetchedAt\":\"1969-12-31T23:59:59.000Z\",\"ttlMs\":1,\"ids\":{\"CreateTweet\":\"AAA\"},\"discovery\":{\"pages\":[\"https://x.com/\"],\"bundles\":[\"main.test.js\"]}}")?
+        let store = bloodybird.lib.runtime_query_ids.QueryIdStore.new("/cache.json", 1.0)
+        let info = bloodybird.lib.runtime_query_ids.QueryIdStore.refresh(mut store, ["CreateTweet"], false)?
+        let .Some(i) = info else { assert false; return }
+        assert i.snapshot.ids.get_cloned("CreateTweet") == .Some("AAA")
+    }
+}
+
+test "query ids: refresh fails when no bundles can be discovered" {
+    let st = fake_state([status_reply(500, "nope"), status_reply(500, "nope"), status_reply(500, "nope"), status_reply(500, "nope")])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        let store = bloodybird.lib.runtime_query_ids.QueryIdStore.new("/cache.json", 1000.0)
+        let outcome = try {
+            let _ = bloodybird.lib.runtime_query_ids.QueryIdStore.refresh(mut store, ["CreateTweet"], true)?
+            "ok"
+        } catch {
+            bloodybird.lib.runtime_query_ids.QueryIdError.Message { message } => message,
+        }
+        assert outcome == "No client bundles discovered; x.com layout may have changed."
+    }
+}
+
+test "query ids: force refresh updates fresh cache and clear_memory reloads from disk" {
+    let html = "<script src=\"https://abs.twimg.com/responsive-web/client-web/main.test.js\"></script>"
+    let js = "e.exports={queryId:\"NEW\",operationName:\"CreateTweet\"}"
+    let st = fake_state([ok_reply(html), status_reply(404, "not found"), status_reply(404, "not found"), status_reply(404, "not found"), ok_reply(js)])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        std.sys.write_text("/cache.json", "{\"fetchedAt\":\"1970-01-01T00:00:00.000Z\",\"ttlMs\":60000,\"ids\":{\"CreateTweet\":\"OLD\"},\"discovery\":{\"pages\":[],\"bundles\":[]}}")?
+        let store = bloodybird.lib.runtime_query_ids.QueryIdStore.new("/cache.json", 60000.0)
+        let before = bloodybird.lib.runtime_query_ids.QueryIdStore.get_query_id(mut store, "CreateTweet")
+        assert before == .Some("OLD")
+        let info = bloodybird.lib.runtime_query_ids.QueryIdStore.refresh(mut store, ["CreateTweet"], true)?
+        let .Some(i) = info else { assert false; return }
+        assert i.snapshot.ids.get_cloned("CreateTweet") == .Some("NEW")
+        bloodybird.lib.runtime_query_ids.QueryIdStore.clear_memory(mut store)
+        let after = bloodybird.lib.runtime_query_ids.QueryIdStore.get_query_id(mut store, "CreateTweet")
+        assert after == .Some("NEW")
+    }
+}

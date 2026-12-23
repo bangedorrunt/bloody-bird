@@ -1,0 +1,99 @@
+namespace bloodybird.lib.transport_tests
+
+fn fake_state(move replies: Vec<bloodybird.lib.transport.FakeReply>) -> std.sync.Shared<std.sync.Mutex<bloodybird.lib.transport.FakeState>> {
+    std.sync.Shared.new_mutex<bloodybird.lib.transport.FakeState>(bloodybird.lib.transport.FakeState.new(replies))
+}
+
+test "transport: fake transport records requests and returns scripted replies" {
+    let st = fake_state([
+        bloodybird.lib.transport.FakeReply.Ok {
+            response: bloodybird.lib.transport.TransportResponse { status: 200, headers: [("content-type", "application/json")], body: "{\"ok\":true}" },
+        },
+    ])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { bloodybird.lib.transport.Transport.Fake(st) } {
+        let req = bloodybird.lib.transport.TransportRequest {
+            method: "POST",
+            url: "https://x.com/i/api/graphql/abc/CreateTweet",
+            headers: [("content-type", "application/json")],
+            body: bloodybird.lib.transport.TransportBody.Json("{\"a\":1}"),
+            timeout_ms: .Some(5000),
+        }
+        let resp = bloodybird.lib.transport.Transport.send(req)?
+        assert resp.status == 200
+        assert resp.body == "{\"ok\":true}"
+        assert bloodybird.lib.transport.TransportResponse.header(resp, "Content-Type") == .Some("application/json")
+    }
+    let count = std.sync.Shared.with_mutex<bloodybird.lib.transport.FakeState, u64>(handle, |mut s: bloodybird.lib.transport.FakeState| -> u64 { s.requests.len() })
+    assert count == 1
+    let url = std.sync.Shared.with_mutex<bloodybird.lib.transport.FakeState, str>(handle, |mut s: bloodybird.lib.transport.FakeState| -> str { s.requests[0].url.clone() })
+    assert url == "https://x.com/i/api/graphql/abc/CreateTweet"
+}
+
+test "transport: fake transport surfaces scripted errors" {
+    let st = fake_state([
+        bloodybird.lib.transport.FakeReply.Err { error: bloodybird.lib.transport.TransportError.Timeout { message: "slow" } },
+    ])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { bloodybird.lib.transport.Transport.Fake(st) } {
+        let req = bloodybird.lib.transport.TransportRequest { method: "GET", url: "https://x.com/" }
+        let outcome = try {
+            let _ = bloodybird.lib.transport.Transport.send(req)?
+            "ok"
+        } catch {
+            bloodybird.lib.transport.TransportError.Timeout { .. } => "timeout",
+            bloodybird.lib.transport.TransportError.Network { .. } => "other",
+            bloodybird.lib.transport.TransportError.InvalidRequest { .. } => "other",
+        }
+        assert outcome == "timeout"
+    }
+}
+
+test "transport: multipart encoding writes boundaries, headers and data" {
+    let form = bloodybird.lib.transport.MultipartForm.new("BOUNDARY")
+        .with_part(bloodybird.lib.transport.MultipartPart {
+            name: "media",
+            filename: .Some("a.bin"),
+            content_type: .Some("application/octet-stream"),
+            data: [1u8, 2u8, 3u8],
+        })
+        .with_part(bloodybird.lib.transport.MultipartPart { name: "media_category", data: std.bytes.of_str("tweet_image") })
+    let bytes = bloodybird.lib.transport.encode_multipart(form)
+    let text = std.text.from_utf8_slice(bytes.view_of())?
+    assert text.starts_with("--BOUNDARY\r\nContent-Disposition: form-data; name=\"media\"; filename=\"a.bin\"\r\nContent-Type: application/octet-stream\r\n\r\n")
+    assert text.ends_with("--BOUNDARY--\r\n")
+    assert text.contains("name=\"media_category\"\r\n\r\ntweet_image\r\n")
+    assert bloodybird.lib.transport.multipart_content_type("BOUNDARY") == "multipart/form-data; boundary=BOUNDARY"
+}
+
+test "transport: live transport maps request and response through http.Client.Stub" {
+    let cfg = http.ClientStubConfig.empty().with_route(
+        http.StubRoute.text(http.Method.Post, http.StubMatch.Url { url: "https://x.com/i/api/graphql/abc/CreateTweet" }, 200, "{\"data\":{\"ok\":true}}"),
+    )
+    provide { http.Client.Stub(move cfg), bloodybird.lib.transport.Transport.Live } {
+        let req = bloodybird.lib.transport.TransportRequest {
+            method: "POST",
+            url: "https://x.com/i/api/graphql/abc/CreateTweet",
+            headers: [("content-type", "application/json"), ("x-csrf-token", "ct0")],
+            body: bloodybird.lib.transport.TransportBody.Json("{\"variables\":{}}"),
+            timeout_ms: .Some(1500),
+        }
+        let resp = bloodybird.lib.transport.Transport.send(req)?
+        assert resp.status == 200
+        assert resp.body == "{\"data\":{\"ok\":true}}"
+    }
+}
+
+test "transport: live transport returns non-2xx responses without failing" {
+    let cfg = http.ClientStubConfig.empty().with_route(
+        http.StubRoute.text(http.Method.Get, http.StubMatch.Url { url: "https://x.com/missing" }, 404, "not found"),
+    )
+    provide { http.Client.Stub(move cfg), bloodybird.lib.transport.Transport.Live } {
+        let req = bloodybird.lib.transport.TransportRequest { method: "GET", url: "https://x.com/missing" }
+        let resp = bloodybird.lib.transport.Transport.send(req)?
+        assert resp.status == 404
+        assert resp.body == "not found"
+    }
+}

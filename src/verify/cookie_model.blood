@@ -1,0 +1,412 @@
+namespace bloodybird.verify.cookie_model
+
+/// Abstract state of credential resolution: CLI flags, env vars, one browser script and the
+/// resolved result. Mirrors `resolve_credentials_with` in `lib/cookies.blood`.
+@derive(Eq, Ord, Hash, Copy)
+pub struct CookieState {
+    pub cli_auth: bool
+    pub cli_ct0: bool
+    pub env_auth: bool
+    pub env_ct0: bool
+    pub browser_mode: u8
+    pub resolved_done: bool
+    pub resolved: bool
+    pub source: u8
+    pub cookie_header: bool
+    pub warnings: u8
+    pub missing_auth_warn: bool
+    pub missing_ct0_warn: bool
+    pub browser_warn: bool
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum CookieAct {
+    SetCliAuth { present: bool }
+    SetCliCt0 { present: bool }
+    SetEnvAuth { present: bool }
+    SetEnvCt0 { present: bool }
+    SetBrowser { mode: u8 }
+    Resolve
+}
+
+/// `bug` 0 honest; 1 skips env fallback; 2 skips browser fallback; 3 drops missing warnings.
+@derive(Copy)
+pub struct CookieModel {
+    pub bug: u8
+}
+
+pub fn initial_state() -> CookieState {
+    CookieState {
+        cli_auth: false,
+        cli_ct0: false,
+        env_auth: false,
+        env_ct0: false,
+        browser_mode: 0,
+        resolved_done: false,
+        resolved: false,
+        source: 0,
+        cookie_header: false,
+        warnings: 0,
+        missing_auth_warn: false,
+        missing_ct0_warn: false,
+        browser_warn: false,
+    }
+}
+
+pub fn cookie_action_name(a: CookieAct) -> str {
+    match a {
+        CookieAct.SetCliAuth { present } => "set-cli-auth ${present}",
+        CookieAct.SetCliCt0 { present } => "set-cli-ct0 ${present}",
+        CookieAct.SetEnvAuth { present } => "set-env-auth ${present}",
+        CookieAct.SetEnvCt0 { present } => "set-env-ct0 ${present}",
+        CookieAct.SetBrowser { mode } => "set-browser ${mode}",
+        CookieAct.Resolve => "resolve",
+    }
+}
+
+impl verify.Named<CookieAct> for CookieModel {
+    fn action_name(_m: Self, a: CookieAct) -> str { cookie_action_name(a) }
+}
+
+fn model_step(m: CookieModel, s: CookieState, a: CookieAct) -> Option<CookieState> {
+    match a {
+        CookieAct.SetCliAuth { present } => {
+            if s.resolved_done { return .None }
+            .Some(CookieState { cli_auth: present, ..s })
+        },
+        CookieAct.SetCliCt0 { present } => {
+            if s.resolved_done { return .None }
+            .Some(CookieState { cli_ct0: present, ..s })
+        },
+        CookieAct.SetEnvAuth { present } => {
+            if s.resolved_done { return .None }
+            .Some(CookieState { env_auth: present, ..s })
+        },
+        CookieAct.SetEnvCt0 { present } => {
+            if s.resolved_done { return .None }
+            .Some(CookieState { env_ct0: present, ..s })
+        },
+        CookieAct.SetBrowser { mode } => {
+            if s.resolved_done || mode > 4u8 { return .None }
+            .Some(CookieState { browser_mode: mode, ..s })
+        },
+        CookieAct.Resolve => {
+            if s.resolved_done { return .None }
+            let env_auth: bool = if m.bug == 1 { false } else { s.env_auth }
+            let env_ct0: bool = if m.bug == 1 { false } else { s.env_ct0 }
+            let auth: bool = s.cli_auth || env_auth
+            let ct0: bool = s.cli_ct0 || env_ct0
+            let source: u8 = if s.cli_auth || s.cli_ct0 {
+                1
+            } else if env_auth || env_ct0 {
+                2
+            } else {
+                0
+            }
+            if auth && ct0 {
+                return .Some(CookieState {
+                    resolved_done: true,
+                    resolved: true,
+                    source,
+                    cookie_header: true,
+                    warnings: 0,
+                    missing_auth_warn: false,
+                    missing_ct0_warn: false,
+                    browser_warn: false,
+                    ..s
+                })
+            }
+            let browser_both: bool = s.browser_mode == 3u8 || s.browser_mode == 4u8
+            if browser_both && m.bug != 2 {
+                let warnings: u8 = if s.browser_mode == 4u8 { 1 } else { 0 }
+                return .Some(CookieState {
+                    resolved_done: true,
+                    resolved: true,
+                    source: 3,
+                    cookie_header: true,
+                    warnings,
+                    missing_auth_warn: false,
+                    missing_ct0_warn: false,
+                    browser_warn: false,
+                    ..s
+                })
+            }
+            let browser_warn: bool = m.bug != 2
+            let missing_auth_warn: bool = if m.bug == 3 { false } else { !auth }
+            let missing_ct0_warn: bool = if m.bug == 3 { false } else { !ct0 }
+            let warnings: u8 = (if browser_warn { 1u8 } else { 0u8 })
+                + (if missing_auth_warn { 1u8 } else { 0u8 })
+                + (if missing_ct0_warn { 1u8 } else { 0u8 })
+            .Some(CookieState {
+                resolved_done: true,
+                resolved: false,
+                source: 0,
+                cookie_header: false,
+                warnings,
+                missing_auth_warn,
+                missing_ct0_warn,
+                browser_warn,
+                ..s
+            })
+        },
+    }
+}
+
+fn model_check(s: CookieState, mut broken: Vec<verify.FailureId>) {
+    if s.resolved && !s.cookie_header {
+        broken.push(verify.FailureId.invariant("resolved", verify.FailureKind.Custom("resolved-without-cookie-header")))
+    }
+    if s.resolved && (s.missing_auth_warn || s.missing_ct0_warn) {
+        broken.push(verify.FailureId.invariant("resolved", verify.FailureKind.Custom("resolved-with-missing-warning")))
+    }
+    if s.resolved && s.source == 0u8 {
+        broken.push(verify.FailureId.invariant("resolved", verify.FailureKind.Custom("resolved-without-source")))
+    }
+    if s.resolved_done && !s.resolved && !(s.missing_auth_warn || s.missing_ct0_warn) {
+        broken.push(verify.FailureId.invariant("missing-warnings", verify.FailureKind.Custom("unresolved-without-missing-warning")))
+    }
+    if s.resolved_done && !s.resolved && s.warnings == 0u8 {
+        broken.push(verify.FailureId.invariant("missing-warnings", verify.FailureKind.Custom("unresolved-without-warnings")))
+    }
+    if s.resolved_done && !s.resolved && (s.browser_mode == 3u8 || s.browser_mode == 4u8) && !(s.cli_auth && s.cli_ct0) && !(s.env_auth && s.env_ct0) {
+        broken.push(verify.FailureId.invariant("browser-fallback", verify.FailureKind.Custom("browser-fallback-skipped")))
+    }
+    if s.resolved_done && !s.resolved && s.env_auth && s.env_ct0 && !(s.cli_auth && s.cli_ct0) {
+        broken.push(verify.FailureId.invariant("env-fallback", verify.FailureKind.Custom("env-fallback-skipped")))
+    }
+    if s.source == 1u8 && !(s.cli_auth || s.cli_ct0) {
+        broken.push(verify.FailureId.invariant("source", verify.FailureKind.Custom("cli-source-without-cli-input")))
+    }
+    if s.source == 2u8 && (s.cli_auth || s.cli_ct0) {
+        broken.push(verify.FailureId.invariant("source", verify.FailureKind.Custom("env-source-with-cli-input")))
+    }
+    if s.source == 3u8 && !(s.browser_mode == 3u8 || s.browser_mode == 4u8) {
+        broken.push(verify.FailureId.invariant("source", verify.FailureKind.Custom("browser-source-without-browser-input")))
+    }
+}
+
+impl verify.Model<CookieState, CookieAct> for CookieModel {
+    fn init(_m: Self, mut out: Vec<CookieState>) {
+        out.push(initial_state())
+    }
+
+    fn actions(_m: Self, s: CookieState, mut out: Vec<CookieAct>) {
+        if s.resolved_done {
+            return
+        }
+        out.push(CookieAct.SetCliAuth { present: true })
+        out.push(CookieAct.SetCliAuth { present: false })
+        out.push(CookieAct.SetCliCt0 { present: true })
+        out.push(CookieAct.SetCliCt0 { present: false })
+        out.push(CookieAct.SetEnvAuth { present: true })
+        out.push(CookieAct.SetEnvAuth { present: false })
+        out.push(CookieAct.SetEnvCt0 { present: true })
+        out.push(CookieAct.SetEnvCt0 { present: false })
+        for mode in 0..=4u8 {
+            out.push(CookieAct.SetBrowser { mode })
+        }
+        out.push(CookieAct.Resolve)
+    }
+
+    fn step(m: Self, s: CookieState, a: CookieAct) -> Option<CookieState> {
+        model_step(m, s, a)
+    }
+
+    fn check(_m: Self, s: CookieState, mut broken: Vec<verify.FailureId>) {
+        model_check(s, mut broken)
+    }
+}
+
+fn browser_result_for(mode: u8) -> bloodybird.lib.cookies.BrowserCookieResult {
+    let cookies: Vec<bloodybird.lib.cookies.BrowserCookie> = []
+    let warnings: Vec<str> = []
+    if mode == 1u8 || mode == 3u8 || mode == 4u8 {
+        cookies.push(bloodybird.lib.cookies.BrowserCookie { name: "auth_token", value: "browser-auth", domain: .Some(".x.com") })
+    }
+    if mode == 2u8 || mode == 3u8 || mode == 4u8 {
+        cookies.push(bloodybird.lib.cookies.BrowserCookie { name: "ct0", value: "browser-ct0", domain: .Some(".x.com") })
+    }
+    if mode == 4u8 {
+        warnings.push("Safari keychain warning")
+    }
+    bloodybird.lib.cookies.BrowserCookieResult { cookies, warnings }
+}
+
+/// Honest SUT wrapping `resolve_credentials_with` with a scripted browser lookup.
+pub struct CookieSut {
+    pub cli_auth: bool,
+    pub cli_ct0: bool,
+    pub env_auth: bool,
+    pub env_ct0: bool,
+    pub browser_mode: u8,
+    pub result: Option<bloodybird.lib.cookies.CookieExtractionResult>,
+}
+
+pub fn new_sut() -> CookieSut {
+    CookieSut {
+        cli_auth: false,
+        cli_ct0: false,
+        env_auth: false,
+        env_ct0: false,
+        browser_mode: 0,
+        result: .None,
+    }
+}
+
+fn source_code(source: Option<str>) -> u8 {
+    match source {
+        .Some(s) => {
+            if s == "CLI argument" {
+                1
+            } else if s.starts_with("env ") {
+                2
+            } else if s == "Safari" {
+                3
+            } else {
+                0
+            }
+        },
+        .None => 0,
+    }
+}
+
+fn warning_contains(warnings: Vec<str>, needle: str) -> bool {
+    for i in 0..warnings.len() {
+        if warnings[i].contains(needle) {
+            return true
+        }
+    }
+    false
+}
+
+impl verify.Sut<CookieState, CookieAct> for CookieSut {
+    fn reset(mut sut: Self) {
+        sut.cli_auth = false
+        sut.cli_ct0 = false
+        sut.env_auth = false
+        sut.env_ct0 = false
+        sut.browser_mode = 0
+        sut.result = .None
+    }
+
+    fn apply(mut sut: Self, a: CookieAct) fails { verify.Refused } {
+        match a {
+            CookieAct.SetCliAuth { present } => {
+                if sut.result is .Some(_) { fail verify.Refused {} }
+                sut.cli_auth = present
+            },
+            CookieAct.SetCliCt0 { present } => {
+                if sut.result is .Some(_) { fail verify.Refused {} }
+                sut.cli_ct0 = present
+            },
+            CookieAct.SetEnvAuth { present } => {
+                if sut.result is .Some(_) { fail verify.Refused {} }
+                sut.env_auth = present
+            },
+            CookieAct.SetEnvCt0 { present } => {
+                if sut.result is .Some(_) { fail verify.Refused {} }
+                sut.env_ct0 = present
+            },
+            CookieAct.SetBrowser { mode } => {
+                if sut.result is .Some(_) || mode > 4u8 { fail verify.Refused {} }
+                sut.browser_mode = mode
+            },
+            CookieAct.Resolve => {
+                if sut.result is .Some(_) { fail verify.Refused {} }
+                let options: bloodybird.lib.cookies.CredentialsOptions = bloodybird.lib.cookies.CredentialsOptions {
+                    auth_token: if sut.cli_auth { .Some("cli-auth") } else { .None },
+                    ct0: if sut.cli_ct0 { .Some("cli-ct0") } else { .None },
+                    cookie_source: .Some([bloodybird.lib.config.CookieSource.Safari]),
+                    chrome_profile: .None,
+                    firefox_profile: .None,
+                    cookie_timeout_ms: .None,
+                }
+                let env: Map<str, str> = Map.new()
+                if sut.env_auth { env.insert("AUTH_TOKEN", "env-auth") }
+                if sut.env_ct0 { env.insert("CT0", "env-ct0") }
+                let mode: u8 = sut.browser_mode
+                let result: bloodybird.lib.cookies.CookieExtractionResult = bloodybird.lib.cookies.resolve_credentials_with(
+                    options,
+                    env,
+                    false,
+                    { source, chrome, firefox, timeout =>
+                        let _ = source
+                        let _ = chrome
+                        let _ = firefox
+                        let _ = timeout
+                        browser_result_for(mode)
+                    },
+                )
+                sut.result = .Some(result)
+            },
+        }
+    }
+
+    fn observe(sut: Self) -> CookieState {
+        match sut.result {
+            .None => CookieState {
+                cli_auth: sut.cli_auth,
+                cli_ct0: sut.cli_ct0,
+                env_auth: sut.env_auth,
+                env_ct0: sut.env_ct0,
+                browser_mode: sut.browser_mode,
+                resolved_done: false,
+                resolved: false,
+                source: 0,
+                cookie_header: false,
+                warnings: 0,
+                missing_auth_warn: false,
+                missing_ct0_warn: false,
+                browser_warn: false,
+            },
+            .Some(res) => {
+                let auth: bool = match res.cookies.auth_token { .Some(v) => v.len() > 0, .None => false }
+                let ct0: bool = match res.cookies.ct0 { .Some(v) => v.len() > 0, .None => false }
+                let resolved: bool = auth && ct0
+                let missing_auth_warn: bool = warning_contains(res.warnings.clone(), "Missing auth_token")
+                let missing_ct0_warn: bool = warning_contains(res.warnings.clone(), "Missing ct0")
+                let browser_warn: bool = warning_contains(res.warnings.clone(), "No Twitter cookies found in Safari")
+                CookieState {
+                    cli_auth: sut.cli_auth,
+                    cli_ct0: sut.cli_ct0,
+                    env_auth: sut.env_auth,
+                    env_ct0: sut.env_ct0,
+                    browser_mode: sut.browser_mode,
+                    resolved_done: true,
+                    resolved,
+                    source: if resolved { source_code(res.cookies.source) } else { 0 },
+                    cookie_header: res.cookies.cookie_header is .Some(_),
+                    warnings: res.warnings.len().to_u8(),
+                    missing_auth_warn,
+                    missing_ct0_warn,
+                    browser_warn,
+                }
+            },
+        }
+    }
+}
+
+/// Deliberately broken SUT: `bug` 1 ignores env, 2 ignores browser, 3 drops missing warnings.
+@derive(Copy)
+pub struct BrokenCookieSut {
+    pub state: CookieState,
+    pub bug: u8,
+}
+
+impl verify.Sut<CookieState, CookieAct> for BrokenCookieSut {
+    fn reset(mut sut: Self) {
+        sut.state = initial_state()
+    }
+
+    fn apply(mut sut: Self, a: CookieAct) fails { verify.Refused } {
+        let model = CookieModel { bug: sut.bug }
+        match model_step(model, sut.state, a) {
+            .Some(next) => sut.state = next,
+            .None => fail verify.Refused {},
+        }
+    }
+
+    fn observe(sut: Self) -> CookieState {
+        sut.state
+    }
+}

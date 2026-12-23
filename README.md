@@ -2,11 +2,13 @@
 
 A Blood port of [bird-tweet-cli](https://github.com/BunsDev/bird-tweet-cli) (`@steipete/bird` v0.8.0, MIT).
 
-**Status: Phase 1** — scaffold, pure core modules, CLI grammar/validation, and the
-`pkg/verify` harness. The binary currently handles `--help` / `--version` and reports
-that every command is not wired yet (exit 2). GraphQL client, HTTP transport, cookie
-extraction, command handlers, tweet rendering, and media upload are intentionally out
-of scope for Phase 1; the seams for them are listed below.
+**Status: Phase 2** — client core ported: HTTP transport seam, cookie resolution,
+runtime query-ID cache, feature overrides, tweet/GraphQL mapping, base client
+(headers, current user, 404 refresh/retry), and three `pkg/verify` models (cookie
+resolution, query-ID cache, 404-refresh-retry). The binary still handles `--help` /
+`--version` and reports that commands are not wired yet (exit 2). Posting, timelines,
+search, users, lists, bookmarks, engagement, media upload, and command handlers are
+out of scope for this phase; the seams for them are listed below.
 
 ## Requirements
 
@@ -20,7 +22,7 @@ of scope for Phase 1; the seams for them are listed below.
 export PATH="$HOME/.blood/bin:$PATH"
 
 blood check          # type/ownership/effect check
-blood test           # 190 tests (unit, property, model conformance, mutation)
+blood test           # 332 tests (unit, property, model conformance, mutation)
 blood lint src       # 0 findings for this package
 blood lint           # includes pkg/verify advice (does not fail the exit code)
 blood build          # builds ./bloodybird
@@ -64,8 +66,21 @@ test fixtures are ported from this snapshot; do not invent new behavior.
 | `src/data/query_ids.blood` | 18 GraphQL query IDs. |
 | `src/data/features.blood` | Global and list feature-flag sets, merge/apply overrides. |
 | `src/types/tweet.blood` | `Author`, `MediaKind`, `TweetMedia`, `Article`, `Tweet`, `ThreadPosition`, `TweetWithMeta`. |
+| `src/lib/transport.blood` | `Transport` service, `Transport.Fake` scripted layer, `Transport.Live` over `pkg/http`, multipart encoding. |
+| `src/lib/cookies.blood` | Pure credential resolution (`resolve_credentials_with`), `BrowserCookieProvider` service/layers, Safari binarycookies parser. |
+| `src/lib/runtime_query_ids.blood` | Query-ID snapshot parse/serialize, pure store state machine, effectful `QueryIdStore`, bundle/operation scanners. |
+| `src/lib/runtime_features.blood` | Feature override loading/merging, cache path, JSON serialization, refresh. |
+| `src/lib/twitter_client_features.blood` | 13 GraphQL feature builders and expected maps generated from the TS client. |
+| `src/lib/twitter_client_constants.blood` | API URLs, settings regex extraction, 29 fallback query IDs, baked overlay, target operations. |
+| `src/lib/twitter_client_types.blood` | GraphQL result wrapper, result structs/enums, client options. |
+| `src/lib/twitter_client_utils.blood` | Article/media/note-tweet extraction, Draft.js content-state renderer, tweet/user/instruction mapping. |
+| `src/lib/twitter_client_base.blood` | `TwitterClient` state, constructor, headers, query-ID methods, `get_current_user`, GraphQL POST with 404 refresh/retry. |
+| `src/lib/twitter_client.blood` | Facade over the client core (`create_client`, wrappers, JSON helpers). |
 | `src/verify/pagination_model.blood` | `pkg/verify` model, SUT adapter, broken SUTs, invariants. |
 | `src/verify/pagination_model_tests.blood` | Exhaustive exploration, conformance, mutation checks. |
+| `src/verify/cookie_model.blood` | Cookie resolution model + SUT over `resolve_credentials_with`; planted bugs: env skip, browser skip, missing warnings. |
+| `src/verify/query_id_cache_model.blood` | Query-ID cache store model + SUT over pure `store_*` functions; planted bugs: stale-as-fresh, no cache write, clear keeps snapshot, force ignored. |
+| `src/verify/retry_404_model.blood` | 404-refresh-retry model + SUT over `retry_on_404_pure` / `retry_404_finish`; planted bugs: retry non-404, no refresh, no retry, refresh-failure abort, retry after success. |
 
 Every module has a sibling `*_tests.blood` with unit tests, fixtures ported from the
 TS tests, and `verify.property` properties where the input space is large.
@@ -122,8 +137,20 @@ fixed 4-page script plus a self-looping cursor:
    `pages` invariants) and for the broken SUTs.
 3. An honest-proof `Survives` check so the mutation gate is not vacuous.
 
-To add a model for another stateful protocol (query-ID cache, cookie resolution,
-posting, retries):
+Three more models cover the client core:
+
+- `cookie_model.blood` — credential resolution precedence (CLI > env > browser),
+  cookie-header construction, and missing-credential warnings.
+- `query_id_cache_model.blood` — load/freshness/get/refresh/clear state machine over
+  the pure `store_*` functions, including disk modes (none, fresh, stale).
+- `retry_404_model.blood` — first attempt, refresh, second attempt protocol with
+  refresh-failure tolerance.
+
+Each has a `*_model_tests.blood` with exhaustive exploration, conformance against the
+real pure functions, `verify.breaks` checks for every planted bug, a broken-SUT
+conformance check, and an honest-proof `Survives` check.
+
+To add a model for another stateful protocol (posting, timelines, pagination):
 
 1. Add `src/verify/<protocol>_model.blood` with a small `@derive(Eq, Ord, Hash, Copy)`
    state, an action enum, a model struct whose `bug` field selects the planted bug,
@@ -146,12 +173,20 @@ blood test -k "pagination model"
   `parse_args_with_defaults`, `ParsedCommand` getters, `commands()`,
   `known_commands()`, and `render_help_for` are ready. `bloodybird.cli.validate`
   and `bloodybird.cli.shared` cover option/media validation.
-- **Client core**: `bloodybird.lib.config.load_config_in` /
-  `load_config_from_paths` / `parse_config` / `merge_config` and
-  `resolve_credential_options` produce `ResolvedCredentialOptions` (auth token,
-  ct0, cookie source, profiles, timeout) without touching cookies. Cookie
-  extraction and HTTP/GraphQL transport are not implemented; add them behind a
-  client module that consumes these options.
+- **Client core**: `bloodybird.lib.twitter_client.create_client` builds a
+  `TwitterClient` from `TwitterClientOptions` plus the default query-ID store and
+  feature overrides. `twitter_client_base` exposes headers, `get_current_user`,
+  `ensure_client_user_id`, `get_tweet_detail_query_ids`,
+  `get_search_timeline_query_ids`, and `graphql_post_with_404_retry`. Operation
+  modules (posting, timelines, search, users, lists, bookmarks, engagement, media
+  upload) are not ported yet; they should call `graphql_post_with_404_retry` and
+  the feature builders.
+- **Cookie extraction gaps**: Safari binarycookies parsing is implemented;
+  Chrome/Firefox SQLite stores and keychain decryption are documented gaps in
+  `BrowserCookieProvider.Live` (it returns warnings instead of credentials).
+  `bsqlite` is a dependency for a later thread.
+- **Transport**: `Transport.Fake` scripts offline tests; `Transport.Live` wraps
+  `pkg/http` (`http.Client`) with per-request timeouts and multipart bodies.
 - **Pagination**: `bloodybird.lib.paginate_cursor.Paginator<T>`,
   `paginate_cursor`, `CursorPage`, and `CursorPaginationResult` are transport
   agnostic; the client supplies page fetches. `bloodybird.cli.pagination` parses

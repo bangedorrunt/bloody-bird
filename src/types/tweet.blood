@@ -50,6 +50,7 @@ pub struct Tweet {
     pub quoted_tweet: Option<Box<Tweet>> = .None
     pub media: Vec<TweetMedia> = []
     pub article: Option<Article> = .None
+    pub raw: Option<std.json.Value> = .None
 }
 
 @derive(Copy, Eq)

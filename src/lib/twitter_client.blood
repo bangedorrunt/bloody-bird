@@ -1,0 +1,117 @@
+namespace bloodybird.lib.twitter_client
+
+// Facade over the ported client core. The TypeScript `TwitterClient` is a mixin stack;
+// in Blood the state lives in `twitter_client_base.TwitterClient` and this namespace
+// exposes the core constructor, query-ID, header, current-user and 404-retry entry points.
+
+pub fn new(
+    options: bloodybird.lib.twitter_client_types.TwitterClientOptions,
+    query_ids: bloodybird.lib.runtime_query_ids.QueryIdStore,
+    feature_overrides: bloodybird.data.features.FeatureOverrides,
+) -> Result<bloodybird.lib.twitter_client_base.TwitterClient, str> needs { std.sys.Random } {
+    bloodybird.lib.twitter_client_base.new(options, query_ids, feature_overrides)
+}
+
+pub fn new_with_ids(
+    options: bloodybird.lib.twitter_client_types.TwitterClientOptions,
+    query_ids: bloodybird.lib.runtime_query_ids.QueryIdStore,
+    feature_overrides: bloodybird.data.features.FeatureOverrides,
+    client_uuid: str,
+    client_device_id: str,
+) -> Result<bloodybird.lib.twitter_client_base.TwitterClient, str> {
+    bloodybird.lib.twitter_client_base.new_with_ids(options, query_ids, feature_overrides, client_uuid, client_device_id)
+}
+
+fn env_map() -> Map<str, str> needs { std.sys.Env } {
+    let env: Map<str, str> = Map.new()
+    let keys: Vec<str> = ["HOME", "PWD", "BIRD_QUERY_IDS_CACHE", "BIRD_FEATURES_CACHE", "BIRD_FEATURES_PATH"]
+    for i in 0..keys.len() {
+        match std.sys.Env.var(keys[i].clone()) {
+            .Some(v) => env.insert(keys[i].clone(), v),
+            .None => (),
+        }
+    }
+    env
+}
+
+/// Builds a client with the default query-ID store and feature overrides from the environment.
+pub fn create_client(
+    options: bloodybird.lib.twitter_client_types.TwitterClientOptions,
+) -> Result<bloodybird.lib.twitter_client_base.TwitterClient, str> needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    let env: Map<str, str> = env_map()
+    let home: str = env.get_cloned("HOME") ?? ""
+    let cwd: str = env.get_cloned("PWD") ?? "."
+    let store: bloodybird.lib.runtime_query_ids.QueryIdStore = bloodybird.lib.runtime_query_ids.create_store(env, home, cwd, bloodybird.lib.runtime_query_ids.DEFAULT_TTL_MS)
+    let overrides: bloodybird.data.features.FeatureOverrides = bloodybird.lib.runtime_features.load_feature_overrides()
+    new(options, store, overrides)
+}
+
+pub fn get_headers(client: bloodybird.lib.twitter_client_base.TwitterClient) -> Vec<(str, str)> needs { std.sys.Random } {
+    bloodybird.lib.twitter_client_base.get_headers(client)
+}
+
+pub fn get_json_headers(client: bloodybird.lib.twitter_client_base.TwitterClient) -> Vec<(str, str)> needs { std.sys.Random } {
+    bloodybird.lib.twitter_client_base.get_json_headers(client)
+}
+
+pub fn get_base_headers(client: bloodybird.lib.twitter_client_base.TwitterClient) -> Vec<(str, str)> needs { std.sys.Random } {
+    bloodybird.lib.twitter_client_base.get_base_headers(client)
+}
+
+pub fn get_upload_headers(client: bloodybird.lib.twitter_client_base.TwitterClient) -> Vec<(str, str)> needs { std.sys.Random } {
+    bloodybird.lib.twitter_client_base.get_upload_headers(client)
+}
+
+pub fn get_query_id(mut client: bloodybird.lib.twitter_client_base.TwitterClient, operation: str) -> Option<str> needs { std.sys.Fs, std.sys.Clock } {
+    bloodybird.lib.twitter_client_base.get_query_id(mut client, operation)
+}
+
+pub fn refresh_query_ids(mut client: bloodybird.lib.twitter_client_base.TwitterClient) -> bool needs { std.sys.Fs, std.sys.Clock, bloodybird.lib.transport.Transport } {
+    bloodybird.lib.twitter_client_base.refresh_query_ids(mut client)
+}
+
+pub fn get_tweet_detail_query_ids(mut client: bloodybird.lib.twitter_client_base.TwitterClient) -> Vec<str> needs { std.sys.Fs, std.sys.Clock } {
+    bloodybird.lib.twitter_client_base.get_tweet_detail_query_ids(mut client)
+}
+
+pub fn get_search_timeline_query_ids(mut client: bloodybird.lib.twitter_client_base.TwitterClient) -> Vec<str> needs { std.sys.Fs, std.sys.Clock } {
+    bloodybird.lib.twitter_client_base.get_search_timeline_query_ids(mut client)
+}
+
+pub fn get_current_user(mut client: bloodybird.lib.twitter_client_base.TwitterClient) -> bloodybird.lib.twitter_client_types.CurrentUserResult needs { bloodybird.lib.transport.Transport, std.sys.Random } {
+    bloodybird.lib.twitter_client_base.get_current_user(mut client)
+}
+
+pub fn ensure_client_user_id(mut client: bloodybird.lib.twitter_client_base.TwitterClient) -> bool needs { bloodybird.lib.transport.Transport, std.sys.Random } {
+    bloodybird.lib.twitter_client_base.ensure_client_user_id(mut client)
+}
+
+pub fn graphql_post_with_404_retry(
+    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    operation: str,
+    variables_json: str,
+    features_json: str,
+    extra_fields_json: Option<str>,
+) -> bloodybird.lib.twitter_client_base.GraphqlRetryResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    bloodybird.lib.twitter_client_base.graphql_post_with_404_retry(mut client, operation, variables_json, features_json, extra_fields_json)
+}
+
+pub fn retry_on_404_pure(success: bool, had404: bool) -> bloodybird.lib.twitter_client_base.Retry404Decision {
+    bloodybird.lib.twitter_client_base.retry_on_404_pure(success, had404)
+}
+
+pub fn bool_map_to_json(m: Map<str, bool>) -> str {
+    bloodybird.lib.twitter_client_base.bool_map_to_json(m)
+}
+
+pub fn json_string(s: str) -> str {
+    bloodybird.lib.twitter_client_base.json_string(s)
+}
+
+pub fn graphql_body(query_id: str, variables_json: str, features_json: str, extra_fields_json: Option<str>) -> str {
+    bloodybird.lib.twitter_client_base.graphql_body(query_id, variables_json, features_json, extra_fields_json)
+}
+
+pub fn sleep(ms: u64) needs { std.sys.Clock } {
+    bloodybird.lib.twitter_client_base.sleep(ms)
+}

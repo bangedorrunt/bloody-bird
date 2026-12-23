@@ -1,0 +1,459 @@
+namespace bloodybird.verify.query_id_cache_model
+
+/// Abstract state of the query-ID cache store (`store_load`, `store_should_fetch`,
+/// `store_get_query_id`, `store_apply_refresh`, `store_clear_memory`).
+@derive(Eq, Ord, Hash, Copy)
+pub struct CacheState {
+    pub loaded: bool
+    pub has_snapshot: bool
+    pub fresh: bool
+    pub ids_mask: u8
+    pub last_fetch: bool
+    pub last_force: bool
+    pub last_get_op: u8
+    pub last_get_found: bool
+    pub refresh_fetched: bool
+    pub refresh_wrote: bool
+    pub discovered_mask: u8
+    pub cleared: bool
+    pub fetch_checked: bool
+    pub get_checked: bool
+    pub refresh_checked: bool
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum CacheAct {
+    Load
+    ShouldFetch { force: bool }
+    Get { op: u8 }
+    Refresh { discovered_mask: u8 }
+    ClearMemory
+}
+
+/// `disk_mode` 0 none, 1 fresh snapshot (both IDs), 2 stale snapshot (CreateTweet only).
+/// `bug` 0 honest; 1 stale treated fresh; 2 refresh skips cache write; 3 clear keeps snapshot;
+/// 4 force ignored.
+@derive(Copy)
+pub struct QueryIdCacheModel {
+    pub disk_mode: u8
+    pub bug: u8
+}
+
+pub fn initial_state() -> CacheState {
+    CacheState {
+        loaded: false,
+        has_snapshot: false,
+        fresh: false,
+        ids_mask: 0,
+        last_fetch: false,
+        last_force: false,
+        last_get_op: 0,
+        last_get_found: false,
+        refresh_fetched: false,
+        refresh_wrote: false,
+        discovered_mask: 0,
+        cleared: false,
+        fetch_checked: false,
+        get_checked: false,
+        refresh_checked: false,
+    }
+}
+
+pub fn cache_action_name(a: CacheAct) -> str {
+    match a {
+        CacheAct.Load => "load",
+        CacheAct.ShouldFetch { force } => "should-fetch ${force}",
+        CacheAct.Get { op } => "get ${op}",
+        CacheAct.Refresh { discovered_mask } => "refresh ${discovered_mask}",
+        CacheAct.ClearMemory => "clear-memory",
+    }
+}
+
+impl verify.Named<CacheAct> for QueryIdCacheModel {
+    fn action_name(_m: Self, a: CacheAct) -> str { cache_action_name(a) }
+}
+
+fn disk_snapshot(mode: u8) -> Option<(bool, u8)> {
+    match mode {
+        1 => .Some((true, 3u8)),
+        2 => .Some((false, 1u8)),
+        _ => .None,
+    }
+}
+
+fn bit_for_op(op: u8) -> u8 {
+    if op == 1u8 { 1u8 } else if op == 2u8 { 2u8 } else { 0u8 }
+}
+
+fn model_step(m: QueryIdCacheModel, s: CacheState, a: CacheAct) -> Option<CacheState> {
+    match a {
+        CacheAct.Load => {
+            if s.loaded { return .None }
+            match disk_snapshot(m.disk_mode) {
+                .Some((fresh, mask)) => .Some(CacheState {
+                    loaded: true,
+                    has_snapshot: true,
+                    fresh,
+                    ids_mask: mask,
+                    cleared: false,
+                    fetch_checked: false,
+                    get_checked: false,
+                    refresh_checked: false,
+                    ..s
+                }),
+                .None => .Some(CacheState {
+                    loaded: true,
+                    has_snapshot: false,
+                    fresh: false,
+                    ids_mask: 0,
+                    cleared: false,
+                    fetch_checked: false,
+                    get_checked: false,
+                    refresh_checked: false,
+                    ..s
+                }),
+            }
+        },
+        CacheAct.ShouldFetch { force } => {
+            let fetch: bool = if force && m.bug != 4 {
+                true
+            } else if !s.has_snapshot {
+                true
+            } else if m.bug == 1 {
+                false
+            } else {
+                !s.fresh
+            }
+            .Some(CacheState { last_fetch: fetch, last_force: force, fetch_checked: true, ..s })
+        },
+        CacheAct.Get { op } => {
+            if op != 1u8 && op != 2u8 { return .None }
+            let found: bool = s.has_snapshot && ((s.ids_mask & bit_for_op(op)) != 0u8)
+            .Some(CacheState { last_get_op: op, last_get_found: found, get_checked: true, ..s })
+        },
+        CacheAct.Refresh { discovered_mask } => {
+            if discovered_mask > 3u8 { return .None }
+            if discovered_mask == 0u8 {
+                return .Some(CacheState {
+                    refresh_fetched: true,
+                    refresh_wrote: false,
+                    discovered_mask: 0,
+                    cleared: false,
+                    refresh_checked: true,
+                    fetch_checked: false,
+                    get_checked: false,
+                    ..s
+                })
+            }
+            let wrote: bool = m.bug != 2
+            .Some(CacheState {
+                loaded: true,
+                has_snapshot: true,
+                fresh: true,
+                ids_mask: discovered_mask,
+                refresh_fetched: true,
+                refresh_wrote: wrote,
+                discovered_mask,
+                cleared: false,
+                refresh_checked: true,
+                fetch_checked: false,
+                get_checked: false,
+                ..s
+            })
+        },
+        CacheAct.ClearMemory => {
+            if m.bug == 3 {
+                return .Some(CacheState {
+                    cleared: true,
+                    fetch_checked: false,
+                    get_checked: false,
+                    refresh_checked: false,
+                    ..s
+                })
+            }
+            .Some(CacheState {
+                loaded: false,
+                has_snapshot: false,
+                fresh: false,
+                ids_mask: 0,
+                cleared: true,
+                fetch_checked: false,
+                get_checked: false,
+                refresh_checked: false,
+                ..s
+            })
+        },
+    }
+}
+
+fn model_check(s: CacheState, mut broken: Vec<verify.FailureId>) {
+    if s.has_snapshot && !s.loaded {
+        broken.push(verify.FailureId.invariant("loaded", verify.FailureKind.Custom("snapshot-without-loaded")))
+    }
+    if s.fresh && !s.has_snapshot {
+        broken.push(verify.FailureId.invariant("fresh", verify.FailureKind.Custom("fresh-without-snapshot")))
+    }
+    if s.fetch_checked && s.last_force && !s.last_fetch {
+        broken.push(verify.FailureId.invariant("force-fetches", verify.FailureKind.Custom("force-ignored")))
+    }
+    if s.fetch_checked && !s.last_force && !s.last_fetch && !(s.has_snapshot && s.fresh) {
+        broken.push(verify.FailureId.invariant("stale-fetches", verify.FailureKind.Custom("stale-not-fetched")))
+    }
+    if s.fetch_checked && !s.last_force && s.last_fetch && s.has_snapshot && s.fresh {
+        broken.push(verify.FailureId.invariant("fresh-skips-fetch", verify.FailureKind.Custom("fresh-refetched")))
+    }
+    if s.get_checked && s.last_get_op != 0u8 {
+        let expected: bool = s.has_snapshot && ((s.ids_mask & bit_for_op(s.last_get_op)) != 0u8)
+        if s.last_get_found != expected {
+            broken.push(verify.FailureId.invariant("get-matches-snapshot", verify.FailureKind.Custom("get-result-mismatch")))
+        }
+    }
+    if s.refresh_checked && s.refresh_fetched && s.discovered_mask != 0u8 {
+        if !s.refresh_wrote {
+            broken.push(verify.FailureId.invariant("refresh-writes-cache", verify.FailureKind.Custom("refresh-skipped-cache-write")))
+        }
+        if !(s.has_snapshot && s.fresh && s.ids_mask == s.discovered_mask) {
+            broken.push(verify.FailureId.invariant("refresh-updates-snapshot", verify.FailureKind.Custom("refresh-did-not-update-snapshot")))
+        }
+    }
+    if s.refresh_checked && s.refresh_fetched && s.discovered_mask == 0u8 && s.refresh_wrote {
+        broken.push(verify.FailureId.invariant("empty-refresh-no-write", verify.FailureKind.Custom("empty-refresh-wrote-cache")))
+    }
+    if s.cleared && s.has_snapshot {
+        broken.push(verify.FailureId.invariant("clear-clears-memory", verify.FailureKind.Custom("clear-kept-snapshot")))
+    }
+    if s.cleared && s.loaded {
+        broken.push(verify.FailureId.invariant("clear-resets-loaded", verify.FailureKind.Custom("clear-kept-loaded")))
+    }
+}
+
+impl verify.Model<CacheState, CacheAct> for QueryIdCacheModel {
+    fn init(_m: Self, mut out: Vec<CacheState>) {
+        out.push(initial_state())
+    }
+
+    fn actions(_m: Self, s: CacheState, mut out: Vec<CacheAct>) {
+        if !s.loaded {
+            out.push(CacheAct.Load)
+        }
+        out.push(CacheAct.ShouldFetch { force: true })
+        out.push(CacheAct.ShouldFetch { force: false })
+        out.push(CacheAct.Get { op: 1 })
+        out.push(CacheAct.Get { op: 2 })
+        for mask in 0..=3u8 {
+            out.push(CacheAct.Refresh { discovered_mask: mask })
+        }
+        out.push(CacheAct.ClearMemory)
+    }
+
+    fn step(m: Self, s: CacheState, a: CacheAct) -> Option<CacheState> {
+        model_step(m, s, a)
+    }
+
+    fn check(_m: Self, s: CacheState, mut broken: Vec<verify.FailureId>) {
+        model_check(s, mut broken)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// SUT wrapping the real pure store functions
+// ---------------------------------------------------------------------------
+
+pub const NOW_MS: f64 = 2000.0
+pub const TTL_MS: f64 = 1000.0
+
+fn snapshot_for(fresh: bool, mask: u8) -> bloodybird.lib.runtime_query_ids.QueryIdSnapshot {
+    let ids: Map<str, str> = Map.new()
+    if (mask & 1u8) != 0u8 { ids.insert("CreateTweet", "OLD1") }
+    if (mask & 2u8) != 0u8 { ids.insert("TweetDetail", "OLD2") }
+    let fetched_at: str = if fresh { "1970-01-01T00:00:02.000Z" } else { "1970-01-01T00:00:00.000Z" }
+    bloodybird.lib.runtime_query_ids.QueryIdSnapshot {
+        fetched_at: fetched_at.clone(),
+        ttl_ms: TTL_MS,
+        ids,
+        pages: [],
+        bundles: [],
+    }
+}
+
+fn discovered_for(mask: u8) -> Map<str, bloodybird.lib.runtime_query_ids.DiscoveredOp> {
+    let m: Map<str, bloodybird.lib.runtime_query_ids.DiscoveredOp> = Map.new()
+    if (mask & 1u8) != 0u8 {
+        m.insert("CreateTweet", bloodybird.lib.runtime_query_ids.DiscoveredOp { query_id: "NEW1", bundle: "main.js" })
+    }
+    if (mask & 2u8) != 0u8 {
+        m.insert("TweetDetail", bloodybird.lib.runtime_query_ids.DiscoveredOp { query_id: "NEW2", bundle: "main.js" })
+    }
+    m
+}
+
+fn mask_from_ids(ids: Map<str, str>) -> u8 {
+    let mask: u8 = 0
+    if ids.contains("CreateTweet") { mask = mask | 1u8 }
+    if ids.contains("TweetDetail") { mask = mask | 2u8 }
+    mask
+}
+
+pub struct QueryIdCacheSut {
+    pub disk_mode: u8,
+    pub state: bloodybird.lib.runtime_query_ids.QueryIdStoreState,
+    pub last_fetch: bool,
+    pub last_force: bool,
+    pub last_get_op: u8,
+    pub last_get_found: bool,
+    pub refresh_fetched: bool,
+    pub refresh_wrote: bool,
+    pub discovered_mask: u8,
+    pub cleared: bool,
+    pub fetch_checked: bool,
+    pub get_checked: bool,
+    pub refresh_checked: bool,
+}
+
+pub fn new_sut(disk_mode: u8) -> QueryIdCacheSut {
+    QueryIdCacheSut {
+        disk_mode,
+        state: bloodybird.lib.runtime_query_ids.QueryIdStoreState.new("/cache/q.json", TTL_MS),
+        last_fetch: false,
+        last_force: false,
+        last_get_op: 0,
+        last_get_found: false,
+        refresh_fetched: false,
+        refresh_wrote: false,
+        discovered_mask: 0,
+        cleared: false,
+        fetch_checked: false,
+        get_checked: false,
+        refresh_checked: false,
+    }
+}
+
+impl verify.Sut<CacheState, CacheAct> for QueryIdCacheSut {
+    fn reset(mut sut: Self) {
+        sut.state = bloodybird.lib.runtime_query_ids.QueryIdStoreState.new("/cache/q.json", TTL_MS)
+        sut.last_fetch = false
+        sut.last_force = false
+        sut.last_get_op = 0
+        sut.last_get_found = false
+        sut.refresh_fetched = false
+        sut.refresh_wrote = false
+        sut.discovered_mask = 0
+        sut.cleared = false
+        sut.fetch_checked = false
+        sut.get_checked = false
+        sut.refresh_checked = false
+    }
+
+    fn apply(mut sut: Self, a: CacheAct) fails { verify.Refused } {
+        match a {
+            CacheAct.Load => {
+                if sut.state.loaded { fail verify.Refused {} }
+                let disk: Option<bloodybird.lib.runtime_query_ids.QueryIdSnapshot> = match sut.disk_mode {
+                    1 => .Some(snapshot_for(true, 3)),
+                    2 => .Some(snapshot_for(false, 1)),
+                    _ => .None,
+                }
+                sut.state = bloodybird.lib.runtime_query_ids.store_load(sut.state.clone(), disk)
+                sut.cleared = false
+                sut.fetch_checked = false
+                sut.get_checked = false
+                sut.refresh_checked = false
+            },
+            CacheAct.ShouldFetch { force } => {
+                sut.last_fetch = bloodybird.lib.runtime_query_ids.store_should_fetch(sut.state.clone(), NOW_MS, force)
+                sut.last_force = force
+                sut.fetch_checked = true
+            },
+            CacheAct.Get { op } => {
+                if op != 1u8 && op != 2u8 { fail verify.Refused {} }
+                let name: str = if op == 1u8 { "CreateTweet" } else { "TweetDetail" }
+                let found = bloodybird.lib.runtime_query_ids.store_get_query_id(sut.state.clone(), name, NOW_MS)
+                sut.last_get_op = op
+                sut.last_get_found = found is .Some(_)
+                sut.get_checked = true
+            },
+            CacheAct.Refresh { discovered_mask } => {
+                if discovered_mask > 3u8 { fail verify.Refused {} }
+                let step = bloodybird.lib.runtime_query_ids.store_apply_refresh(
+                    sut.state.clone(),
+                    NOW_MS,
+                    ["CreateTweet", "TweetDetail"],
+                    discovered_for(discovered_mask),
+                    ["https://abs.twimg.com/responsive-web/client-web/main.js"],
+                    ["https://x.com/"],
+                )
+                sut.state = step.state
+                sut.refresh_fetched = step.fetched
+                sut.refresh_wrote = step.wrote_cache
+                sut.discovered_mask = discovered_mask
+                sut.cleared = false
+                sut.refresh_checked = true
+                sut.fetch_checked = false
+                sut.get_checked = false
+            },
+            CacheAct.ClearMemory => {
+                sut.state = bloodybird.lib.runtime_query_ids.store_clear_memory(sut.state.clone())
+                sut.cleared = true
+                sut.fetch_checked = false
+                sut.get_checked = false
+                sut.refresh_checked = false
+            },
+        }
+    }
+
+    fn observe(sut: Self) -> CacheState {
+        let has_snapshot: bool = sut.state.memory_snapshot is .Some(_)
+        let info = bloodybird.lib.runtime_query_ids.store_snapshot_info(sut.state.clone(), NOW_MS)
+        let fresh: bool = match info {
+            .Some(i) => i.is_fresh,
+            .None => false,
+        }
+        let ids_mask: u8 = match sut.state.memory_snapshot.clone() {
+            .Some(snap) => mask_from_ids(snap.ids),
+            .None => 0,
+        }
+        CacheState {
+            loaded: sut.state.loaded,
+            has_snapshot,
+            fresh,
+            ids_mask,
+            last_fetch: sut.last_fetch,
+            last_force: sut.last_force,
+            last_get_op: sut.last_get_op,
+            last_get_found: sut.last_get_found,
+            refresh_fetched: sut.refresh_fetched,
+            refresh_wrote: sut.refresh_wrote,
+            discovered_mask: sut.discovered_mask,
+            cleared: sut.cleared,
+            fetch_checked: sut.fetch_checked,
+            get_checked: sut.get_checked,
+            refresh_checked: sut.refresh_checked,
+        }
+    }
+}
+
+/// Deliberately broken SUT driven by the model's bug switch.
+@derive(Copy)
+pub struct BrokenQueryIdCacheSut {
+    pub state: CacheState,
+    pub disk_mode: u8,
+    pub bug: u8,
+}
+
+impl verify.Sut<CacheState, CacheAct> for BrokenQueryIdCacheSut {
+    fn reset(mut sut: Self) {
+        sut.state = initial_state()
+    }
+
+    fn apply(mut sut: Self, a: CacheAct) fails { verify.Refused } {
+        let model = QueryIdCacheModel { disk_mode: sut.disk_mode, bug: sut.bug }
+        match model_step(model, sut.state, a) {
+            .Some(next) => sut.state = next,
+            .None => fail verify.Refused {},
+        }
+    }
+
+    fn observe(sut: Self) -> CacheState {
+        sut.state
+    }
+}

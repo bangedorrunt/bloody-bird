@@ -1,0 +1,159 @@
+namespace bloodybird.lib.twitter_client_types
+
+/// Parsed GraphQL tweet result object. The raw JSON tree is kept so optional fields can be
+/// navigated without a huge struct; helpers live in `bloodybird.lib.twitter_client_utils`.
+@derive(Eq)
+pub struct GraphqlTweetResult {
+    pub raw: std.json.Value
+}
+
+pub fn GraphqlTweetResult.from_value(v: std.json.Value) -> GraphqlTweetResult {
+    GraphqlTweetResult { raw: v.clone() }
+}
+
+/// Options for `mapTweetResult`.
+@derive(Eq)
+pub struct MapTweetOptions {
+    pub quote_depth: i64
+    pub include_raw: bool = false
+}
+
+/// Options for `parseTweetsFromInstructions`.
+@derive(Eq)
+pub struct ParseTweetsOptions {
+    pub quote_depth: i64
+    pub include_raw: bool = false
+}
+
+/// Mirrors `TweetResult` from twitter-client-types.ts.
+@derive(Eq)
+pub enum TweetResult {
+    Success { tweet_id: str }
+    Failure { error: str }
+}
+
+/// Mirrors `BookmarkMutationResult`.
+@derive(Eq)
+pub enum BookmarkMutationResult {
+    Success
+    Failure { error: str }
+}
+
+/// Mirrors `FollowMutationResult`.
+@derive(Eq)
+pub enum FollowMutationResult {
+    Success { user_id: Option<str> = .None, username: Option<str> = .None }
+    Failure { error: str }
+}
+
+/// Mirrors `UploadMediaResult`.
+@derive(Eq)
+pub struct UploadMediaResult {
+    pub success: bool
+    pub media_id: Option<str> = .None
+    pub error: Option<str> = .None
+}
+
+/// Mirrors `GetTweetResult`.
+@derive(Eq)
+pub struct GetTweetResult {
+    pub success: bool
+    pub tweet: Option<bloodybird.types.tweet.Tweet> = .None
+    pub error: Option<str> = .None
+}
+
+/// Mirrors `SearchResult` (union flattened into a struct with optional error/cursor).
+@derive(Eq)
+pub struct SearchResult {
+    pub success: bool
+    pub tweets: Vec<bloodybird.types.tweet.Tweet> = []
+    pub next_cursor: Option<str> = .None
+    pub error: Option<str> = .None
+}
+
+/// Mirrors `CurrentUserResult.user`.
+@derive(Eq)
+pub struct CurrentUser {
+    pub id: str
+    pub username: str
+    pub name: str
+}
+
+/// Mirrors `CurrentUserResult`.
+@derive(Eq)
+pub struct CurrentUserResult {
+    pub success: bool
+    pub user: Option<CurrentUser> = .None
+    pub error: Option<str> = .None
+}
+
+/// Mirrors `TwitterUser`.
+@derive(Eq)
+pub struct TwitterUser {
+    pub id: str
+    pub username: str
+    pub name: str
+    pub description: Option<str> = .None
+    pub followers_count: Option<u64> = .None
+    pub following_count: Option<u64> = .None
+    pub is_blue_verified: Option<bool> = .None
+    pub profile_image_url: Option<str> = .None
+    pub created_at: Option<str> = .None
+}
+
+/// Mirrors `FollowingResult`.
+@derive(Eq)
+pub struct FollowingResult {
+    pub success: bool
+    pub users: Vec<TwitterUser> = []
+    pub error: Option<str> = .None
+    pub next_cursor: Option<str> = .None
+}
+
+/// Mirrors `AboutAccountProfile`.
+@derive(Eq)
+pub struct AboutAccountProfile {
+    pub account_based_in: Option<str> = .None
+    pub source: Option<str> = .None
+    pub created_country_accurate: Option<bool> = .None
+    pub location_accurate: Option<bool> = .None
+    pub learn_more_url: Option<str> = .None
+}
+
+/// Mirrors `AboutAccountResult`.
+@derive(Eq)
+pub struct AboutAccountResult {
+    pub success: bool
+    pub about_profile: Option<AboutAccountProfile> = .None
+    pub error: Option<str> = .None
+}
+
+/// Mirrors `TwitterClientOptions`.
+@derive(Eq)
+pub struct TwitterClientOptions {
+    pub cookies: bloodybird.lib.cookies.TwitterCookies
+    pub user_agent: Option<str> = .None
+    pub timeout_ms: Option<u64> = .None
+    pub quote_depth: Option<f64> = .None
+}
+
+/// Mirrors `TwitterList`.
+@derive(Eq)
+pub struct TwitterList {
+    pub id: str
+    pub name: str
+    pub description: Option<str> = .None
+    pub member_count: Option<u64> = .None
+    pub subscriber_count: Option<u64> = .None
+    pub is_private: Option<bool> = .None
+    pub created_at: Option<str> = .None
+    pub owner: Option<CurrentUser> = .None
+}
+
+/// Mirrors `ListsResult`.
+@derive(Eq)
+pub struct ListsResult {
+    pub success: bool
+    pub lists: Vec<TwitterList> = []
+    pub error: Option<str> = .None
+}

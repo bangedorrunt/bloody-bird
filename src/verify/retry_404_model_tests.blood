@@ -1,0 +1,90 @@
+namespace bloodybird.verify.retry_404_model_tests
+
+test "retry 404 model: exhaustive exploration and conformance" {
+    let model = bloodybird.verify.retry_404_model.Retry404Model { bug: 0 }
+    let sp = verify.spec<bloodybird.verify.retry_404_model.Retry404Model, bloodybird.verify.retry_404_model.RetryState, bloodybird.verify.retry_404_model.RetryAct>(model)
+    let found = sp.try_explore(.{ name: "retry_404", deadlock: false })
+    if found.verdict is verify.Proof.Proved { stats: verify.ProofStats.Graph { states, edges, .. } } {
+        assert states > 0 && edges > 0
+    } else {
+        assert false
+    }
+    let sut = bloodybird.verify.retry_404_model.new_sut()
+    let proof = sp.try_conform(found.space, mut sut, .{ name: "retry_404" })
+    if proof is verify.Proof.Proved { .. } {
+        assert true
+    } else {
+        assert false
+    }
+}
+
+test "retry 404 model: planted retry-non-404 bug is caught" {
+    let mutant = verify.spec<bloodybird.verify.retry_404_model.Retry404Model, bloodybird.verify.retry_404_model.RetryState, bloodybird.verify.retry_404_model.RetryAct>(
+        bloodybird.verify.retry_404_model.Retry404Model { bug: 1 },
+    )
+    let proof = mutant.try_explore(.{ name: "retry_404_mutant_non404" }).verdict
+    let verdict = verify.breaks("retry-non-404", proof, op: .Some("retry-only-on-404"), kind: .Some(verify.FailureKind.Custom("retried-non-404")))
+    verdict.assert_caught()
+}
+
+test "retry 404 model: planted retry-without-refresh bug is caught" {
+    let mutant = verify.spec<bloodybird.verify.retry_404_model.Retry404Model, bloodybird.verify.retry_404_model.RetryState, bloodybird.verify.retry_404_model.RetryAct>(
+        bloodybird.verify.retry_404_model.Retry404Model { bug: 2 },
+    )
+    let proof = mutant.try_explore(.{ name: "retry_404_mutant_norefresh" }).verdict
+    let verdict = verify.breaks("retry-without-refresh", proof, op: .Some("refresh-before-retry"), kind: .Some(verify.FailureKind.Custom("retried-without-refresh")))
+    verdict.assert_caught()
+}
+
+test "retry 404 model: planted no-retry-on-404 bug is caught" {
+    let mutant = verify.spec<bloodybird.verify.retry_404_model.Retry404Model, bloodybird.verify.retry_404_model.RetryState, bloodybird.verify.retry_404_model.RetryAct>(
+        bloodybird.verify.retry_404_model.Retry404Model { bug: 3 },
+    )
+    let proof = mutant.try_explore(.{ name: "retry_404_mutant_noretry" }).verdict
+    let verdict = verify.breaks("no-retry-on-404", proof, op: .Some("404-retries"), kind: .Some(verify.FailureKind.Custom("404-not-retried")))
+    verdict.assert_caught()
+}
+
+test "retry 404 model: planted refresh-failure-abort bug is caught" {
+    let mutant = verify.spec<bloodybird.verify.retry_404_model.Retry404Model, bloodybird.verify.retry_404_model.RetryState, bloodybird.verify.retry_404_model.RetryAct>(
+        bloodybird.verify.retry_404_model.Retry404Model { bug: 4 },
+    )
+    let proof = mutant.try_explore(.{ name: "retry_404_mutant_refreshfail" }).verdict
+    let verdict = verify.breaks("refresh-failure-abort", proof, op: .Some("refresh-failure-ignored"), kind: .Some(verify.FailureKind.Custom("refresh-failure-aborted")))
+    verdict.assert_caught()
+}
+
+test "retry 404 model: planted retry-after-success bug is caught" {
+    let mutant = verify.spec<bloodybird.verify.retry_404_model.Retry404Model, bloodybird.verify.retry_404_model.RetryState, bloodybird.verify.retry_404_model.RetryAct>(
+        bloodybird.verify.retry_404_model.Retry404Model { bug: 5 },
+    )
+    let proof = mutant.try_explore(.{ name: "retry_404_mutant_success" }).verdict
+    let verdict = verify.breaks("retry-after-success", proof, op: .Some("success-no-retry"), kind: .Some(verify.FailureKind.Custom("retried-after-success")))
+    verdict.assert_caught()
+}
+
+test "retry 404 model: honest proof survives the mutation gate" {
+    let honest = verify.spec<bloodybird.verify.retry_404_model.Retry404Model, bloodybird.verify.retry_404_model.RetryState, bloodybird.verify.retry_404_model.RetryAct>(
+        bloodybird.verify.retry_404_model.Retry404Model { bug: 0 },
+    )
+    let proof = honest.try_explore(.{ name: "retry_404_honest" }).verdict
+    let verdict = verify.breaks("honest", proof, .{})
+    match verdict {
+        .Survived { .. } => assert true,
+        _ => assert false,
+    }
+}
+
+test "retry 404 model: conformance catches a broken SUT that retries without refreshing" {
+    let sp = verify.spec<bloodybird.verify.retry_404_model.Retry404Model, bloodybird.verify.retry_404_model.RetryState, bloodybird.verify.retry_404_model.RetryAct>(
+        bloodybird.verify.retry_404_model.Retry404Model { bug: 0 },
+    )
+    let found = sp.try_explore(.{ name: "retry_404_sut" })
+    let broken = bloodybird.verify.retry_404_model.BrokenRetry404Sut {
+        state: bloodybird.verify.retry_404_model.initial_state(),
+        bug: 2,
+    }
+    let proof = sp.try_conform(found.space, mut broken, .{ name: "retry_404_sut" })
+    let verdict = verify.breaks("sut-retry-without-refresh", proof, op: .Some("second true false"), kind: .Some(verify.FailureKind.ConformDrift))
+    verdict.assert_caught()
+}

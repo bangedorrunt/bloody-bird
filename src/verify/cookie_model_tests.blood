@@ -1,0 +1,72 @@
+namespace bloodybird.verify.cookie_model_tests
+
+test "cookie model: exhaustive exploration and conformance" {
+    let model = bloodybird.verify.cookie_model.CookieModel { bug: 0 }
+    let sp = verify.spec<bloodybird.verify.cookie_model.CookieModel, bloodybird.verify.cookie_model.CookieState, bloodybird.verify.cookie_model.CookieAct>(model)
+    let found = sp.try_explore(.{ name: "cookie", deadlock: false })
+    if found.verdict is verify.Proof.Proved { stats: verify.ProofStats.Graph { states, edges, .. } } {
+        assert states > 0 && edges > 0
+    } else {
+        assert false
+    }
+    let sut = bloodybird.verify.cookie_model.new_sut()
+    let proof = sp.try_conform(found.space, mut sut, .{ name: "cookie" })
+    if proof is verify.Proof.Proved { .. } {
+        assert true
+    } else {
+        assert false
+    }
+}
+
+test "cookie model: planted env-skip bug is caught" {
+    let mutant = verify.spec<bloodybird.verify.cookie_model.CookieModel, bloodybird.verify.cookie_model.CookieState, bloodybird.verify.cookie_model.CookieAct>(
+        bloodybird.verify.cookie_model.CookieModel { bug: 1 },
+    )
+    let proof = mutant.try_explore(.{ name: "cookie_mutant_env" }).verdict
+    let verdict = verify.breaks("skip-env", proof, op: .Some("env-fallback"), kind: .Some(verify.FailureKind.Custom("env-fallback-skipped")))
+    verdict.assert_caught()
+}
+
+test "cookie model: planted browser-skip bug is caught" {
+    let mutant = verify.spec<bloodybird.verify.cookie_model.CookieModel, bloodybird.verify.cookie_model.CookieState, bloodybird.verify.cookie_model.CookieAct>(
+        bloodybird.verify.cookie_model.CookieModel { bug: 2 },
+    )
+    let proof = mutant.try_explore(.{ name: "cookie_mutant_browser" }).verdict
+    let verdict = verify.breaks("skip-browser", proof, op: .Some("browser-fallback"), kind: .Some(verify.FailureKind.Custom("browser-fallback-skipped")))
+    verdict.assert_caught()
+}
+
+test "cookie model: planted missing-warning bug is caught" {
+    let mutant = verify.spec<bloodybird.verify.cookie_model.CookieModel, bloodybird.verify.cookie_model.CookieState, bloodybird.verify.cookie_model.CookieAct>(
+        bloodybird.verify.cookie_model.CookieModel { bug: 3 },
+    )
+    let proof = mutant.try_explore(.{ name: "cookie_mutant_warnings" }).verdict
+    let verdict = verify.breaks("drop-missing-warnings", proof, op: .Some("missing-warnings"), kind: .Some(verify.FailureKind.Custom("unresolved-without-missing-warning")))
+    verdict.assert_caught()
+}
+
+test "cookie model: honest proof survives the mutation gate" {
+    let honest = verify.spec<bloodybird.verify.cookie_model.CookieModel, bloodybird.verify.cookie_model.CookieState, bloodybird.verify.cookie_model.CookieAct>(
+        bloodybird.verify.cookie_model.CookieModel { bug: 0 },
+    )
+    let proof = honest.try_explore(.{ name: "cookie_honest" }).verdict
+    let verdict = verify.breaks("honest", proof, .{})
+    match verdict {
+        .Survived { .. } => assert true,
+        _ => assert false,
+    }
+}
+
+test "cookie model: conformance catches a broken SUT that skips browser fallback" {
+    let sp = verify.spec<bloodybird.verify.cookie_model.CookieModel, bloodybird.verify.cookie_model.CookieState, bloodybird.verify.cookie_model.CookieAct>(
+        bloodybird.verify.cookie_model.CookieModel { bug: 0 },
+    )
+    let found = sp.try_explore(.{ name: "cookie_sut" })
+    let broken = bloodybird.verify.cookie_model.BrokenCookieSut {
+        state: bloodybird.verify.cookie_model.initial_state(),
+        bug: 2,
+    }
+    let proof = sp.try_conform(found.space, mut broken, .{ name: "cookie_sut" })
+    let verdict = verify.breaks("sut-skip-browser", proof, op: .Some("resolve"), kind: .Some(verify.FailureKind.ConformDrift))
+    verdict.assert_caught()
+}

@@ -1,0 +1,1056 @@
+namespace bloodybird.lib.twitter_client_utils
+
+// ---------------------------------------------------------------------------
+// JSON navigation helpers
+// ---------------------------------------------------------------------------
+
+fn field(v: std.json.Value, key: str) -> Option<std.json.Value> {
+    try {
+        .Some(std.json.Value.get(v, key)?)
+    } catch {
+        NotFound { .. } => .None,
+    }
+}
+
+fn field_str(v: std.json.Value, key: str) -> Option<str> {
+    match field(v, key) {
+        .Some(std.json.Value.Str { value }) => .Some(value.clone()),
+        _ => .None,
+    }
+}
+
+fn field_f64(v: std.json.Value, key: str) -> Option<f64> {
+    match field(v, key) {
+        .Some(std.json.Value.Number { value }) => try {
+            .Some(std.num.parse_f64(value.text)?)
+        } catch {
+            std.Malformed { .. } => .None,
+        },
+        _ => .None,
+    }
+}
+
+fn field_u64(v: std.json.Value, key: str) -> Option<u64> {
+    match field_f64(v, key) {
+        .Some(n) => {
+            if std.f64.is_finite(n) && n >= 0.0 {
+                .Some(n.to_u64())
+            } else {
+                .None
+            }
+        },
+        .None => .None,
+    }
+}
+
+fn field_bool(v: std.json.Value, key: str) -> Option<bool> {
+    match field(v, key) {
+        .Some(std.json.Value.Bool { value }) => .Some(value),
+        _ => .None,
+    }
+}
+
+fn field_list(v: std.json.Value, key: str) -> Option<Vec<std.json.Value>> {
+    match field(v, key) {
+        .Some(std.json.Value.List { items }) => {
+            let xs: [std.json.Value] = std.buf.view_of(items)
+            let out: Vec<std.json.Value> = []
+            for i in 0..xs.len() {
+                out.push(xs[i].clone())
+            }
+            .Some(out)
+        },
+        _ => .None,
+    }
+}
+
+fn as_list(v: std.json.Value) -> Option<Vec<std.json.Value>> {
+    match v {
+        std.json.Value.List { items } => {
+            let xs: [std.json.Value] = std.buf.view_of(items)
+            let out: Vec<std.json.Value> = []
+            for i in 0..xs.len() {
+                out.push(xs[i].clone())
+            }
+            .Some(out)
+        },
+        _ => .None,
+    }
+}
+
+fn nested_str(v: std.json.Value, path: Vec<str>) -> Option<str> {
+    let cur: std.json.Value = v.clone()
+    for i in 0..path.len() {
+        match field(cur.clone(), path[i]) {
+            .Some(next) => cur = next,
+            .None => return .None,
+        }
+    }
+    match cur {
+        std.json.Value.Str { value } => .Some(value.clone()),
+        _ => .None,
+    }
+}
+
+fn nested_value(v: std.json.Value, path: Vec<str>) -> Option<std.json.Value> {
+    let cur: std.json.Value = v.clone()
+    for i in 0..path.len() {
+        match field(cur.clone(), path[i]) {
+            .Some(next) => cur = next,
+            .None => return .None,
+        }
+    }
+    .Some(cur)
+}
+
+// ---------------------------------------------------------------------------
+// Pure helpers
+// ---------------------------------------------------------------------------
+
+/// Mirrors `normalizeQuoteDepth`: undefined/non-finite -> 1, else max(0, floor(value)).
+pub fn normalize_quote_depth(value: Option<f64>) -> i64 {
+    match value {
+        .None => 1,
+        .Some(n) => {
+            if !std.f64.is_finite(n) {
+                return 1
+            }
+            let f: f64 = std.f64.floor(n)
+            if f < 0.0 { 0 } else { f.to_i64() }
+        },
+    }
+}
+
+/// Mirrors `firstText`: first string that trims to a non-empty value, returned trimmed.
+pub fn first_text(values: Vec<Option<str>>) -> Option<str> {
+    for i in 0..values.len() {
+        match values[i] {
+            .Some(raw) => {
+                let trimmed: str = raw.trim()
+                if trimmed.len() > 0 {
+                    return .Some(trimmed.clone())
+                }
+            },
+            .None => (),
+        }
+    }
+    .None
+}
+
+/// Mirrors `collectTextFields`: recursively collects trimmed strings under any key in `wanted`.
+pub fn collect_text_fields(value: std.json.Value, wanted: Vec<str>, mut output: Vec<str>) {
+    match value {
+        std.json.Value.List { items } => {
+            let xs: [std.json.Value] = std.buf.view_of(items)
+            for i in 0..xs.len() {
+                collect_text_fields(xs[i].clone(), wanted, mut output)
+            }
+        },
+        std.json.Value.Object { keys, values } => {
+            let ks: [str] = std.buf.view_of(keys)
+            let vs: [std.json.Value] = std.buf.view_of(values)
+            for i in 0..ks.len() {
+                let key: str = ks[i].clone()
+                let nested: std.json.Value = vs[i].clone()
+                if wanted.contains(key) {
+                    match nested {
+                        std.json.Value.Str { value } => {
+                            let trimmed: str = value.trim()
+                            if trimmed.len() > 0 {
+                                output.push(trimmed.clone())
+                            }
+                            continue
+                        },
+                        _ => (),
+                    }
+                }
+                collect_text_fields(nested, wanted, mut output)
+            }
+        },
+        _ => (),
+    }
+}
+
+/// Mirrors `uniqueOrdered`: first occurrence wins, order preserved.
+pub fn unique_ordered(values: Vec<str>) -> Vec<str> {
+    let seen: Map<str, bool> = Map.new()
+    let result: Vec<str> = []
+    for i in 0..values.len() {
+        if seen.contains(values[i].clone()) {
+            continue
+        }
+        seen.insert(values[i].clone(), true)
+        result.push(values[i].clone())
+    }
+    result
+}
+
+// ---------------------------------------------------------------------------
+// Draft.js content_state renderer
+// ---------------------------------------------------------------------------
+
+fn entity_map_from(content_state: std.json.Value) -> Map<i64, std.json.Value> {
+    let map: Map<i64, std.json.Value> = Map.new()
+    match field(content_state, "entityMap") {
+        .Some(std.json.Value.List { items }) => {
+            let xs: [std.json.Value] = std.buf.view_of(items)
+            for i in 0..xs.len() {
+                let entry: std.json.Value = xs[i].clone()
+                let key_str: Option<str> = match field(entry.clone(), "key") {
+                    .Some(std.json.Value.Str { value }) => .Some(value.clone()),
+                    .Some(std.json.Value.Number { value }) => .Some(value.text.clone()),
+                    _ => .None,
+                }
+                let key: Option<i64> = match key_str {
+                    .Some(s) => bloodybird.lib.jsnum.parse_int_prefix(s),
+                    .None => .None,
+                }
+                match (key, field(entry, "value")) {
+                    (.Some(k), .Some(v)) => map.insert(k, v),
+                    _ => (),
+                }
+            }
+        },
+        .Some(std.json.Value.Object { keys, values }) => {
+            let ks: [str] = std.buf.view_of(keys)
+            let vs: [std.json.Value] = std.buf.view_of(values)
+            for i in 0..ks.len() {
+                match bloodybird.lib.jsnum.parse_int_prefix(ks[i].clone()) {
+                    .Some(k) => map.insert(k, vs[i].clone()),
+                    .None => (),
+                }
+            }
+        },
+        _ => (),
+    }
+    map
+}
+
+fn slice_js(text: str, start: i64, length: i64) -> str {
+    let len: i64 = text.len().to_i64()
+    let s: i64 = if start < 0 { 0 } else if start > len { len } else { start }
+    let e: i64 = if start + length < s { s } else if start + length > len { len } else { start + length }
+    if e <= s {
+        ""
+    } else {
+        text[s.to_u64()..e.to_u64()].clone()
+    }
+}
+
+fn render_block_text(block: std.json.Value, entity_map: Map<i64, std.json.Value>) -> str {
+    let text: str = field_str(block.clone(), "text") ?? ""
+    let ranges: Vec<std.json.Value> = field_list(block, "entityRanges") ?? []
+    let link_ranges: Vec<(i64, i64, str)> = []
+    for i in 0..ranges.len() {
+        let range: std.json.Value = ranges[i].clone()
+        let key: Option<u64> = field_u64(range.clone(), "key")
+        let offset: Option<u64> = field_u64(range.clone(), "offset")
+        let length: Option<u64> = field_u64(range, "length")
+        match (key, offset, length) {
+            (.Some(k), .Some(o), .Some(l)) => {
+                match entity_map.get_cloned(k.to_i64()) {
+                    .Some(entity) => {
+                        let etype: str = field_str(entity.clone(), "type") ?? ""
+                        let url: Option<str> = match field(entity, "data") {
+                            .Some(data) => field_str(data, "url"),
+                            .None => .None,
+                        }
+                        match url {
+                            .Some(u) => {
+                                if etype == "LINK" && u.len() > 0 {
+                                    link_ranges.push((o.to_i64(), l.to_i64(), u))
+                                }
+                            },
+                            .None => (),
+                        }
+                    },
+                    .None => (),
+                }
+            },
+            _ => (),
+        }
+    }
+    // Stable descending sort by offset (mirrors JS sort((a,b) => b.offset - a.offset)).
+    for i in 1..link_ranges.len() {
+        let key_range = link_ranges[i].clone()
+        let mut_j: i64 = i.to_i64()
+        while mut_j > 0 && link_ranges[(mut_j - 1).to_u64()].0 < key_range.0 {
+            link_ranges[mut_j.to_u64()] = link_ranges[(mut_j - 1).to_u64()].clone()
+            mut_j -= 1
+        }
+        link_ranges[mut_j.to_u64()] = key_range
+    }
+    let out: str = text.clone()
+    for i in 0..link_ranges.len() {
+        let offset: i64 = link_ranges[i].0
+        let length: i64 = link_ranges[i].1
+        let url: str = link_ranges[i].2.clone()
+        let link_text: str = slice_js(out.clone(), offset, length)
+        let markdown: str = "[${link_text}](${url})"
+        let len: i64 = out.len().to_i64()
+        let s: i64 = if offset < 0 { 0 } else if offset > len { len } else { offset }
+        let e: i64 = if offset + length < s { s } else if offset + length > len { len } else { offset + length }
+        let prefix: str = if s > 0 { out[0..s.to_u64()].clone() } else { "" }
+        let suffix: str = if e < len { out[e.to_u64()..].clone() } else { "" }
+        out = "${prefix}${markdown}${suffix}"
+    }
+    out.trim().clone()
+}
+
+fn render_atomic_block(block: std.json.Value, entity_map: Map<i64, std.json.Value>) -> Option<str> {
+    let ranges: Vec<std.json.Value> = field_list(block, "entityRanges") ?? []
+    if ranges.len() == 0 {
+        return .None
+    }
+    let key: u64 = match field_u64(ranges[0].clone(), "key") { .Some(k) => k, .None => return .None }
+    let entity: std.json.Value = match entity_map.get_cloned(key.to_i64()) { .Some(e) => e, .None => return .None }
+    let etype: str = field_str(entity.clone(), "type") ?? ""
+    let data: std.json.Value = field(entity, "data") ?? std.json.Value.Null
+    if etype == "MARKDOWN" {
+        match field_str(data, "markdown") {
+            .Some(md) => .Some(md.trim().clone()),
+            .None => .None,
+        }
+    } else if etype == "DIVIDER" {
+        .Some("---")
+    } else if etype == "TWEET" {
+        match field_str(data, "tweetId") {
+            .Some(id) => {
+                if id.len() > 0 {
+                    .Some("[Embedded Tweet: https://x.com/i/status/${id}]")
+                } else {
+                    .None
+                }
+            },
+            .None => .None,
+        }
+    } else if etype == "LINK" {
+        match field_str(data, "url") {
+            .Some(url) => {
+                if url.len() > 0 {
+                    .Some("[Link: ${url}]")
+                } else {
+                    .None
+                }
+            },
+            .None => .None,
+        }
+    } else if etype == "IMAGE" {
+        .Some("[Image]")
+    } else {
+        .None
+    }
+}
+
+/// Mirrors `renderContentState`: renders Draft.js blocks to markdown-ish text.
+pub fn render_content_state(content_state: Option<std.json.Value>) -> Option<str> {
+    let cs: std.json.Value = match content_state {
+        .Some(v) => v,
+        .None => return .None,
+    }
+    let blocks: Vec<std.json.Value> = match field_list(cs.clone(), "blocks") {
+        .Some(b) => b,
+        .None => return .None,
+    }
+    if blocks.len() == 0 {
+        return .None
+    }
+    let entity_map: Map<i64, std.json.Value> = entity_map_from(cs)
+    let output_lines: Vec<str> = []
+    let ordered_counter: i64 = 0
+    let previous_type: Option<str> = .None
+    for i in 0..blocks.len() {
+        let block: std.json.Value = blocks[i].clone()
+        let block_type: str = field_str(block.clone(), "type") ?? ""
+        if block_type != "ordered-list-item" && previous_type == .Some("ordered-list-item") {
+            ordered_counter = 0
+        }
+        if block_type == "unstyled" {
+            let text: str = render_block_text(block, entity_map)
+            if text.len() > 0 { output_lines.push(text) }
+        } else if block_type == "header-one" {
+            let text: str = render_block_text(block, entity_map)
+            if text.len() > 0 { output_lines.push("# ${text}") }
+        } else if block_type == "header-two" {
+            let text: str = render_block_text(block, entity_map)
+            if text.len() > 0 { output_lines.push("## ${text}") }
+        } else if block_type == "header-three" {
+            let text: str = render_block_text(block, entity_map)
+            if text.len() > 0 { output_lines.push("### ${text}") }
+        } else if block_type == "unordered-list-item" {
+            let text: str = render_block_text(block, entity_map)
+            if text.len() > 0 { output_lines.push("- ${text}") }
+        } else if block_type == "ordered-list-item" {
+            ordered_counter += 1
+            let text: str = render_block_text(block, entity_map)
+            if text.len() > 0 { output_lines.push("${ordered_counter}. ${text}") }
+        } else if block_type == "blockquote" {
+            let text: str = render_block_text(block, entity_map)
+            if text.len() > 0 { output_lines.push("> ${text}") }
+        } else if block_type == "atomic" {
+            match render_atomic_block(block, entity_map) {
+                .Some(content) => {
+                    if content.len() > 0 { output_lines.push(content) }
+                },
+                .None => (),
+            }
+        } else {
+            let text: str = render_block_text(block, entity_map)
+            if text.len() > 0 { output_lines.push(text) }
+        }
+        previous_type = .Some(block_type)
+    }
+    let result: str = std.text.join(output_lines, "\n\n")
+    let trimmed: str = result.trim()
+    if trimmed.len() == 0 {
+        .None
+    } else {
+        .Some(trimmed.clone())
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Article, note tweet, tweet text, metadata, media
+// ---------------------------------------------------------------------------
+
+/// Mirrors `extractArticleText`.
+pub fn extract_article_text(result: Option<bloodybird.lib.twitter_client_types.GraphqlTweetResult>) -> Option<str> {
+    let r = match result { .Some(v) => v, .None => return .None }
+    let raw: std.json.Value = r.raw
+    let article: std.json.Value = match field(raw, "article") { .Some(a) => a, .None => return .None }
+    let article_results_result: Option<std.json.Value> = nested_value(article.clone(), ["article_results", "result"])
+    let article_result: std.json.Value = match article_results_result.clone() {
+        .Some(v) => v,
+        .None => article.clone(),
+    }
+    let title: Option<str> = first_text([field_str(article_result.clone(), "title"), field_str(article.clone(), "title")])
+    let content_state: Option<std.json.Value> = match article_results_result {
+        .Some(v) => field(v, "content_state"),
+        .None => .None,
+    }
+    let rich_body: Option<str> = render_content_state(content_state)
+    match rich_body {
+        .Some(rb) => {
+            if rb.len() > 0 {
+                match title.clone() {
+                    .Some(t) => {
+                        let normalized_title: str = t.trim().clone()
+                        let trimmed_body: str = rb.trim_start().clone()
+                        let has_title: bool = trimmed_body == normalized_title
+                            || trimmed_body.starts_with("${normalized_title}\n")
+                            || trimmed_body.starts_with("# ${normalized_title}")
+                            || trimmed_body.starts_with("## ${normalized_title}")
+                            || trimmed_body.starts_with("### ${normalized_title}")
+                        if !has_title {
+                            return .Some("${t}\n\n${rb}")
+                        }
+                    },
+                    .None => (),
+                }
+                return .Some(rb)
+            }
+        },
+        .None => (),
+    }
+    let mut_body: Option<str> = first_text([
+        field_str(article_result.clone(), "plain_text"),
+        field_str(article.clone(), "plain_text"),
+        nested_str(article_result.clone(), ["body", "text"]),
+        nested_str(article_result.clone(), ["body", "richtext", "text"]),
+        nested_str(article_result.clone(), ["body", "rich_text", "text"]),
+        nested_str(article_result.clone(), ["content", "text"]),
+        nested_str(article_result.clone(), ["content", "richtext", "text"]),
+        nested_str(article_result.clone(), ["content", "rich_text", "text"]),
+        field_str(article_result.clone(), "text"),
+        nested_str(article_result.clone(), ["richtext", "text"]),
+        nested_str(article_result.clone(), ["rich_text", "text"]),
+        nested_str(article.clone(), ["body", "text"]),
+        nested_str(article.clone(), ["body", "richtext", "text"]),
+        nested_str(article.clone(), ["body", "rich_text", "text"]),
+        nested_str(article.clone(), ["content", "text"]),
+        nested_str(article.clone(), ["content", "richtext", "text"]),
+        nested_str(article.clone(), ["content", "rich_text", "text"]),
+        field_str(article.clone(), "text"),
+        nested_str(article.clone(), ["richtext", "text"]),
+        nested_str(article.clone(), ["rich_text", "text"]),
+    ])
+    match (mut_body.clone(), title.clone()) {
+        (.Some(b), .Some(t)) => {
+            if b.trim() == t.trim() {
+                mut_body = .None
+            }
+        },
+        _ => (),
+    }
+    if mut_body is .None {
+        let collected: Vec<str> = []
+        collect_text_fields(article_result.clone(), ["text", "title"], mut collected)
+        collect_text_fields(article.clone(), ["text", "title"], mut collected)
+        let unique: Vec<str> = unique_ordered(collected)
+        let filtered: Vec<str> = []
+        if title is .Some(_) {
+            let t: str = title ?? ""
+            for i in 0..unique.len() {
+                if unique[i] != t {
+                    filtered.push(unique[i].clone())
+                }
+            }
+        } else {
+            for i in 0..unique.len() {
+                filtered.push(unique[i].clone())
+            }
+        }
+        if filtered.len() > 0 {
+            mut_body = .Some(std.text.join(filtered, "\n\n"))
+        }
+    }
+    match (title.clone(), mut_body.clone()) {
+        (.Some(t), .Some(b)) => {
+            if !b.starts_with(t.clone()) {
+                return .Some("${t}\n\n${b}")
+            }
+        },
+        _ => (),
+    }
+    match mut_body {
+        .Some(b) => .Some(b),
+        .None => title,
+    }
+}
+
+/// Mirrors `extractNoteTweetText`.
+pub fn extract_note_tweet_text(result: Option<bloodybird.lib.twitter_client_types.GraphqlTweetResult>) -> Option<str> {
+    let r = match result { .Some(v) => v, .None => return .None }
+    let note: std.json.Value = match nested_value(r.raw, ["note_tweet", "note_tweet_results", "result"]) {
+        .Some(v) => v,
+        .None => return .None,
+    }
+    first_text([
+        field_str(note.clone(), "text"),
+        nested_str(note.clone(), ["richtext", "text"]),
+        nested_str(note.clone(), ["rich_text", "text"]),
+        nested_str(note.clone(), ["content", "text"]),
+        nested_str(note.clone(), ["content", "richtext", "text"]),
+        nested_str(note.clone(), ["content", "rich_text", "text"]),
+    ])
+}
+
+/// Mirrors `extractTweetText`: article text, then note tweet, then legacy full_text.
+pub fn extract_tweet_text(result: Option<bloodybird.lib.twitter_client_types.GraphqlTweetResult>) -> Option<str> {
+    match extract_article_text(result.clone()) {
+        .Some(v) => .Some(v),
+        .None => match extract_note_tweet_text(result.clone()) {
+            .Some(v) => .Some(v),
+            .None => {
+                let r = match result { .Some(v) => v, .None => return .None }
+                let legacy: std.json.Value = match field(r.raw, "legacy") { .Some(v) => v, .None => return .None }
+                first_text([field_str(legacy, "full_text")])
+            },
+        },
+    }
+}
+
+/// Mirrors `extractArticleMetadata`.
+pub fn extract_article_metadata(result: Option<bloodybird.lib.twitter_client_types.GraphqlTweetResult>) -> Option<bloodybird.types.tweet.Article> {
+    let r = match result { .Some(v) => v, .None => return .None }
+    let article: std.json.Value = match field(r.raw, "article") { .Some(a) => a, .None => return .None }
+    let article_result: std.json.Value = match nested_value(article.clone(), ["article_results", "result"]) {
+        .Some(v) => v,
+        .None => article.clone(),
+    }
+    let title: str = match first_text([field_str(article_result.clone(), "title"), field_str(article.clone(), "title")]) {
+        .Some(t) => t,
+        .None => return .None,
+    }
+    let preview: Option<str> = first_text([field_str(article_result, "preview_text"), field_str(article, "preview_text")])
+    .Some(bloodybird.types.tweet.Article { title, preview_text: preview })
+}
+
+fn media_kind(type_name: str) -> Option<bloodybird.types.tweet.MediaKind> {
+    if type_name == "photo" {
+        .Some(bloodybird.types.tweet.MediaKind.Photo)
+    } else if type_name == "video" {
+        .Some(bloodybird.types.tweet.MediaKind.Video)
+    } else if type_name == "animated_gif" {
+        .Some(bloodybird.types.tweet.MediaKind.AnimatedGif)
+    } else {
+        .None
+    }
+}
+
+/// Mirrors `extractMedia`.
+pub fn extract_media(result: Option<bloodybird.lib.twitter_client_types.GraphqlTweetResult>) -> Vec<bloodybird.types.tweet.TweetMedia> {
+    let out: Vec<bloodybird.types.tweet.TweetMedia> = []
+    let r = match result { .Some(v) => v, .None => return out }
+    let legacy: std.json.Value = match field(r.raw, "legacy") { .Some(v) => v, .None => return out }
+    let mut_raw: Vec<std.json.Value> = match nested_value(legacy.clone(), ["extended_entities", "media"]) {
+        .Some(v) => as_list(v) ?? [],
+        .None => match nested_value(legacy, ["entities", "media"]) {
+            .Some(v) => as_list(v) ?? [],
+            .None => [],
+        },
+    }
+    if mut_raw.len() == 0 {
+        return out
+    }
+    for i in 0..mut_raw.len() {
+        let item: std.json.Value = mut_raw[i].clone()
+        let type_name: str = field_str(item.clone(), "type") ?? ""
+        let url: str = field_str(item.clone(), "media_url_https") ?? ""
+        if type_name.len() == 0 || url.len() == 0 {
+            continue
+        }
+        let kind: bloodybird.types.tweet.MediaKind = match media_kind(type_name) { .Some(k) => k, .None => continue }
+        let sizes: Option<std.json.Value> = field(item.clone(), "sizes")
+        let mut_width: Option<u64> = .None
+        let mut_height: Option<u64> = .None
+        let mut_preview: Option<str> = .None
+        match sizes.clone() {
+            .Some(s) => {
+                match field(s.clone(), "large") {
+                    .Some(large) => {
+                        mut_width = field_u64(large.clone(), "w")
+                        mut_height = field_u64(large, "h")
+                    },
+                    .None => match field(s.clone(), "medium") {
+                        .Some(medium) => {
+                            mut_width = field_u64(medium.clone(), "w")
+                            mut_height = field_u64(medium, "h")
+                        },
+                        .None => (),
+                    },
+                }
+                match field(s, "small") {
+                    .Some(_) => { mut_preview = .Some("${url}:small") },
+                    .None => (),
+                }
+            },
+            .None => (),
+        }
+        let mut_video_url: Option<str> = .None
+        let mut_duration: Option<u64> = .None
+        let is_video: bool = kind == bloodybird.types.tweet.MediaKind.Video || kind == bloodybird.types.tweet.MediaKind.AnimatedGif
+        if is_video {
+            match field(item, "video_info") {
+                .Some(video_info) => {
+                    let variants: Vec<std.json.Value> = field_list(video_info.clone(), "variants") ?? []
+                    let mp4_variants: Vec<(Option<f64>, str)> = []
+                    for v in 0..variants.len() {
+                        let variant: std.json.Value = variants[v].clone()
+                        let ct: Option<str> = field_str(variant.clone(), "content_type")
+                        let vurl: Option<str> = field_str(variant.clone(), "url")
+                        if ct == .Some("video/mp4") && vurl is .Some(_) {
+                            mp4_variants.push((field_f64(variant, "bitrate"), vurl ?? ""))
+                        }
+                    }
+                    let with_bitrate: Vec<(f64, str)> = []
+                    for v in 0..mp4_variants.len() {
+                        match mp4_variants[v].0 {
+                            .Some(b) => with_bitrate.push((b, mp4_variants[v].1.clone())),
+                            .None => (),
+                        }
+                    }
+                    // Stable descending sort by bitrate.
+                    for v in 1..with_bitrate.len() {
+                        let key = with_bitrate[v].clone()
+                        let mut_j: i64 = v.to_i64()
+                        while mut_j > 0 && with_bitrate[(mut_j - 1).to_u64()].0 < key.0 {
+                            with_bitrate[mut_j.to_u64()] = with_bitrate[(mut_j - 1).to_u64()].clone()
+                            mut_j -= 1
+                        }
+                        with_bitrate[mut_j.to_u64()] = key
+                    }
+                    if with_bitrate.len() > 0 {
+                        mut_video_url = .Some(with_bitrate[0].1.clone())
+                    } else if mp4_variants.len() > 0 {
+                        mut_video_url = .Some(mp4_variants[0].1.clone())
+                    }
+                    match field_f64(video_info, "duration_millis") {
+                        .Some(d) => {
+                            if d >= 0.0 {
+                                mut_duration = .Some(d.to_u64())
+                            }
+                        },
+                        .None => (),
+                    }
+                },
+                .None => (),
+            }
+        }
+        out.push(bloodybird.types.tweet.TweetMedia {
+            kind,
+            url,
+            preview_url: mut_preview,
+            width: mut_width,
+            height: mut_height,
+            video_url: mut_video_url,
+            duration_ms: mut_duration,
+        })
+    }
+    out
+}
+
+/// Mirrors `unwrapTweetResult`: unwraps a `tweet` wrapper when present.
+pub fn unwrap_tweet_result(result: Option<bloodybird.lib.twitter_client_types.GraphqlTweetResult>) -> Option<bloodybird.lib.twitter_client_types.GraphqlTweetResult> {
+    let r = match result { .Some(v) => v, .None => return .None }
+    match field(r.raw.clone(), "tweet") {
+        .Some(inner) => {
+            match inner {
+                std.json.Value.Object { .. } => .Some(bloodybird.lib.twitter_client_types.GraphqlTweetResult { raw: inner }),
+                _ => .Some(r.clone()),
+            }
+        },
+        .None => .Some(r.clone()),
+    }
+}
+
+/// Mirrors `mapTweetResult`.
+pub fn map_tweet_result(
+    result: Option<bloodybird.lib.twitter_client_types.GraphqlTweetResult>,
+    options: bloodybird.lib.twitter_client_types.MapTweetOptions,
+) -> Option<bloodybird.types.tweet.Tweet> {
+    let r = match result { .Some(v) => v, .None => return .None }
+    let raw: std.json.Value = r.raw.clone()
+    let user_result: std.json.Value = match nested_value(raw.clone(), ["core", "user_results", "result"]) {
+        .Some(v) => v,
+        .None => std.json.Value.Null,
+    }
+    let user_legacy: Option<std.json.Value> = field(user_result.clone(), "legacy")
+    let user_core: Option<std.json.Value> = field(user_result.clone(), "core")
+    let username: Option<str> = match user_legacy.clone() {
+        .Some(l) => match field_str(l, "screen_name") {
+            .Some(v) => .Some(v),
+            .None => match user_core.clone() {
+                .Some(c) => field_str(c, "screen_name"),
+                .None => .None,
+            },
+        },
+        .None => match user_core.clone() {
+            .Some(c) => field_str(c, "screen_name"),
+            .None => .None,
+        },
+    }
+    let name_opt: Option<str> = match user_legacy.clone() {
+        .Some(l) => match field_str(l, "name") {
+            .Some(v) => .Some(v),
+            .None => match user_core.clone() {
+                .Some(c) => field_str(c, "name"),
+                .None => .None,
+            },
+        },
+        .None => match user_core.clone() {
+            .Some(c) => field_str(c, "name"),
+            .None => .None,
+        },
+    }
+    let rest_id: str = match field_str(raw.clone(), "rest_id") {
+        .Some(v) => {
+            if v.len() == 0 { return .None }
+            v
+        },
+        .None => return .None,
+    }
+    let username_str: str = match username {
+        .Some(v) => {
+            if v.len() == 0 { return .None }
+            v
+        },
+        .None => return .None,
+    }
+    let text: str = match extract_tweet_text(.Some(r.clone())) {
+        .Some(v) => {
+            if v.len() == 0 { return .None }
+            v
+        },
+        .None => return .None,
+    }
+    let mut_quoted: Option<Box<bloodybird.types.tweet.Tweet>> = .None
+    if options.quote_depth > 0 {
+        let quoted_raw: Option<std.json.Value> = nested_value(raw.clone(), ["quoted_status_result", "result"])
+        let quoted_result: Option<bloodybird.lib.twitter_client_types.GraphqlTweetResult> = match quoted_raw {
+            .Some(v) => unwrap_tweet_result(.Some(bloodybird.lib.twitter_client_types.GraphqlTweetResult { raw: v })),
+            .None => .None,
+        }
+        match map_tweet_result(quoted_result, bloodybird.lib.twitter_client_types.MapTweetOptions {
+            quote_depth: options.quote_depth - 1,
+            include_raw: options.include_raw,
+        }) {
+            .Some(q) => { mut_quoted = .Some(Box.new(q)) },
+            .None => (),
+        }
+    }
+    let media: Vec<bloodybird.types.tweet.TweetMedia> = extract_media(.Some(r.clone()))
+    let article: Option<bloodybird.types.tweet.Article> = extract_article_metadata(.Some(r.clone()))
+    let legacy: std.json.Value = field(raw.clone(), "legacy") ?? std.json.Value.Null
+    let author_name: str = match name_opt {
+        .Some(n) => {
+            if n.len() > 0 { n } else { username_str.clone() }
+        },
+        .None => username_str.clone(),
+    }
+    let user_id: Option<str> = field_str(user_result, "rest_id")
+    let tweet: bloodybird.types.tweet.Tweet = bloodybird.types.tweet.Tweet {
+        id: rest_id,
+        text,
+        author: bloodybird.types.tweet.Author { username: username_str, name: author_name },
+        author_id: user_id,
+        created_at: field_str(legacy.clone(), "created_at"),
+        reply_count: field_u64(legacy.clone(), "reply_count"),
+        retweet_count: field_u64(legacy.clone(), "retweet_count"),
+        like_count: field_u64(legacy.clone(), "favorite_count"),
+        conversation_id: field_str(legacy.clone(), "conversation_id_str"),
+        in_reply_to_status_id: field_str(legacy, "in_reply_to_status_id_str"),
+        quoted_tweet: mut_quoted,
+        media,
+        article,
+        raw: if options.include_raw { .Some(raw) } else { .None },
+    }
+    .Some(tweet)
+}
+
+/// Mirrors `findTweetInInstructions`.
+pub fn find_tweet_in_instructions(
+    instructions: Option<std.json.Value>,
+    tweet_id: str,
+) -> Option<bloodybird.lib.twitter_client_types.GraphqlTweetResult> {
+    let list: Vec<std.json.Value> = match instructions {
+        .Some(v) => as_list(v) ?? [],
+        .None => return .None,
+    }
+    for i in 0..list.len() {
+        let entries: Vec<std.json.Value> = field_list(list[i].clone(), "entries") ?? []
+        for j in 0..entries.len() {
+            let result: Option<std.json.Value> = nested_value(entries[j].clone(), ["content", "itemContent", "tweet_results", "result"])
+            match result {
+                .Some(r) => {
+                    if field_str(r.clone(), "rest_id") == .Some(tweet_id.clone()) {
+                        return .Some(bloodybird.lib.twitter_client_types.GraphqlTweetResult { raw: r.clone() })
+                    }
+                },
+                .None => (),
+            }
+        }
+    }
+    .None
+}
+
+fn push_result(mut results: Vec<bloodybird.lib.twitter_client_types.GraphqlTweetResult>, result: Option<std.json.Value>) {
+    match result {
+        .Some(r) => {
+            match field_str(r.clone(), "rest_id") {
+                .Some(id) => {
+                    if id.len() > 0 {
+                        results.push(bloodybird.lib.twitter_client_types.GraphqlTweetResult { raw: r.clone() })
+                    }
+                },
+                .None => (),
+            }
+        },
+        .None => (),
+    }
+}
+
+/// Mirrors `collectTweetResultsFromEntry`.
+pub fn collect_tweet_results_from_entry(entry: std.json.Value) -> Vec<bloodybird.lib.twitter_client_types.GraphqlTweetResult> {
+    let results: Vec<bloodybird.lib.twitter_client_types.GraphqlTweetResult> = []
+    let content: std.json.Value = match field(entry, "content") { .Some(v) => v, .None => return results }
+    push_result(mut results, nested_value(content.clone(), ["itemContent", "tweet_results", "result"]))
+    push_result(mut results, nested_value(content.clone(), ["item", "itemContent", "tweet_results", "result"]))
+    let items: Vec<std.json.Value> = field_list(content, "items") ?? []
+    for i in 0..items.len() {
+        let item: std.json.Value = items[i].clone()
+        push_result(mut results, nested_value(item.clone(), ["item", "itemContent", "tweet_results", "result"]))
+        push_result(mut results, nested_value(item.clone(), ["itemContent", "tweet_results", "result"]))
+        push_result(mut results, nested_value(item, ["content", "itemContent", "tweet_results", "result"]))
+    }
+    results
+}
+
+/// Mirrors `parseTweetsFromInstructions`.
+pub fn parse_tweets_from_instructions(
+    instructions: Option<std.json.Value>,
+    options: bloodybird.lib.twitter_client_types.ParseTweetsOptions,
+) -> Vec<bloodybird.types.tweet.Tweet> {
+    let tweets: Vec<bloodybird.types.tweet.Tweet> = []
+    let seen: Map<str, bool> = Map.new()
+    let list: Vec<std.json.Value> = match instructions {
+        .Some(v) => as_list(v) ?? [],
+        .None => return tweets,
+    }
+    for i in 0..list.len() {
+        let entries: Vec<std.json.Value> = field_list(list[i].clone(), "entries") ?? []
+        for j in 0..entries.len() {
+            let results: Vec<bloodybird.lib.twitter_client_types.GraphqlTweetResult> = collect_tweet_results_from_entry(entries[j].clone())
+            for k in 0..results.len() {
+                let mapped: Option<bloodybird.types.tweet.Tweet> = map_tweet_result(.Some(results[k].clone()), bloodybird.lib.twitter_client_types.MapTweetOptions {
+                    quote_depth: options.quote_depth,
+                    include_raw: options.include_raw,
+                })
+                match mapped {
+                    .Some(t) => {
+                        if !seen.contains(t.id.clone()) {
+                            seen.insert(t.id.clone(), true)
+                            tweets.push(t)
+                        }
+                    },
+                    .None => (),
+                }
+            }
+        }
+    }
+    tweets
+}
+
+/// Mirrors `extractCursorFromInstructions`.
+pub fn extract_cursor_from_instructions(instructions: Option<std.json.Value>, cursor_type: str) -> Option<str> {
+    let list: Vec<std.json.Value> = match instructions {
+        .Some(v) => as_list(v) ?? [],
+        .None => return .None,
+    }
+    for i in 0..list.len() {
+        let entries: Vec<std.json.Value> = field_list(list[i].clone(), "entries") ?? []
+        for j in 0..entries.len() {
+            match field(entries[j].clone(), "content") {
+                .Some(content) => {
+                    let ct: Option<str> = field_str(content.clone(), "cursorType")
+                    let value: Option<str> = field_str(content, "value")
+                    if ct == .Some(cursor_type.clone()) {
+                        match value {
+                            .Some(v) => {
+                                if v.len() > 0 {
+                                    return .Some(v)
+                                }
+                            },
+                            .None => (),
+                        }
+                    }
+                },
+                .None => (),
+            }
+        }
+    }
+    .None
+}
+
+/// Mirrors `parseUsersFromInstructions`.
+pub fn parse_users_from_instructions(instructions: Option<std.json.Value>) -> Vec<bloodybird.lib.twitter_client_types.TwitterUser> {
+    let users: Vec<bloodybird.lib.twitter_client_types.TwitterUser> = []
+    let list: Vec<std.json.Value> = match instructions {
+        .Some(v) => as_list(v) ?? [],
+        .None => return users,
+    }
+    for i in 0..list.len() {
+        let entries: Vec<std.json.Value> = field_list(list[i].clone(), "entries") ?? []
+        for j in 0..entries.len() {
+            let raw_user_result: std.json.Value = match nested_value(entries[j].clone(), ["content", "itemContent", "user_results", "result"]) {
+                .Some(v) => v,
+                .None => continue,
+            }
+            let user_result: std.json.Value = if field_str(raw_user_result.clone(), "__typename") == .Some("UserWithVisibilityResults") {
+                match field(raw_user_result.clone(), "user") {
+                    .Some(u) => u,
+                    .None => raw_user_result.clone(),
+                }
+            } else {
+                raw_user_result.clone()
+            }
+            if field_str(user_result.clone(), "__typename") != .Some("User") {
+                continue
+            }
+            let legacy: Option<std.json.Value> = field(user_result.clone(), "legacy")
+            let core: Option<std.json.Value> = field(user_result.clone(), "core")
+            let username: Option<str> = match legacy.clone() {
+                .Some(l) => match field_str(l, "screen_name") {
+                    .Some(v) => .Some(v),
+                    .None => match core.clone() {
+                        .Some(c) => field_str(c, "screen_name"),
+                        .None => .None,
+                    },
+                },
+                .None => match core.clone() {
+                    .Some(c) => field_str(c, "screen_name"),
+                    .None => .None,
+                },
+            }
+            let rest_id: Option<str> = field_str(user_result.clone(), "rest_id")
+            let username_str: str = match username {
+                .Some(v) => {
+                    if v.len() == 0 { continue }
+                    v
+                },
+                .None => continue,
+            }
+            let rest_id_str: str = match rest_id {
+                .Some(v) => {
+                    if v.len() == 0 { continue }
+                    v
+                },
+                .None => continue,
+            }
+            let name: str = match legacy.clone() {
+                .Some(l) => match field_str(l, "name") {
+                    .Some(v) => v,
+                    .None => match core.clone() {
+                        .Some(c) => field_str(c, "name") ?? username_str.clone(),
+                        .None => username_str.clone(),
+                    },
+                },
+                .None => match core.clone() {
+                    .Some(c) => field_str(c, "name") ?? username_str.clone(),
+                    .None => username_str.clone(),
+                },
+            }
+            let description: Option<str> = match legacy.clone() {
+                .Some(l) => field_str(l, "description"),
+                .None => .None,
+            }
+            let followers: Option<u64> = match legacy.clone() {
+                .Some(l) => field_u64(l, "followers_count"),
+                .None => .None,
+            }
+            let following: Option<u64> = match legacy.clone() {
+                .Some(l) => field_u64(l, "friends_count"),
+                .None => .None,
+            }
+            let is_blue: Option<bool> = field_bool(user_result.clone(), "is_blue_verified")
+            let profile_image: Option<str> = match legacy.clone() {
+                .Some(l) => match field_str(l, "profile_image_url_https") {
+                    .Some(v) => .Some(v),
+                    .None => match field(user_result.clone(), "avatar") {
+                        .Some(a) => field_str(a, "image_url"),
+                        .None => .None,
+                    },
+                },
+                .None => match field(user_result.clone(), "avatar") {
+                    .Some(a) => field_str(a, "image_url"),
+                    .None => .None,
+                },
+            }
+            let created_at: Option<str> = match legacy.clone() {
+                .Some(l) => match field_str(l, "created_at") {
+                    .Some(v) => .Some(v),
+                    .None => match core.clone() {
+                        .Some(c) => field_str(c, "created_at"),
+                        .None => .None,
+                    },
+                },
+                .None => match core.clone() {
+                    .Some(c) => field_str(c, "created_at"),
+                    .None => .None,
+                },
+            }
+            users.push(bloodybird.lib.twitter_client_types.TwitterUser {
+                id: rest_id_str,
+                username: username_str,
+                name,
+                description,
+                followers_count: followers,
+                following_count: following,
+                is_blue_verified: is_blue,
+                profile_image_url: profile_image,
+                created_at,
+            })
+        }
+    }
+    users
+}

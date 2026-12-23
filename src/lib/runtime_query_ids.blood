@@ -1,0 +1,1034 @@
+namespace bloodybird.lib.runtime_query_ids
+
+pub const DEFAULT_CACHE_FILENAME: str = "query-ids-cache.json"
+pub const DEFAULT_TTL_MS: f64 = 86_400_000.0
+
+pub fn discovery_pages() -> Vec<str> {
+    let pages: Vec<str> = []
+    pages.push("https://x.com/?lang=en")
+    pages.push("https://x.com/explore")
+    pages.push("https://x.com/notifications")
+    pages.push("https://x.com/settings/profile")
+    pages
+}
+
+pub fn discovery_headers() -> Vec<(str, str)> {
+    let headers: Vec<(str, str)> = []
+    headers.push(("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36"))
+    headers.push(("Accept", "text/html,application/json;q=0.9,*/*;q=0.8"))
+    headers.push(("Accept-Language", "en-US,en;q=0.9"))
+    headers
+}
+
+/// One discovered operation and the bundle it came from.
+@derive(Eq)
+pub struct DiscoveredOp {
+    pub query_id: str
+    pub bundle: str
+}
+
+/// Typed error for the query-ID store.
+@derive(Eq)
+pub enum QueryIdError {
+    Message { message: str }
+}
+
+/// Parsed query-ID cache snapshot.
+@derive(Eq)
+pub struct QueryIdSnapshot {
+    pub fetched_at: str
+    pub ttl_ms: f64
+    pub ids: Map<str, str>
+    pub pages: Vec<str>
+    pub bundles: Vec<str>
+}
+
+/// Snapshot plus freshness metadata.
+@derive(Eq)
+pub struct SnapshotInfo {
+    pub snapshot: QueryIdSnapshot
+    pub cache_path: str
+    pub age_ms: f64
+    pub is_fresh: bool
+}
+
+/// Pure state of the query-ID cache store (memory snapshot + whether disk was loaded).
+@derive(Eq)
+pub struct QueryIdStoreState {
+    pub cache_path: str
+    pub ttl_ms: f64
+    pub memory_snapshot: Option<QueryIdSnapshot> = .None
+    pub loaded: bool = false
+}
+
+pub fn QueryIdStoreState.new(cache_path: str, ttl_ms: f64) -> QueryIdStoreState {
+    QueryIdStoreState { cache_path: cache_path.clone(), ttl_ms, memory_snapshot: .None, loaded: false }
+}
+
+/// Result of applying one refresh step to the pure store state.
+@derive(Eq)
+pub struct RefreshStep {
+    pub state: QueryIdStoreState
+    pub result: Option<SnapshotInfo>
+    pub fetched: bool
+    pub wrote_cache: bool
+}
+
+// ---------------------------------------------------------------------------
+// JSON helpers
+// ---------------------------------------------------------------------------
+
+fn json_field(v: std.json.Value, key: str) -> Option<std.json.Value> {
+    try {
+        .Some(std.json.Value.get(v, key)?)
+    } catch {
+        NotFound { .. } => .None,
+    }
+}
+
+fn json_str(v: std.json.Value, key: str) -> Option<str> {
+    match json_field(v, key) {
+        .Some(std.json.Value.Str { value }) => .Some(value.clone()),
+        _ => .None,
+    }
+}
+
+fn json_f64(v: std.json.Value, key: str) -> Option<f64> {
+    match json_field(v, key) {
+        .Some(std.json.Value.Number { value }) => try {
+            .Some(std.num.parse_f64(value.text)?)
+        } catch {
+            std.Malformed { .. } => .None,
+        },
+        _ => .None,
+    }
+}
+
+fn json_object_entries(v: std.json.Value) -> Vec<(str, std.json.Value)> {
+    let out: Vec<(str, std.json.Value)> = []
+    match v {
+        std.json.Value.Object { keys, values } => {
+            let ks: [str] = std.buf.view_of(keys)
+            let vs: [std.json.Value] = std.buf.view_of(values)
+            for i in 0..ks.len() {
+                out.push((ks[i].clone(), vs[i].clone()))
+            }
+        },
+        _ => (),
+    }
+    out
+}
+
+fn json_array_items(v: std.json.Value) -> Option<Vec<std.json.Value>> {
+    match v {
+        std.json.Value.List { items } => {
+            let xs: [std.json.Value] = std.buf.view_of(items)
+            let out: Vec<std.json.Value> = []
+            for i in 0..xs.len() {
+                out.push(xs[i].clone())
+            }
+            .Some(out)
+        },
+        _ => .None,
+    }
+}
+
+fn json_escape(s: str) -> str {
+    let out: std.bytes.Bytes = std.bytes.Bytes.new()
+    for i in 0..s.len() {
+        let b: u8 = s.byte(i)
+        if b == '"' {
+            out.push_str("\\\"")
+        } else if b == '\\' {
+            out.push_str("\\\\")
+        } else if b == '\n' {
+            out.push_str("\\n")
+        } else if b == '\r' {
+            out.push_str("\\r")
+        } else if b == '\t' {
+            out.push_str("\\t")
+        } else if b < 32u8 {
+            out.push_str("\\u00")
+            out.push_byte(std.enc.hex_digit_lower((b >> 4).to_u64()))
+            out.push_byte(std.enc.hex_digit_lower((b & 15u8).to_u64()))
+        } else {
+            out.push_byte(b)
+        }
+    }
+    std.bytes.Bytes.into_vec(move out).to_str() ?? ""
+}
+
+fn push_indent(mut out: str, n: u64) {
+    for _ in 0..n {
+        out.push("  ")
+    }
+}
+
+fn push_json_string(mut out: str, s: str) {
+    out.push("\"")
+    out.push(json_escape(s))
+    out.push("\"")
+}
+
+fn push_json_string_array(mut out: str, items: Vec<str>, indent: u64) {
+    if items.len() == 0 {
+        out.push("[]")
+        return
+    }
+    out.push("[\n")
+    for i in 0..items.len() {
+        push_indent(mut out, indent + 1)
+        push_json_string(mut out, items[i])
+        if i + 1 < items.len() {
+            out.push(",")
+        }
+        out.push("\n")
+    }
+    push_indent(mut out, indent)
+    out.push("]")
+}
+
+/// Serializes a snapshot as pretty JSON with a trailing newline (mirrors `JSON.stringify(..., null, 2)`).
+pub fn snapshot_to_json(snapshot: QueryIdSnapshot) -> str {
+    let out: str = "{\n"
+    push_indent(mut out, 1)
+    out.push("\"fetchedAt\": ")
+    push_json_string(mut out, snapshot.fetched_at)
+    out.push(",\n")
+    push_indent(mut out, 1)
+    out.push("\"ttlMs\": ")
+    if std.f64.is_finite(snapshot.ttl_ms) && snapshot.ttl_ms == std.f64.floor(snapshot.ttl_ms) {
+        std.text.push_i64(mut out, snapshot.ttl_ms.to_i64())
+    } else {
+        std.text.push_f64_shortest(mut out, snapshot.ttl_ms)
+    }
+    out.push(",\n")
+    push_indent(mut out, 1)
+    out.push("\"ids\": {")
+    let ids_entries: Vec<(str, str)> = snapshot.ids.entries()
+    if ids_entries.len() > 0 {
+        out.push("\n")
+        for i in 0..ids_entries.len() {
+            push_indent(mut out, 2)
+            push_json_string(mut out, ids_entries[i].0)
+            out.push(": ")
+            push_json_string(mut out, ids_entries[i].1)
+            if i + 1 < ids_entries.len() {
+                out.push(",")
+            }
+            out.push("\n")
+        }
+        push_indent(mut out, 1)
+    }
+    out.push("},\n")
+    push_indent(mut out, 1)
+    out.push("\"discovery\": {\n")
+    push_indent(mut out, 2)
+    out.push("\"pages\": ")
+    push_json_string_array(mut out, snapshot.pages, 2)
+    out.push(",\n")
+    push_indent(mut out, 2)
+    out.push("\"bundles\": ")
+    push_json_string_array(mut out, snapshot.bundles, 2)
+    out.push("\n")
+    push_indent(mut out, 1)
+    out.push("}\n")
+    out.push("}\n")
+    out
+}
+
+/// Parses and validates a cache snapshot; invalid shapes return `None`.
+pub fn parse_snapshot(raw: str) -> Option<QueryIdSnapshot> {
+    let v: std.json.Value = try {
+        std.json.Value.parse(raw)?
+    } catch {
+        std.json.Bad { .. } => return .None,
+    }
+    let fetched_at: Option<str> = json_str(v, "fetchedAt")
+    let ttl_ms: Option<f64> = json_f64(v, "ttlMs")
+    let ids_value: Option<std.json.Value> = json_field(v, "ids")
+    let discovery_value: Option<std.json.Value> = json_field(v, "discovery")
+    let fetched: str = match fetched_at {
+        .Some(s) => {
+            if s.len() == 0 {
+                return .None
+            }
+            s
+        },
+        .None => return .None,
+    }
+    let ttl: f64 = match ttl_ms {
+        .Some(n) => {
+            if !std.f64.is_finite(n) || n == 0.0 {
+                return .None
+            }
+            n
+        },
+        .None => return .None,
+    }
+    let ids_obj: std.json.Value = match ids_value {
+        .Some(x) => x,
+        .None => return .None,
+    }
+    let discovery_obj: std.json.Value = match discovery_value {
+        .Some(x) => x,
+        .None => return .None,
+    }
+    let pages_value: Option<std.json.Value> = json_field(discovery_obj.clone(), "pages")
+    let bundles_value: Option<std.json.Value> = json_field(discovery_obj, "bundles")
+    let pages_raw: Vec<std.json.Value> = match pages_value {
+        .Some(x) => match json_array_items(x) { .Some(items) => items, .None => return .None },
+        .None => return .None,
+    }
+    let bundles_raw: Vec<std.json.Value> = match bundles_value {
+        .Some(x) => match json_array_items(x) { .Some(items) => items, .None => return .None },
+        .None => return .None,
+    }
+    let ids: Map<str, str> = Map.new()
+    let id_entries: Vec<(str, std.json.Value)> = json_object_entries(ids_obj)
+    for i in 0..id_entries.len() {
+        match id_entries[i].1 {
+            std.json.Value.Str { value } => {
+                let trimmed: str = value.trim()
+                if trimmed.len() > 0 {
+                    ids.insert(id_entries[i].0.clone(), trimmed.clone())
+                }
+            },
+            _ => (),
+        }
+    }
+    let pages: Vec<str> = []
+    for i in 0..pages_raw.len() {
+        match pages_raw[i] {
+            std.json.Value.Str { value } => pages.push(value.clone()),
+            _ => (),
+        }
+    }
+    let bundles: Vec<str> = []
+    for i in 0..bundles_raw.len() {
+        match bundles_raw[i] {
+            std.json.Value.Str { value } => bundles.push(value.clone()),
+            _ => (),
+        }
+    }
+    .Some(QueryIdSnapshot { fetched_at: fetched, ttl_ms: ttl, ids, pages, bundles })
+}
+
+// ---------------------------------------------------------------------------
+// Paths and time
+// ---------------------------------------------------------------------------
+
+pub fn resolve_default_cache_path(env: Map<str, str>, home: str, cwd: str) -> str {
+    match env.get_cloned("BIRD_QUERY_IDS_CACHE") {
+        .Some(raw) => {
+            let trimmed: str = raw.trim()
+            if trimmed.len() > 0 {
+                if trimmed.starts_with("/") {
+                    return std.path.normalize(trimmed)
+                }
+                return std.path.normalize(std.path.join(cwd, trimmed))
+            }
+        },
+        .None => (),
+    }
+    let config: str = std.path.join(home, ".config")
+    let bird: str = std.path.join(config, "bird")
+    std.path.join(bird, DEFAULT_CACHE_FILENAME)
+}
+
+fn civil_from_days(z: i64) -> (i64, i64, i64) {
+    let zz: i64 = z + 719468
+    let era: i64 = if zz >= 0 { zz / 146097 } else { (zz - 146096) / 146097 }
+    let doe: i64 = zz - era * 146097
+    let yoe: i64 = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+    let y: i64 = yoe + era * 400
+    let doy: i64 = doe - (365 * yoe + yoe / 4 - yoe / 100)
+    let mp: i64 = (5 * doy + 2) / 153
+    let d: i64 = doy - (153 * mp + 2) / 5 + 1
+    let m: i64 = if mp < 10 { mp + 3 } else { mp - 9 }
+    (if m <= 2 { y + 1 } else { y }, m, d)
+}
+
+fn push_pad(mut out: str, value: i64, width: u64) {
+    let digits: str = ""
+    let n: i64 = value
+    if n == 0 {
+        digits.push("0")
+    } else {
+        let v: i64 = n
+        while v > 0 {
+            let d: u8 = '0' + (v % 10).to_u8()
+            digits.push_byte(d)
+            v = v / 10
+        }
+        let rev: str = ""
+        for i in 0..digits.len() {
+            let start: u64 = digits.len() - 1 - i
+            rev.push(digits[start..start + 1].clone())
+        }
+        digits = rev
+    }
+    for _ in digits.len()..width {
+        out.push("0")
+    }
+    out.push(digits)
+}
+
+/// Formats epoch milliseconds as an ISO-8601 UTC timestamp (`2024-01-01T00:00:00.000Z`).
+pub fn format_iso_ms(ms: i64) -> str {
+    let secs: i64 = if ms >= 0 { ms / 1000 } else { (ms - 999) / 1000 }
+    let millis: i64 = ms - secs * 1000
+    let days: i64 = if secs >= 0 { secs / 86400 } else { (secs - 86399) / 86400 }
+    let sod: i64 = secs - days * 86400
+    let (y, m, d) = civil_from_days(days)
+    let hh: i64 = sod / 3600
+    let mm: i64 = (sod % 3600) / 60
+    let ss: i64 = sod % 60
+    let out: str = ""
+    push_pad(mut out, y, 4)
+    out.push("-")
+    push_pad(mut out, m, 2)
+    out.push("-")
+    push_pad(mut out, d, 2)
+    out.push("T")
+    push_pad(mut out, hh, 2)
+    out.push(":")
+    push_pad(mut out, mm, 2)
+    out.push(":")
+    push_pad(mut out, ss, 2)
+    out.push(".")
+    push_pad(mut out, millis, 3)
+    out.push("Z")
+    out
+}
+
+pub fn snapshot_info(snapshot: QueryIdSnapshot, cache_path: str, ttl_ms: f64, now_ms: f64) -> SnapshotInfo {
+    let fetched_at_ms: Option<i64> = bloodybird.lib.date.parse_date_ms(snapshot.fetched_at)
+    let age_ms: f64 = match fetched_at_ms {
+        .Some(ms) => {
+            let diff: f64 = now_ms - ms.to_f64()
+            if diff > 0.0 { diff } else { 0.0 }
+        },
+        .None => std.f64.INFINITY,
+    }
+    let effective_ttl: f64 = if std.f64.is_finite(snapshot.ttl_ms) { snapshot.ttl_ms } else { ttl_ms }
+    let is_fresh: bool = age_ms <= effective_ttl
+    SnapshotInfo { snapshot: snapshot.clone(), cache_path: cache_path.clone(), age_ms, is_fresh }
+}
+
+// ---------------------------------------------------------------------------
+// Pure store state machine
+// ---------------------------------------------------------------------------
+
+pub fn store_load(state: QueryIdStoreState, disk_snapshot: Option<QueryIdSnapshot>) -> QueryIdStoreState {
+    if state.memory_snapshot is .Some(_) {
+        return state.clone()
+    }
+    QueryIdStoreState {
+        cache_path: state.cache_path.clone(),
+        ttl_ms: state.ttl_ms,
+        memory_snapshot: disk_snapshot.clone(),
+        loaded: true,
+    }
+}
+
+pub fn store_snapshot_info(state: QueryIdStoreState, now_ms: f64) -> Option<SnapshotInfo> {
+    match state.memory_snapshot {
+        .Some(snapshot) => .Some(snapshot_info(snapshot, state.cache_path.clone(), state.ttl_ms, now_ms)),
+        .None => .None,
+    }
+}
+
+pub fn store_get_query_id(state: QueryIdStoreState, operation: str, now_ms: f64) -> Option<str> {
+    match store_snapshot_info(state, now_ms) {
+        .Some(info) => info.snapshot.ids.get_cloned(operation),
+        .None => .None,
+    }
+}
+
+pub fn store_should_fetch(state: QueryIdStoreState, now_ms: f64, force: bool) -> bool {
+    if force {
+        return true
+    }
+    match store_snapshot_info(state, now_ms) {
+        .Some(info) => !info.is_fresh,
+        .None => true,
+    }
+}
+
+fn bundle_label(url: str) -> str {
+    let parts: Vec<str> = url.split("/")
+    if parts.len() > 0 {
+        let last: str = parts[parts.len() - 1].clone()
+        if last.len() > 0 {
+            return last
+        }
+    }
+    url.clone()
+}
+
+pub fn store_apply_refresh(
+    state: QueryIdStoreState,
+    now_ms: f64,
+    operation_names: Vec<str>,
+    discovered: Map<str, DiscoveredOp>,
+    bundle_urls: Vec<str>,
+    pages: Vec<str>,
+) -> RefreshStep {
+    if discovered.len() == 0 {
+        return RefreshStep {
+            state: state.clone(),
+            result: store_snapshot_info(state, now_ms),
+            fetched: true,
+            wrote_cache: false,
+        }
+    }
+    let ids: Map<str, str> = Map.new()
+    for i in 0..operation_names.len() {
+        let name: str = operation_names[i].clone()
+        match discovered.get_cloned(name.clone()) {
+            .Some(entry) => ids.insert(name, entry.query_id),
+            .None => (),
+        }
+    }
+    let bundles: Vec<str> = []
+    for i in 0..bundle_urls.len() {
+        bundles.push(bundle_label(bundle_urls[i]))
+    }
+    let snapshot: QueryIdSnapshot = QueryIdSnapshot {
+        fetched_at: format_iso_ms(now_ms.to_i64()),
+        ttl_ms: state.ttl_ms,
+        ids,
+        pages: pages.clone(),
+        bundles,
+    }
+    let next_state: QueryIdStoreState = QueryIdStoreState {
+        cache_path: state.cache_path.clone(),
+        ttl_ms: state.ttl_ms,
+        memory_snapshot: .Some(snapshot.clone()),
+        loaded: true,
+    }
+    let result: Option<SnapshotInfo> = .Some(snapshot_info(snapshot, state.cache_path.clone(), state.ttl_ms, now_ms))
+    RefreshStep { state: next_state, result, fetched: true, wrote_cache: true }
+}
+
+pub fn store_clear_memory(state: QueryIdStoreState) -> QueryIdStoreState {
+    QueryIdStoreState {
+        cache_path: state.cache_path.clone(),
+        ttl_ms: state.ttl_ms,
+        memory_snapshot: .None,
+        loaded: false,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Bundle URL and operation extraction (pure scanners mirroring the TS regexes)
+// ---------------------------------------------------------------------------
+
+fn is_js_space(b: u8) -> bool {
+    b == ' ' || b == '\t' || b == '\n' || b == '\r' || b == 0x0bu8 || b == 0x0cu8
+}
+
+fn skip_ws(s: str, at: u64) -> u64 {
+    let i: u64 = at
+    while i < s.len() && is_js_space(s.byte(i)) {
+        i += 1
+    }
+    i
+}
+
+fn is_bundle_char(b: u8) -> bool {
+    (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9') || b == '.' || b == '-'
+}
+
+/// Mirrors `BUNDLE_URL_REGEX`: finds `https://abs.twimg.com/responsive-web/client-web(-legacy)?/<name>.js`.
+pub fn extract_bundle_urls(html: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let seen: Map<str, bool> = Map.new()
+    let prefix: str = "https://abs.twimg.com/responsive-web/client-web"
+    let at: u64 = 0
+    while at < html.len() {
+        let found: u64 = try {
+            html.find_from(prefix, at)?
+        } catch {
+            NotFound { .. } => break,
+        }
+        let p: u64 = found + prefix.len()
+        if p + 7 <= html.len() && html[p..p + 7] == "-legacy" {
+            p += 7
+        }
+        if p < html.len() && html.byte(p) == '/' {
+            p += 1
+            let start: u64 = p
+            while p < html.len() && is_bundle_char(html.byte(p)) {
+                p += 1
+            }
+            let run_len: u64 = p - start
+            if run_len > 3 && html[p - 3..p] == ".js" {
+                let url: str = html[found..p].clone()
+                if !seen.contains(url.clone()) {
+                    seen.insert(url.clone(), true)
+                    out.push(url)
+                }
+                at = p
+                continue
+            }
+        }
+        at = found + 1
+    }
+    out
+}
+
+pub fn is_valid_query_id(s: str) -> bool {
+    if s.len() == 0 {
+        return false
+    }
+    for i in 0..s.len() {
+        let b: u8 = s.byte(i)
+        let ok: bool = (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9') || b == '_' || b == '-'
+        if !ok {
+            return false
+        }
+    }
+    true
+}
+
+fn match_quoted(s: str, at: u64) -> Option<(str, u64)> {
+    if at >= s.len() {
+        return .None
+    }
+    let q: u8 = s.byte(at)
+    if q != '"' && q != '\'' {
+        return .None
+    }
+    let start: u64 = at + 1
+    let i: u64 = start
+    while i < s.len() {
+        let b: u8 = s.byte(i)
+        if b == '"' || b == '\'' {
+            if i == start {
+                return .None
+            }
+            return .Some((s[start..i].clone(), i + 1))
+        }
+        i += 1
+    }
+    .None
+}
+
+fn match_key_value(s: str, at: u64, key: str, allow_equals: bool) -> Option<(str, u64)> {
+    if at + key.len() > s.len() || !std.text.matches_at(s, at, key) {
+        return .None
+    }
+    let p: u64 = at + key.len()
+    p = skip_ws(s, p)
+    if p >= s.len() {
+        return .None
+    }
+    let sep: u8 = s.byte(p)
+    if sep == ':' {
+        p += 1
+    } else if allow_equals && sep == '=' {
+        p += 1
+    } else {
+        return .None
+    }
+    p = skip_ws(s, p)
+    match_quoted(s, p)
+}
+
+fn record_match(
+    operation_name: str,
+    query_id: str,
+    bundle_label: str,
+    targets: Map<str, bool>,
+    discovered: Map<str, DiscoveredOp>,
+) -> Map<str, DiscoveredOp> {
+    if operation_name.len() == 0 || query_id.len() == 0 {
+        return discovered.clone()
+    }
+    if !targets.contains(operation_name.clone()) {
+        return discovered.clone()
+    }
+    if !is_valid_query_id(query_id) {
+        return discovered.clone()
+    }
+    if discovered.contains(operation_name.clone()) {
+        return discovered.clone()
+    }
+    let out: Map<str, DiscoveredOp> = discovered.clone()
+    out.insert(operation_name.clone(), DiscoveredOp { query_id: query_id.clone(), bundle: bundle_label.clone() })
+    out
+}
+
+fn scan_pattern1(s: str, bundle_label: str, targets: Map<str, bool>, discovered: Map<str, DiscoveredOp>) -> Map<str, DiscoveredOp> {
+    let d: Map<str, DiscoveredOp> = discovered.clone()
+    let prefix: str = "e.exports={"
+    let at: u64 = 0
+    while at < s.len() && d.len() < targets.len() {
+        let found: u64 = try {
+            s.find_from(prefix, at)?
+        } catch {
+            NotFound { .. } => break,
+        }
+        let p: u64 = found + prefix.len()
+        match match_key_value(s, p, "queryId", false) {
+            .Some((qid, after_qid)) => {
+                let q: u64 = skip_ws(s, after_qid)
+                if q < s.len() && s.byte(q) == ',' {
+                    q = skip_ws(s, q + 1)
+                    match match_key_value(s, q, "operationName", false) {
+                        .Some((op, end)) => {
+                            d = record_match(op, qid, bundle_label, targets, d)
+                            at = end
+                            continue
+                        },
+                        .None => (),
+                    }
+                }
+            },
+            .None => (),
+        }
+        at = found + 1
+    }
+    d
+}
+
+fn scan_pattern2(s: str, bundle_label: str, targets: Map<str, bool>, discovered: Map<str, DiscoveredOp>) -> Map<str, DiscoveredOp> {
+    let d: Map<str, DiscoveredOp> = discovered.clone()
+    let prefix: str = "e.exports={"
+    let at: u64 = 0
+    while at < s.len() && d.len() < targets.len() {
+        let found: u64 = try {
+            s.find_from(prefix, at)?
+        } catch {
+            NotFound { .. } => break,
+        }
+        let p: u64 = found + prefix.len()
+        match match_key_value(s, p, "operationName", false) {
+            .Some((op, after_op)) => {
+                let q: u64 = skip_ws(s, after_op)
+                if q < s.len() && s.byte(q) == ',' {
+                    q = skip_ws(s, q + 1)
+                    match match_key_value(s, q, "queryId", false) {
+                        .Some((qid, end)) => {
+                            d = record_match(op, qid, bundle_label, targets, d)
+                            at = end
+                            continue
+                        },
+                        .None => (),
+                    }
+                }
+            },
+            .None => (),
+        }
+        at = found + 1
+    }
+    d
+}
+
+fn find_key_value_within(
+    s: str,
+    from: u64,
+    limit: u64,
+    key: str,
+) -> Option<(str, u64)> {
+    let at: u64 = from
+    while at < limit && at < s.len() {
+        let found: u64 = try {
+            s.find_from(key, at)?
+        } catch {
+            NotFound { .. } => return .None,
+        }
+        if found >= limit {
+            return .None
+        }
+        match match_key_value(s, found, key, true) {
+            .Some((value, end)) => return .Some((value, end)),
+            .None => at = found + 1,
+        }
+    }
+    .None
+}
+
+fn scan_pattern3(s: str, bundle_label: str, targets: Map<str, bool>, discovered: Map<str, DiscoveredOp>) -> Map<str, DiscoveredOp> {
+    let d: Map<str, DiscoveredOp> = discovered.clone()
+    let at: u64 = 0
+    while at < s.len() && d.len() < targets.len() {
+        let found: u64 = try {
+            s.find_from("operationName", at)?
+        } catch {
+            NotFound { .. } => break,
+        }
+        match match_key_value(s, found, "operationName", true) {
+            .Some((op, after_op)) => {
+                let limit: u64 = if after_op + 4000 < s.len() { after_op + 4000 } else { s.len() }
+                match find_key_value_within(s, after_op, limit, "queryId") {
+                    .Some((qid, end)) => {
+                        d = record_match(op, qid, bundle_label, targets, d)
+                        at = end
+                        continue
+                    },
+                    .None => (),
+                }
+            },
+            .None => (),
+        }
+        at = found + 1
+    }
+    d
+}
+
+fn scan_pattern4(s: str, bundle_label: str, targets: Map<str, bool>, discovered: Map<str, DiscoveredOp>) -> Map<str, DiscoveredOp> {
+    let d: Map<str, DiscoveredOp> = discovered.clone()
+    let at: u64 = 0
+    while at < s.len() && d.len() < targets.len() {
+        let found: u64 = try {
+            s.find_from("queryId", at)?
+        } catch {
+            NotFound { .. } => break,
+        }
+        match match_key_value(s, found, "queryId", true) {
+            .Some((qid, after_qid)) => {
+                let limit: u64 = if after_qid + 4000 < s.len() { after_qid + 4000 } else { s.len() }
+                match find_key_value_within(s, after_qid, limit, "operationName") {
+                    .Some((op, end)) => {
+                        d = record_match(op, qid, bundle_label, targets, d)
+                        at = end
+                        continue
+                    },
+                    .None => (),
+                }
+            },
+            .None => (),
+        }
+        at = found + 1
+    }
+    d
+}
+
+/// Extracts target operations from one bundle using the four TS patterns in order.
+pub fn extract_operations(
+    bundle_contents: str,
+    bundle_label: str,
+    targets: Map<str, bool>,
+    discovered: Map<str, DiscoveredOp>,
+) -> Map<str, DiscoveredOp> {
+    let d1: Map<str, DiscoveredOp> = scan_pattern1(bundle_contents, bundle_label.clone(), targets.clone(), discovered)
+    if d1.len() >= targets.len() {
+        return d1
+    }
+    let d2: Map<str, DiscoveredOp> = scan_pattern2(bundle_contents, bundle_label.clone(), targets.clone(), d1)
+    if d2.len() >= targets.len() {
+        return d2
+    }
+    let d3: Map<str, DiscoveredOp> = scan_pattern3(bundle_contents, bundle_label.clone(), targets.clone(), d2)
+    if d3.len() >= targets.len() {
+        return d3
+    }
+    scan_pattern4(bundle_contents, bundle_label, targets, d3)
+}
+
+// ---------------------------------------------------------------------------
+// Effectful store over Transport + Fs + Clock
+// ---------------------------------------------------------------------------
+
+fn transport_error_message(err: bloodybird.lib.transport.TransportError) -> str {
+    match err {
+        bloodybird.lib.transport.TransportError.Network { message } => message.clone(),
+        bloodybird.lib.transport.TransportError.Timeout { message } => message.clone(),
+        bloodybird.lib.transport.TransportError.InvalidRequest { message } => message.clone(),
+    }
+}
+
+fn fetch_text(url: str) -> Result<str, str> needs { bloodybird.lib.transport.Transport } {
+    let req: bloodybird.lib.transport.TransportRequest = bloodybird.lib.transport.TransportRequest {
+        method: "GET",
+        url: url.clone(),
+        headers: discovery_headers(),
+        body: bloodybird.lib.transport.TransportBody.Empty,
+        timeout_ms: .None,
+    }
+    let resp: bloodybird.lib.transport.TransportResponse = try {
+        bloodybird.lib.transport.Transport.send(req)?
+    } catch {
+        err => return .Err(transport_error_message(err)),
+    }
+    if resp.status < 200 || resp.status >= 300 {
+        let body: str = if resp.body.len() > 120 { resp.body[0..120].clone() } else { resp.body.clone() }
+        return .Err("HTTP ${resp.status} for ${url}: ${body}")
+    }
+    .Ok(resp.body)
+}
+
+fn discover_bundles() -> Result<Vec<str>, str> needs { bloodybird.lib.transport.Transport } {
+    let bundles: Vec<str> = []
+    let seen: Map<str, bool> = Map.new()
+    let pages: Vec<str> = discovery_pages()
+    for i in 0..pages.len() {
+        match fetch_text(pages[i].clone()) {
+            .Ok(html) => {
+                let found: Vec<str> = extract_bundle_urls(html)
+                for j in 0..found.len() {
+                    if !seen.contains(found[j].clone()) {
+                        seen.insert(found[j].clone(), true)
+                        bundles.push(found[j].clone())
+                    }
+                }
+            },
+            .Err(_) => (),
+        }
+    }
+    if bundles.len() == 0 {
+        return .Err("No client bundles discovered; x.com layout may have changed.")
+    }
+    .Ok(bundles)
+}
+
+fn fetch_and_extract(
+    bundle_urls: Vec<str>,
+    targets: Map<str, bool>,
+) -> Map<str, DiscoveredOp> needs { bloodybird.lib.transport.Transport } {
+    let discovered: Map<str, DiscoveredOp> = Map.new()
+    for i in 0..bundle_urls.len() {
+        if discovered.len() >= targets.len() {
+            break
+        }
+        let url: str = bundle_urls[i].clone()
+        let label: str = bundle_label(url.clone())
+        match fetch_text(url) {
+            .Ok(js) => {
+                discovered = extract_operations(js, label, targets, discovered)
+            },
+            .Err(_) => (),
+        }
+    }
+    discovered
+}
+
+fn current_ms() -> f64 needs { std.sys.Clock } {
+    (std.time.wall_ns() / 1_000_000).to_f64()
+}
+
+fn read_snapshot_from_disk(cache_path: str) -> Option<QueryIdSnapshot> needs { std.sys.Fs } {
+    let text: str = try {
+        let exists: bool = std.sys.Fs.exists(cache_path)?
+        if !exists {
+            return .None
+        }
+        std.sys.Fs.read_text(cache_path)?
+    } catch {
+        std.sys.IoError { .. } => return .None,
+        std.Malformed { .. } => return .None,
+    }
+    parse_snapshot(text)
+}
+
+fn write_snapshot_to_disk(cache_path: str, snapshot: QueryIdSnapshot) -> Result<(), str> needs { std.sys.Fs } {
+    let dir: str = try {
+        std.path.parent(cache_path)?
+    } catch {
+        NotFound { .. } => ".",
+    }
+    try {
+        std.sys.Fs.make_dir_all(dir)?
+    } catch {
+        std.sys.IoError { .. } => return .Err("Failed to create query ID cache directory"),
+    }
+    let text: str = snapshot_to_json(snapshot)
+    try {
+        std.sys.Fs.write(cache_path, std.bytes.of_str(text))?
+    } catch {
+        std.sys.IoError { .. } => return .Err("Failed to write query ID cache"),
+    }
+    .Ok(())
+}
+
+/// Effectful query-ID store. State transitions live in the pure `store_*` functions above.
+@derive(Eq)
+pub struct QueryIdStore {
+    pub cache_path: str
+    pub ttl_ms: f64
+    pub state: QueryIdStoreState
+}
+
+pub fn QueryIdStore.new(cache_path: str, ttl_ms: f64) -> QueryIdStore {
+    QueryIdStore {
+        cache_path: cache_path.clone(),
+        ttl_ms,
+        state: QueryIdStoreState.new(cache_path, ttl_ms),
+    }
+}
+
+pub fn QueryIdStore.get_snapshot_info(mut store: QueryIdStore) -> Option<SnapshotInfo> needs { std.sys.Fs, std.sys.Clock } {
+    if !store.state.loaded {
+        let disk: Option<QueryIdSnapshot> = read_snapshot_from_disk(store.cache_path.clone())
+        store.state = store_load(store.state.clone(), disk)
+    }
+    store_snapshot_info(store.state.clone(), current_ms())
+}
+
+pub fn QueryIdStore.get_query_id(mut store: QueryIdStore, operation: str) -> Option<str> needs { std.sys.Fs, std.sys.Clock } {
+    match QueryIdStore.get_snapshot_info(mut store) {
+        .Some(info) => info.snapshot.ids.get_cloned(operation),
+        .None => .None,
+    }
+}
+
+pub fn QueryIdStore.refresh(
+    mut store: QueryIdStore,
+    operation_names: Vec<str>,
+    force: bool,
+) -> Result<Option<SnapshotInfo>, QueryIdError> needs { std.sys.Fs, std.sys.Clock, bloodybird.lib.transport.Transport } {
+    let current: Option<SnapshotInfo> = QueryIdStore.get_snapshot_info(mut store)
+    if !force {
+        match current.clone() {
+            .Some(info) => {
+                if info.is_fresh {
+                    return .Ok(.Some(info))
+                }
+            },
+            .None => (),
+        }
+    }
+    let bundle_urls: Vec<str> = match discover_bundles() {
+        .Ok(urls) => urls,
+        .Err(e) => return .Err(QueryIdError.Message { message: e }),
+    }
+    let targets: Map<str, bool> = Map.new()
+    for i in 0..operation_names.len() {
+        targets.insert(operation_names[i].clone(), true)
+    }
+    let discovered: Map<str, DiscoveredOp> = fetch_and_extract(bundle_urls.clone(), targets)
+    let now_ms: f64 = current_ms()
+    let step: RefreshStep = store_apply_refresh(
+        store.state.clone(),
+        now_ms,
+        operation_names,
+        discovered,
+        bundle_urls,
+        discovery_pages(),
+    )
+    if step.wrote_cache {
+        match step.state.memory_snapshot.clone() {
+            .Some(snapshot) => {
+                match write_snapshot_to_disk(store.cache_path.clone(), snapshot) {
+                    .Ok(_) => (),
+                    .Err(e) => return .Err(QueryIdError.Message { message: e }),
+                }
+            },
+            .None => (),
+        }
+    }
+    store.state = step.state
+    .Ok(step.result)
+}
+
+pub fn QueryIdStore.clear_memory(mut store: QueryIdStore) {
+    store.state = store_clear_memory(store.state.clone())
+}
+
+/// Creates a store with the default cache path resolved from env/home/cwd.
+pub fn create_store(env: Map<str, str>, home: str, cwd: str, ttl_ms: f64) -> QueryIdStore {
+    QueryIdStore.new(resolve_default_cache_path(env, home, cwd), ttl_ms)
+}

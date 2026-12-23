@@ -1,0 +1,135 @@
+namespace bloodybird.lib.twitter_client_constants
+
+pub const TWITTER_API_BASE: str = "https://x.com/i/api/graphql"
+pub const TWITTER_GRAPHQL_POST_URL: str = "https://x.com/i/api/graphql"
+pub const TWITTER_UPLOAD_URL: str = "https://upload.twitter.com/i/media/upload.json"
+pub const TWITTER_MEDIA_METADATA_URL: str = "https://x.com/i/api/1.1/media/metadata/create.json"
+pub const TWITTER_STATUS_UPDATE_URL: str = "https://x.com/i/api/1.1/statuses/update.json"
+
+fn find_after(html: str, needle: str) -> Option<u64> {
+    try {
+        .Some(html.find(needle)? + needle.len())
+    } catch {
+        NotFound { .. } => .None,
+    }
+}
+
+/// Mirrors `SETTINGS_SCREEN_NAME_REGEX`: `"screen_name":"([^"]+)"`.
+pub fn extract_screen_name(html: str) -> Option<str> {
+    let start: u64 = match find_after(html, "\"screen_name\":\"") { .Some(v) => v, .None => return .None }
+    let end: u64 = start
+    while end < html.len() && html.byte(end) != '"' {
+        end += 1
+    }
+    if end == start || end >= html.len() {
+        return .None
+    }
+    .Some(html[start..end].clone())
+}
+
+fn is_ws(b: u8) -> bool {
+    b == ' ' || b == '\t' || b == '\n' || b == '\r' || b == 0x0bu8 || b == 0x0cu8
+}
+
+/// Mirrors `SETTINGS_USER_ID_REGEX`: `"user_id"\s*:\s*"(\d+)"`.
+pub fn extract_user_id(html: str) -> Option<str> {
+    let p: u64 = match find_after(html, "\"user_id\"") { .Some(v) => v, .None => return .None }
+    while p < html.len() && is_ws(html.byte(p)) { p += 1 }
+    if p >= html.len() || html.byte(p) != ':' { return .None }
+    p += 1
+    while p < html.len() && is_ws(html.byte(p)) { p += 1 }
+    if p >= html.len() || html.byte(p) != '"' { return .None }
+    p += 1
+    let start: u64 = p
+    while p < html.len() && html.byte(p) >= '0' && html.byte(p) <= '9' { p += 1 }
+    if p == start || p >= html.len() || html.byte(p) != '"' { return .None }
+    .Some(html[start..p].clone())
+}
+
+/// Mirrors `SETTINGS_NAME_REGEX`: `"name":"([^"\\]*(?:\\.[^"\\]*)*)"` (raw capture).
+pub fn extract_name_raw(html: str) -> Option<str> {
+    let start: u64 = match find_after(html, "\"name\":\"") { .Some(v) => v, .None => return .None }
+    let p: u64 = start
+    while p < html.len() {
+        let b: u8 = html.byte(p)
+        if b == '\\' {
+            if p + 1 >= html.len() {
+                return .None
+            }
+            p += 2
+        } else if b == '"' {
+            return .Some(html[start..p].clone())
+        } else {
+            p += 1
+        }
+    }
+    .None
+}
+
+/// Mirrors `nameMatch?.[1]?.replace(/\\"/g, '"')`.
+pub fn extract_settings_name(html: str) -> Option<str> {
+    match extract_name_raw(html) {
+        .Some(raw) => .Some(raw.replace("\\\"", "\"")),
+        .None => .None,
+    }
+}
+
+/// Mirrors `FALLBACK_QUERY_IDS` from src/lib/twitter-client-constants.ts.
+pub fn fallback_query_ids() -> Map<str, str> {
+    let m: Map<str, str> = Map.new()
+    m.insert("CreateTweet", "TAJw1rBsjAtdNgTdlo2oeg")
+    m.insert("CreateRetweet", "ojPdsZsimiJrUGLR1sjUtA")
+    m.insert("DeleteRetweet", "iQtK4dl5hBmXewYZuEOKVw")
+    m.insert("CreateFriendship", "8h9JVdV8dlSyqyRDJEPCsA")
+    m.insert("DestroyFriendship", "ppXWuagMNXgvzx6WoXBW0Q")
+    m.insert("FavoriteTweet", "lI07N6Otwv1PhnEgXILM7A")
+    m.insert("UnfavoriteTweet", "ZYKSe-w7KEslx3JhSIk5LA")
+    m.insert("CreateBookmark", "aoDbu3RHznuiSkQ9aNM67Q")
+    m.insert("DeleteBookmark", "Wlmlj2-xzyS1GN3a6cj-mQ")
+    m.insert("TweetDetail", "97JF30KziU00483E_8elBA")
+    m.insert("SearchTimeline", "M1jEez78PEfVfbQLvlWMvQ")
+    m.insert("UserArticlesTweets", "8zBy9h4L90aDL02RsBcCFg")
+    m.insert("UserTweets", "Wms1GvIiHXAPBaCr9KblaA")
+    m.insert("Bookmarks", "RV1g3b8n_SGOHwkqKYSCFw")
+    m.insert("Following", "BEkNpEt5pNETESoqMsTEGA")
+    m.insert("Followers", "kuFUYP9eV1FPoEy4N-pi7w")
+    m.insert("Likes", "JR2gceKucIKcVNB_9JkhsA")
+    m.insert("BookmarkFolderTimeline", "KJIQpsvxrTfRIlbaRIySHQ")
+    m.insert("ListOwnerships", "wQcOSjSQ8NtgxIwvYl1lMg")
+    m.insert("ListMemberships", "BlEXXdARdSeL_0KyKHHvvg")
+    m.insert("ListLatestTweetsTimeline", "2TemLyqrMpTeAmysdbnVqw")
+    m.insert("ListByRestId", "wXzyA5vM_aVkBL9G8Vp3kw")
+    m.insert("HomeTimeline", "edseUwk9sP5Phz__9TIRnA")
+    m.insert("HomeLatestTimeline", "iOEZpOdfekFsxSlPQCQtPg")
+    m.insert("ExploreSidebar", "lpSN4M6qpimkF4nRFPE3nQ")
+    m.insert("ExplorePage", "kheAINB_4pzRDqkzG3K-ng")
+    m.insert("GenericTimelineById", "uGSr7alSjR9v6QJAIaqSKQ")
+    m.insert("TrendHistory", "Sj4T-jSB9pr0Mxtsc1UKZQ")
+    m.insert("AboutAccountQuery", "zs_jFPFT78rBpXv9Z3U2YQ")
+    m
+}
+
+/// Mirrors `QUERY_IDS`: fallback IDs overlaid with the baked query-ids.json values.
+pub fn query_ids() -> Map<str, str> {
+    let m: Map<str, str> = fallback_query_ids()
+    let baked: Map<str, str> = bloodybird.data.query_ids.default_query_ids()
+    let entries: Vec<(str, str)> = baked.entries()
+    for i in 0..entries.len() {
+        m.insert(entries[i].0.clone(), entries[i].1.clone())
+    }
+    m
+}
+
+pub fn query_id(operation: str) -> Option<str> {
+    query_ids().get_cloned(operation)
+}
+
+/// Mirrors `TARGET_QUERY_ID_OPERATIONS`: keys of `FALLBACK_QUERY_IDS` in source order.
+pub fn target_query_id_operations() -> Vec<str> {
+    let out: Vec<str> = []
+    let m: Map<str, str> = fallback_query_ids()
+    for k in m.keys_view() {
+        out.push(k.clone())
+    }
+    out
+}

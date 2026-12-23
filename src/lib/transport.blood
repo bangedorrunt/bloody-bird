@@ -1,0 +1,263 @@
+namespace bloodybird.lib.transport
+
+/// One part of a `multipart/form-data` body.
+@derive(Eq)
+pub struct MultipartPart {
+    pub name: str
+    pub filename: Option<str> = .None
+    pub content_type: Option<str> = .None
+    pub data: Vec<u8> = []
+}
+
+/// A `multipart/form-data` body with an explicit boundary.
+@derive(Eq)
+pub struct MultipartForm {
+    pub boundary: str
+    pub parts: Vec<MultipartPart> = []
+}
+
+pub fn MultipartForm.new(boundary: str) -> MultipartForm {
+    MultipartForm { boundary: boundary.clone(), parts: [] }
+}
+
+pub fn MultipartForm.with_part(move form: MultipartForm, move part: MultipartPart) -> MultipartForm {
+    let MultipartForm { boundary, parts } = move form
+    parts.push(move part)
+    MultipartForm { boundary, parts }
+}
+
+pub fn multipart_content_type(boundary: str) -> str {
+    "multipart/form-data; boundary=${boundary}"
+}
+
+/// Encodes a multipart form into its wire bytes (CRLF line endings, closing boundary).
+pub fn encode_multipart(form: MultipartForm) -> Vec<u8> {
+    let out: std.bytes.Bytes = std.bytes.Bytes.new()
+    for i in 0..form.parts.len() {
+        let part = form.parts[i]
+        out.push_str("--")
+        out.push_str(form.boundary)
+        out.push_str("\r\n")
+        out.push_str("Content-Disposition: form-data; name=\"")
+        out.push_str(part.name)
+        out.push_str("\"")
+        match part.filename {
+            .Some(name) => {
+                out.push_str("; filename=\"")
+                out.push_str(name)
+                out.push_str("\"")
+            },
+            .None => (),
+        }
+        out.push_str("\r\n")
+        match part.content_type {
+            .Some(ct) => {
+                out.push_str("Content-Type: ")
+                out.push_str(ct)
+                out.push_str("\r\n")
+            },
+            .None => (),
+        }
+        out.push_str("\r\n")
+        out.push_bytes(part.data.view_of())
+        out.push_str("\r\n")
+    }
+    out.push_str("--")
+    out.push_str(form.boundary)
+    out.push_str("--\r\n")
+    std.bytes.Bytes.into_vec(move out)
+}
+
+/// Request body variants understood by the transport seam.
+@derive(Eq)
+pub enum TransportBody {
+    Empty
+    Json(str)
+    Text(str)
+    Bytes(Vec<u8>)
+    Multipart(MultipartForm)
+}
+
+/// One HTTP request handed to a `Transport`.
+@derive(Eq)
+pub struct TransportRequest {
+    pub method: str
+    pub url: str
+    pub headers: Vec<(str, str)> = []
+    pub body: TransportBody = TransportBody.Empty
+    pub timeout_ms: Option<u64> = .None
+}
+
+/// One HTTP response returned by a `Transport`.
+@derive(Eq)
+pub struct TransportResponse {
+    pub status: u16
+    pub headers: Vec<(str, str)> = []
+    pub body: str = ""
+}
+
+pub fn TransportResponse.header(resp: TransportResponse, name: str) -> Option<str> {
+    for i in 0..resp.headers.len() {
+        if std.text.eq_ignore_ascii_case(resp.headers[i].0, name) {
+            return .Some(resp.headers[i].1.clone())
+        }
+    }
+    .None
+}
+
+/// Transport-level failures (HTTP statuses are returned as responses, not errors).
+@derive(Eq)
+pub enum TransportError {
+    Network { message: str }
+    Timeout { message: str }
+    InvalidRequest { message: str }
+}
+
+/// Injectable HTTP transport seam. Tests provide `Transport.Fake`; production provides
+/// `Transport.Live` over `pkg/http` (`http.Client`).
+pub service Transport {
+    fn send(req: TransportRequest) -> TransportResponse fails { TransportError };
+}
+
+/// Scripted reply for `Transport.Fake`.
+@derive(Eq)
+pub enum FakeReply {
+    Ok { response: TransportResponse }
+    Err { error: TransportError }
+}
+
+/// Mutable state shared by `Transport.Fake` and the test that inspects recorded requests.
+pub struct FakeState {
+    pub replies: Vec<FakeReply> = []
+    pub index: u64 = 0
+    pub requests: Vec<TransportRequest> = []
+}
+
+pub fn FakeState.new(move replies: Vec<FakeReply>) -> FakeState {
+    FakeState { replies, index: 0, requests: [] }
+}
+
+/// Deterministic fake transport: replies are consumed in order and every request is recorded.
+pub layer Transport.Fake(move state: std.sync.Shared<std.sync.Mutex<FakeState>>): Transport {
+    fn send(req: TransportRequest) -> TransportResponse fails { TransportError } {
+        std.sync.Shared.with_mutex<FakeState, TransportResponse>(state, { mut st: FakeState =>
+            st.requests.push(req.clone())
+            if st.index >= st.replies.len() {
+                fail TransportError.Network { message: "fake transport: no scripted reply" }
+            }
+            let reply = st.replies[st.index].clone()
+            st.index += 1
+            match reply {
+                FakeReply.Ok { response } => response,
+                FakeReply.Err { error } => fail error,
+            }
+        })
+    }
+}
+
+fn http_method_of(method: str) -> http.Method {
+    let upper: str = std.text.ascii_upper_str(method)
+    if upper == "GET" {
+        http.Method.Get
+    } else if upper == "POST" {
+        http.Method.Post
+    } else if upper == "PUT" {
+        http.Method.Put
+    } else if upper == "PATCH" {
+        http.Method.Patch
+    } else if upper == "DELETE" {
+        http.Method.Delete
+    } else if upper == "HEAD" {
+        http.Method.Head
+    } else if upper == "OPTIONS" {
+        http.Method.Options
+    } else {
+        http.Method.Post
+    }
+}
+
+fn client_timeout_for(timeout_ms: Option<u64>) -> http.ClientTimeout {
+    match timeout_ms {
+        .Some(ms) => {
+            if ms > 0 {
+                http.ClientTimeout { connect_ms: ms, headers_ms: ms, total_ms: ms, idle_ms: ms }
+            } else {
+                http.ClientTimeout.default()
+            }
+        },
+        .None => http.ClientTimeout.default(),
+    }
+}
+
+fn map_client_error(err: http.ClientError) -> TransportError {
+    match err {
+        http.ClientError.Request { kind, .. } => match kind {
+            http.RequestError.Timeout { .. } => TransportError.Timeout { message: http.ClientError.describe(err) },
+            http.RequestError.InvalidUrl { .. } | http.RequestError.InvalidHeader { .. } =>
+                TransportError.InvalidRequest { message: http.ClientError.describe(err) },
+            _ => TransportError.Network { message: http.ClientError.describe(err) },
+        },
+        http.ClientError.Response { status, .. } =>
+            TransportError.Network { message: "HTTP ${status}: ${http.ClientError.describe(err)}" },
+    }
+}
+
+/// Live transport over `pkg/http`'s `http.Client`. Supports JSON/text/bytes/multipart bodies,
+/// per-request timeouts, and returns status/headers/body without failing on non-2xx statuses.
+pub layer Transport.Live: Transport needs { http.Client } {
+    fn send(req: TransportRequest) -> TransportResponse fails { TransportError } {
+        let hreq: http.ClientRequest = http.ClientRequest.new(http_method_of(req.method), req.url.clone())
+        for i in 0..req.headers.len() {
+            try {
+                hreq = hreq.with_header(req.headers[i].0, req.headers[i].1)?
+            } catch {
+                _ => fail TransportError.InvalidRequest { message: "invalid request header" },
+            }
+        }
+        let has_content_type: bool = false
+        for i in 0..req.headers.len() {
+            if std.text.eq_ignore_ascii_case(req.headers[i].0, "content-type") {
+                has_content_type = true
+            }
+        }
+        let body: TransportBody = req.body.clone()
+        match move body {
+            TransportBody.Empty => (),
+            TransportBody.Json(data) => {
+                hreq = hreq.with_json_body(data)
+            },
+            TransportBody.Text(data) => {
+                hreq = hreq.with_text_body(data)
+            },
+            TransportBody.Bytes(data) => {
+                hreq = hreq.with_bytes_body(move data)
+            },
+            TransportBody.Multipart(form) => {
+                let boundary: str = form.boundary.clone()
+                let bytes: Vec<u8> = encode_multipart(form)
+                hreq = hreq.with_bytes_body(move bytes)
+                if !has_content_type {
+                    try {
+                        hreq = hreq.with_header("Content-Type", multipart_content_type(boundary))?
+                    } catch {
+                        _ => fail TransportError.InvalidRequest { message: "invalid multipart content-type" },
+                    }
+                }
+            },
+        }
+        hreq = hreq.with_timeout(client_timeout_for(req.timeout_ms))
+        let resp: http.ClientResponse = try {
+            http.Client.execute(hreq)?
+        } catch {
+            err => fail map_client_error(err),
+        }
+        let entries: [http.ClientHeader] = resp.headers.entries()
+        let headers: Vec<(str, str)> = []
+        for i in 0..entries.len() {
+            let value: str = std.text.from_utf8_lossy(entries[i].value.view_of())
+            headers.push((entries[i].name.clone(), value))
+        }
+        let body: str = std.text.from_utf8_lossy(resp.bytes())
+        TransportResponse { status: resp.status, headers, body }
+    }
+}

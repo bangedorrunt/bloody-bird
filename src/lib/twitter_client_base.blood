@@ -1,0 +1,607 @@
+namespace bloodybird.lib.twitter_client_base
+
+// ---------------------------------------------------------------------------
+// JSON helpers
+// ---------------------------------------------------------------------------
+
+pub fn json_escape(s: str) -> str {
+    let out: std.bytes.Bytes = std.bytes.Bytes.new()
+    for i in 0..s.len() {
+        let b: u8 = s.byte(i)
+        if b == '"' {
+            out.push_str("\\\"")
+        } else if b == '\\' {
+            out.push_str("\\\\")
+        } else if b == '\n' {
+            out.push_str("\\n")
+        } else if b == '\r' {
+            out.push_str("\\r")
+        } else if b == '\t' {
+            out.push_str("\\t")
+        } else if b < 0x20u8 {
+            out.push_str("\\u00")
+            out.push_byte(std.enc.hex_digit_lower((b >> 4).to_u64()))
+            out.push_byte(std.enc.hex_digit_lower((b & 0x0fu8).to_u64()))
+        } else {
+            out.push_byte(b)
+        }
+    }
+    std.bytes.Bytes.into_vec(move out).to_str() ?? ""
+}
+
+pub fn json_string(s: str) -> str {
+    "\"${json_escape(s)}\""
+}
+
+/// Serializes a `Map<str, bool>` as a JSON object preserving insertion order.
+pub fn bool_map_to_json(m: Map<str, bool>) -> str {
+    let out: std.bytes.Bytes = std.bytes.Bytes.new()
+    out.push_str("{")
+    let entries: Vec<(str, bool)> = m.entries()
+    for i in 0..entries.len() {
+        if i > 0 {
+            out.push_str(",")
+        }
+        out.push_str(json_string(entries[i].0.clone()))
+        out.push_str(":")
+        if entries[i].1 {
+            out.push_str("true")
+        } else {
+            out.push_str("false")
+        }
+    }
+    out.push_str("}")
+    std.bytes.Bytes.into_vec(move out).to_str() ?? ""
+}
+
+// ---------------------------------------------------------------------------
+// Client state
+// ---------------------------------------------------------------------------
+
+/// Mirrors `TwitterClientBase` state from twitter-client-base.ts.
+@derive(Eq)
+pub struct TwitterClient {
+    pub auth_token: str
+    pub ct0: str
+    pub cookie_header: str
+    pub user_agent: str
+    pub timeout_ms: Option<u64> = .None
+    pub quote_depth: i64 = 1
+    pub client_uuid: str
+    pub client_device_id: str
+    pub client_user_id: Option<str> = .None
+    pub query_ids: bloodybird.lib.runtime_query_ids.QueryIdStore
+    pub feature_overrides: bloodybird.data.features.FeatureOverrides
+}
+
+pub const DEFAULT_USER_AGENT: str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+pub const BEARER_TOKEN: str = "AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7ttfk8LF81IUq16cHjhLTvJu4FA33AGWWjCpTnA"
+
+fn non_empty(value: Option<str>) -> Option<str> {
+    match value {
+        .Some(s) => {
+            if s.len() > 0 { .Some(s.clone()) } else { .None }
+        },
+        .None => .None,
+    }
+}
+
+/// Pure constructor with explicit UUIDs (used by tests and verify models).
+pub fn new_with_ids(
+    options: bloodybird.lib.twitter_client_types.TwitterClientOptions,
+    query_ids: bloodybird.lib.runtime_query_ids.QueryIdStore,
+    feature_overrides: bloodybird.data.features.FeatureOverrides,
+    client_uuid: str,
+    client_device_id: str,
+) -> Result<TwitterClient, str> {
+    let auth_token: str = match non_empty(options.cookies.auth_token) {
+        .Some(v) => v,
+        .None => return .Err("Both authToken and ct0 cookies are required"),
+    }
+    let ct0: str = match non_empty(options.cookies.ct0) {
+        .Some(v) => v,
+        .None => return .Err("Both authToken and ct0 cookies are required"),
+    }
+    let cookie_header: str = match non_empty(options.cookies.cookie_header) {
+        .Some(v) => v,
+        .None => bloodybird.lib.cookies.cookie_header(auth_token.clone(), ct0.clone()),
+    }
+    let user_agent: str = match non_empty(options.user_agent) {
+        .Some(v) => v,
+        .None => DEFAULT_USER_AGENT.clone(),
+    }
+    let timeout_ms: Option<u64> = match options.timeout_ms {
+        .Some(ms) => {
+            if ms > 0 { .Some(ms) } else { .None }
+        },
+        .None => .None,
+    }
+    .Ok(TwitterClient {
+        auth_token,
+        ct0,
+        cookie_header,
+        user_agent,
+        timeout_ms,
+        quote_depth: bloodybird.lib.twitter_client_utils.normalize_quote_depth(options.quote_depth),
+        client_uuid: client_uuid.clone(),
+        client_device_id: client_device_id.clone(),
+        client_user_id: .None,
+        query_ids: query_ids.clone(),
+        feature_overrides: feature_overrides.clone(),
+    })
+}
+
+/// Mirrors the TypeScript constructor: validates cookies, fills defaults, mints two v4 UUIDs.
+pub fn new(
+    options: bloodybird.lib.twitter_client_types.TwitterClientOptions,
+    query_ids: bloodybird.lib.runtime_query_ids.QueryIdStore,
+    feature_overrides: bloodybird.data.features.FeatureOverrides,
+) -> Result<TwitterClient, str> needs { std.sys.Random } {
+    let uuid: str = try {
+        std.Uuid.text(std.Uuid.v4())?
+    } catch {
+        _ => return .Err("Failed to generate client UUID"),
+    }
+    let device_id: str = try {
+        std.Uuid.text(std.Uuid.v4())?
+    } catch {
+        _ => return .Err("Failed to generate client device ID"),
+    }
+    new_with_ids(options, query_ids, feature_overrides, uuid, device_id)
+}
+
+// ---------------------------------------------------------------------------
+// Headers and transaction IDs
+// ---------------------------------------------------------------------------
+
+pub fn create_transaction_id() -> str needs { std.sys.Random } {
+    let bytes: Vec<u8> = try {
+        std.sys.Random.bytes(16)?
+    } catch {
+        std.os.Errno { .. } => [],
+    }
+    std.enc.hex_str(bytes.view_of())
+}
+
+/// Pure header builder with an explicit transaction ID.
+pub fn base_headers(client: TwitterClient, transaction_id: str) -> Vec<(str, str)> {
+    let headers: Vec<(str, str)> = [
+        ("accept", "*/*"),
+        ("accept-language", "en-US,en;q=0.9"),
+        ("authorization", "Bearer ${BEARER_TOKEN}"),
+        ("x-csrf-token", client.ct0.clone()),
+        ("x-twitter-auth-type", "OAuth2Session"),
+        ("x-twitter-active-user", "yes"),
+        ("x-twitter-client-language", "en"),
+        ("x-client-uuid", client.client_uuid.clone()),
+        ("x-twitter-client-deviceid", client.client_device_id.clone()),
+        ("x-client-transaction-id", transaction_id.clone()),
+        ("cookie", client.cookie_header.clone()),
+        ("user-agent", client.user_agent.clone()),
+        ("origin", "https://x.com"),
+        ("referer", "https://x.com/"),
+    ]
+    match client.client_user_id {
+        .Some(id) => {
+            if id.len() > 0 {
+                headers.push(("x-twitter-client-user-id", id.clone()))
+            }
+        },
+        .None => (),
+    }
+    headers
+}
+
+pub fn get_base_headers(client: TwitterClient) -> Vec<(str, str)> needs { std.sys.Random } {
+    base_headers(client, create_transaction_id())
+}
+
+pub fn get_headers(client: TwitterClient) -> Vec<(str, str)> needs { std.sys.Random } {
+    get_json_headers(client)
+}
+
+pub fn get_json_headers(client: TwitterClient) -> Vec<(str, str)> needs { std.sys.Random } {
+    let headers: Vec<(str, str)> = get_base_headers(client)
+    headers.push(("content-type", "application/json"))
+    headers
+}
+
+pub fn get_upload_headers(client: TwitterClient) -> Vec<(str, str)> needs { std.sys.Random } {
+    get_base_headers(client)
+}
+
+// ---------------------------------------------------------------------------
+// Query IDs
+// ---------------------------------------------------------------------------
+
+pub fn get_query_id(mut client: TwitterClient, operation: str) -> Option<str> needs { std.sys.Fs, std.sys.Clock } {
+    let cached: Option<str> = bloodybird.lib.runtime_query_ids.QueryIdStore.get_query_id(mut client.query_ids, operation)
+    match cached {
+        .Some(id) => .Some(id),
+        .None => bloodybird.lib.twitter_client_constants.query_id(operation),
+    }
+}
+
+pub fn refresh_query_ids(mut client: TwitterClient) -> bool needs { std.sys.Fs, std.sys.Clock, bloodybird.lib.transport.Transport } {
+    let ops: Vec<str> = bloodybird.lib.twitter_client_constants.target_query_id_operations()
+    let outcome = try {
+        bloodybird.lib.runtime_query_ids.QueryIdStore.refresh(mut client.query_ids, ops, true)?
+    } catch {
+        bloodybird.lib.runtime_query_ids.QueryIdError.Message { .. } => return false,
+    }
+    let _ = outcome
+    true
+}
+
+pub fn get_tweet_detail_query_ids(mut client: TwitterClient) -> Vec<str> needs { std.sys.Fs, std.sys.Clock } {
+    let primary: str = get_query_id(mut client, "TweetDetail") ?? ""
+    bloodybird.lib.twitter_client_utils.unique_ordered([primary, "97JF30KziU00483E_8elBA", "aFvUsJm2c-oDkJV75blV6g"])
+}
+
+pub fn get_search_timeline_query_ids(mut client: TwitterClient) -> Vec<str> needs { std.sys.Fs, std.sys.Clock } {
+    let primary: str = get_query_id(mut client, "SearchTimeline") ?? ""
+    bloodybird.lib.twitter_client_utils.unique_ordered([primary, "M1jEez78PEfVfbQLvlWMvQ", "5h0kNbk3ii97rmfY6CdgAA", "Tp1sewRU1AsZpBWhqCZicQ"])
+}
+
+// ---------------------------------------------------------------------------
+// Transport
+// ---------------------------------------------------------------------------
+
+pub fn fetch_with_timeout(client: TwitterClient, req: bloodybird.lib.transport.TransportRequest) -> Result<bloodybird.lib.transport.TransportResponse, bloodybird.lib.transport.TransportError> needs { bloodybird.lib.transport.Transport } {
+    let mut_out: bloodybird.lib.transport.TransportRequest = req
+    match client.timeout_ms {
+        .Some(ms) => {
+            if ms > 0 {
+                mut_out.timeout_ms = .Some(ms)
+            }
+        },
+        .None => (),
+    }
+    let response: bloodybird.lib.transport.TransportResponse = try {
+        bloodybird.lib.transport.Transport.send(mut_out)?
+    } catch {
+        e => return .Err(e),
+    }
+    .Ok(response)
+}
+
+pub fn sleep(ms: u64) needs { std.sys.Clock } {
+    std.time.sleep(std.time.millis(ms.to_i64()))
+}
+
+// ---------------------------------------------------------------------------
+// Current user
+// ---------------------------------------------------------------------------
+
+fn is_ok(status: u16) -> bool {
+    status >= 200 && status < 300
+}
+
+fn prefix_200(text: str) -> str {
+    if text.len() <= 200 {
+        return text.clone()
+    }
+    let cut: u64 = text.floor_char_boundary(200)
+    text[0..cut].clone()
+}
+
+fn json_str_field(v: std.json.Value, key: str) -> Option<str> {
+    try {
+        let nested = std.json.Value.get(v, key)?
+        match nested {
+            std.json.Value.Str { value } => {
+                if value.len() > 0 { .Some(value.clone()) } else { .None }
+            },
+            _ => .None,
+        }
+    } catch {
+        NotFound { .. } => .None,
+    }
+}
+
+fn json_nested_str(v: std.json.Value, outer: str, inner: str) -> Option<str> {
+    try {
+        let nested = std.json.Value.get(v, outer)?
+        match nested {
+            std.json.Value.Object { .. } => json_str_field(nested, inner),
+            _ => .None,
+        }
+    } catch {
+        NotFound { .. } => .None,
+    }
+}
+
+fn parse_current_user_json(raw: str) -> Option<bloodybird.lib.twitter_client_types.CurrentUser> {
+    let data: std.json.Value = try {
+        std.json.Value.parse(raw)?
+    } catch {
+        std.json.Bad { .. } => return .None,
+    }
+    let username: Option<str> = match json_str_field(data.clone(), "screen_name") {
+        .Some(v) => .Some(v),
+        .None => json_nested_str(data.clone(), "user", "screen_name"),
+    }
+    let name: Option<str> = match json_str_field(data.clone(), "name") {
+        .Some(v) => .Some(v),
+        .None => json_nested_str(data.clone(), "user", "name"),
+    }
+    let user_id: Option<str> = match json_str_field(data.clone(), "user_id") {
+        .Some(v) => .Some(v),
+        .None => match json_str_field(data.clone(), "user_id_str") {
+            .Some(v) => .Some(v),
+            .None => match json_nested_str(data.clone(), "user", "id_str") {
+                .Some(v) => .Some(v),
+                .None => json_nested_str(data, "user", "id"),
+            },
+        },
+    }
+    match (username, user_id) {
+        (.Some(u), .Some(id)) => {
+            let final_name: str = match name {
+                .Some(n) => {
+                    if n.len() > 0 { n } else { u.clone() }
+                },
+                .None => u.clone(),
+            }
+            .Some(bloodybird.lib.twitter_client_types.CurrentUser { id, username: u, name: final_name })
+        },
+        _ => .None,
+    }
+}
+
+fn parse_current_user_html(html: str) -> Option<bloodybird.lib.twitter_client_types.CurrentUser> {
+    let username: Option<str> = bloodybird.lib.twitter_client_constants.extract_screen_name(html.clone())
+    let user_id: Option<str> = bloodybird.lib.twitter_client_constants.extract_user_id(html.clone())
+    let name: Option<str> = bloodybird.lib.twitter_client_constants.extract_settings_name(html)
+    match (username, user_id) {
+        (.Some(u), .Some(id)) => {
+            let final_name: str = match name {
+                .Some(n) => {
+                    if n.len() > 0 { n } else { u.clone() }
+                },
+                .None => u.clone(),
+            }
+            .Some(bloodybird.lib.twitter_client_types.CurrentUser { id, username: u, name: final_name })
+        },
+        _ => .None,
+    }
+}
+
+fn current_user_urls() -> Vec<str> {
+    [
+        "https://x.com/i/api/account/settings.json",
+        "https://api.twitter.com/1.1/account/settings.json",
+        "https://x.com/i/api/account/verify_credentials.json?skip_status=true&include_entities=false",
+        "https://api.twitter.com/1.1/account/verify_credentials.json?skip_status=true&include_entities=false",
+    ]
+}
+
+fn settings_pages() -> Vec<str> {
+    ["https://x.com/settings/account", "https://twitter.com/settings/account"]
+}
+
+/// Mirrors `getCurrentUser` from twitter-client-users.ts. Sets `client_user_id` on API success.
+pub fn get_current_user(mut client: TwitterClient) -> bloodybird.lib.twitter_client_types.CurrentUserResult needs { bloodybird.lib.transport.Transport, std.sys.Random } {
+    let last_error: Option<str> = .None
+    let urls: Vec<str> = current_user_urls()
+    for i in 0..urls.len() {
+        let headers: Vec<(str, str)> = get_headers(client)
+        let req: bloodybird.lib.transport.TransportRequest = bloodybird.lib.transport.TransportRequest { method: "GET", url: urls[i].clone(), headers, body: bloodybird.lib.transport.TransportBody.Empty, timeout_ms: .None }
+        let response: bloodybird.lib.transport.TransportResponse = try {
+            fetch_with_timeout(client, req)?
+        } catch {
+            e => {
+                last_error = .Some(transport_error_message(e))
+                continue
+            },
+        }
+        if !is_ok(response.status) {
+            last_error = .Some("HTTP ${response.status}: ${prefix_200(response.body)}")
+            continue
+        }
+        match parse_current_user_json(response.body) {
+            .Some(user) => {
+                client.client_user_id = .Some(user.id.clone())
+                return bloodybird.lib.twitter_client_types.CurrentUserResult { success: true, user: .Some(user), error: .None }
+            },
+            .None => {
+                last_error = .Some("Could not determine current user from response")
+            },
+        }
+    }
+    let pages: Vec<str> = settings_pages()
+    for i in 0..pages.len() {
+        let headers: Vec<(str, str)> = [("cookie", client.cookie_header.clone()), ("user-agent", client.user_agent.clone())]
+        let req: bloodybird.lib.transport.TransportRequest = bloodybird.lib.transport.TransportRequest { method: "GET", url: pages[i].clone(), headers, body: bloodybird.lib.transport.TransportBody.Empty, timeout_ms: .None }
+        let response: bloodybird.lib.transport.TransportResponse = try {
+            fetch_with_timeout(client, req)?
+        } catch {
+            e => {
+                last_error = .Some(transport_error_message(e))
+                continue
+            },
+        }
+        if !is_ok(response.status) {
+            last_error = .Some("HTTP ${response.status} (settings page)")
+            continue
+        }
+        match parse_current_user_html(response.body) {
+            .Some(user) => {
+                return bloodybird.lib.twitter_client_types.CurrentUserResult { success: true, user: .Some(user), error: .None }
+            },
+            .None => {
+                last_error = .Some("Could not parse settings page for user info")
+            },
+        }
+    }
+    let error: str = match last_error {
+        .Some(e) => e,
+        .None => "Unknown error fetching current user",
+    }
+    bloodybird.lib.twitter_client_types.CurrentUserResult { success: false, user: .None, error: .Some(error) }
+}
+
+pub fn ensure_client_user_id(mut client: TwitterClient) -> bool needs { bloodybird.lib.transport.Transport, std.sys.Random } {
+    match client.client_user_id {
+        .Some(id) => {
+            if id.len() > 0 { return true }
+        },
+        .None => (),
+    }
+    let result: bloodybird.lib.twitter_client_types.CurrentUserResult = get_current_user(mut client)
+    if result.success {
+        match result.user {
+            .Some(user) => {
+                if user.id.len() > 0 {
+                    client.client_user_id = .Some(user.id.clone())
+                    return true
+                }
+            },
+            .None => (),
+        }
+    }
+    false
+}
+
+// ---------------------------------------------------------------------------
+// GraphQL POST and 404 refresh/retry
+// ---------------------------------------------------------------------------
+
+@derive(Eq)
+pub struct GraphqlAttempt {
+    pub success: bool
+    pub had404: bool
+    pub status: u16
+    pub body: str
+    pub error: Option<str> = .None
+}
+
+@derive(Eq)
+pub struct GraphqlRetryResult {
+    pub result: GraphqlAttempt
+    pub refreshed: bool
+    pub attempts: u64
+}
+
+@derive(Eq)
+pub struct Retry404Decision {
+    pub should_refresh: bool
+    pub should_retry: bool
+}
+
+/// Pure decision mirroring `withRefreshedQueryIdsOn404`: refresh and retry only on a failed 404.
+pub fn retry_on_404_pure(success: bool, had404: bool) -> Retry404Decision {
+    if success || !had404 {
+        Retry404Decision { should_refresh: false, should_retry: false }
+    } else {
+        Retry404Decision { should_refresh: true, should_retry: true }
+    }
+}
+
+fn transport_error_message(e: bloodybird.lib.transport.TransportError) -> str {
+    match e {
+        bloodybird.lib.transport.TransportError.Network { message } => message.clone(),
+        bloodybird.lib.transport.TransportError.Timeout { message } => message.clone(),
+        bloodybird.lib.transport.TransportError.InvalidRequest { message } => message.clone(),
+    }
+}
+
+fn first_graphql_error(body: str) -> Option<str> {
+    let data: std.json.Value = try {
+        std.json.Value.parse(body)?
+    } catch {
+        std.json.Bad { .. } => return .None,
+    }
+    try {
+        let errors = std.json.Value.get(data, "errors")?
+        match errors {
+            std.json.Value.List { items } => {
+                let xs: [std.json.Value] = std.buf.view_of(items)
+                if xs.len() == 0 {
+                    return .None
+                }
+                match json_str_field(xs[0].clone(), "message") {
+                    .Some(m) => .Some(m),
+                    .None => .Some("GraphQL error"),
+                }
+            },
+            _ => .None,
+        }
+    } catch {
+        NotFound { .. } => .None,
+    }
+}
+
+pub fn graphql_body(query_id: str, variables_json: str, features_json: str, extra_fields_json: Option<str>) -> str {
+    let extra: str = match extra_fields_json {
+        .Some(v) => {
+            if v.len() > 0 { ",${v}" } else { "" }
+        },
+        .None => "",
+    }
+    "{\"variables\":${variables_json},\"features\":${features_json},\"queryId\":${json_string(query_id)}${extra}}"
+}
+
+/// One GraphQL POST attempt against `${TWITTER_API_BASE}/${queryId}/${operation}`.
+pub fn graphql_post_once(
+    client: TwitterClient,
+    operation: str,
+    query_id: str,
+    variables_json: str,
+    features_json: str,
+    extra_fields_json: Option<str>,
+) -> GraphqlAttempt needs { bloodybird.lib.transport.Transport, std.sys.Random } {
+    let url: str = "${bloodybird.lib.twitter_client_constants.TWITTER_API_BASE}/${query_id}/${operation}"
+    let body: str = graphql_body(query_id, variables_json, features_json, extra_fields_json)
+    let headers: Vec<(str, str)> = get_json_headers(client.clone())
+    let req: bloodybird.lib.transport.TransportRequest = bloodybird.lib.transport.TransportRequest { method: "POST", url, headers, body: bloodybird.lib.transport.TransportBody.Json(body), timeout_ms: .None }
+    let response: bloodybird.lib.transport.TransportResponse = try {
+        fetch_with_timeout(client, req)?
+    } catch {
+        e => return GraphqlAttempt { success: false, had404: false, status: 0, body: "", error: .Some(transport_error_message(e)) },
+    }
+    if response.status == 404 {
+        return GraphqlAttempt { success: false, had404: true, status: 404, body: response.body.clone(), error: .Some("HTTP 404") }
+    }
+    if !is_ok(response.status) {
+        return GraphqlAttempt { success: false, had404: false, status: response.status, body: response.body.clone(), error: .Some("HTTP ${response.status}: ${prefix_200(response.body)}") }
+    }
+    match first_graphql_error(response.body.clone()) {
+        .Some(message) => GraphqlAttempt { success: false, had404: false, status: response.status, body: response.body.clone(), error: .Some(message) },
+        .None => GraphqlAttempt { success: true, had404: false, status: response.status, body: response.body.clone(), error: .None },
+    }
+}
+
+/// Pure completion of the 404-refresh-retry protocol: a non-retryable first attempt wins;
+/// otherwise the second attempt is returned with `refreshed = true` even when the refresh
+/// itself failed (refresh errors are ignored and the retry still runs).
+pub fn retry_404_finish(first: GraphqlAttempt, refresh_ok: bool, second: GraphqlAttempt) -> GraphqlRetryResult {
+    let _ = refresh_ok
+    let decision: Retry404Decision = retry_on_404_pure(first.success, first.had404)
+    if !decision.should_retry {
+        GraphqlRetryResult { result: first.clone(), refreshed: false, attempts: 1 }
+    } else {
+        GraphqlRetryResult { result: second.clone(), refreshed: true, attempts: 2 }
+    }
+}
+
+/// Mirrors `withRefreshedQueryIdsOn404` around one GraphQL operation: on a failed 404,
+/// refresh the query-ID cache (ignoring refresh errors) and retry once with the refreshed ID.
+pub fn graphql_post_with_404_retry(
+    mut client: TwitterClient,
+    operation: str,
+    variables_json: str,
+    features_json: str,
+    extra_fields_json: Option<str>,
+) -> GraphqlRetryResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    let query_id: str = get_query_id(mut client, operation) ?? ""
+    let first: GraphqlAttempt = graphql_post_once(client.clone(), operation, query_id, variables_json.clone(), features_json.clone(), extra_fields_json.clone())
+    let decision: Retry404Decision = retry_on_404_pure(first.success, first.had404)
+    if !decision.should_retry {
+        return retry_404_finish(first.clone(), true, first)
+    }
+    let refresh_ok: bool = if decision.should_refresh { refresh_query_ids(mut client) } else { false }
+    let refreshed_id: str = get_query_id(mut client, operation) ?? ""
+    let second: GraphqlAttempt = graphql_post_once(client, operation, refreshed_id, variables_json, features_json, extra_fields_json)
+    retry_404_finish(first, refresh_ok, second)
+}

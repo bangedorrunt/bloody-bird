@@ -1,0 +1,43 @@
+namespace bloodybird.lib.twitter_client_constants_tests
+
+test "constants: URLs match the TypeScript client" {
+    assert bloodybird.lib.twitter_client_constants.TWITTER_API_BASE == "https://x.com/i/api/graphql"
+    assert bloodybird.lib.twitter_client_constants.TWITTER_GRAPHQL_POST_URL == "https://x.com/i/api/graphql"
+    assert bloodybird.lib.twitter_client_constants.TWITTER_UPLOAD_URL == "https://upload.twitter.com/i/media/upload.json"
+    assert bloodybird.lib.twitter_client_constants.TWITTER_MEDIA_METADATA_URL == "https://x.com/i/api/1.1/media/metadata/create.json"
+    assert bloodybird.lib.twitter_client_constants.TWITTER_STATUS_UPDATE_URL == "https://x.com/i/api/1.1/statuses/update.json"
+}
+
+test "constants: settings regex extraction" {
+    let html = "{\"screen_name\":\"alice\",\"user_id\" : \"12345\",\"name\":\"Al \\\"The\\\" Ice\"}"
+    assert bloodybird.lib.twitter_client_constants.extract_screen_name(html) == .Some("alice")
+    assert bloodybird.lib.twitter_client_constants.extract_user_id(html) == .Some("12345")
+    assert bloodybird.lib.twitter_client_constants.extract_settings_name(html) == .Some("Al \"The\" Ice")
+    assert bloodybird.lib.twitter_client_constants.extract_screen_name("no match") == .None
+    assert bloodybird.lib.twitter_client_constants.extract_user_id("\"user_id\":\"abc\"") == .None
+    assert bloodybird.lib.twitter_client_constants.extract_user_id("\"user_id\":123") == .None
+    assert bloodybird.lib.twitter_client_constants.extract_settings_name("\"name\":\"unterminated") == .None
+    assert bloodybird.lib.twitter_client_constants.extract_settings_name("\"name\":\"trailing\\") == .None
+}
+
+test "constants: fallback query ids and baked overlay" {
+    let fallback = bloodybird.lib.twitter_client_constants.fallback_query_ids()
+    assert fallback.len() == 29
+    assert fallback.get_cloned("CreateTweet") == .Some("TAJw1rBsjAtdNgTdlo2oeg")
+    assert fallback.get_cloned("AboutAccountQuery") == .Some("zs_jFPFT78rBpXv9Z3U2YQ")
+    let ids = bloodybird.lib.twitter_client_constants.query_ids()
+    assert ids.len() == 29
+    assert ids.get_cloned("CreateTweet") == .Some("nmdAQXJDxw6-0KKF2on7eA")
+    assert ids.get_cloned("TweetDetail") == .Some("_NvJCnIjOW__EP5-RF197A")
+    assert ids.get_cloned("UserTweets") == .Some("Wms1GvIiHXAPBaCr9KblaA")
+    assert bloodybird.lib.twitter_client_constants.query_id("SearchTimeline") == .Some("6AAys3t42mosm_yTI_QENg")
+    assert bloodybird.lib.twitter_client_constants.query_id("Nope") == .None
+}
+
+test "constants: target operations preserve fallback source order" {
+    let ops = bloodybird.lib.twitter_client_constants.target_query_id_operations()
+    assert ops.len() == 29
+    assert ops[0] == "CreateTweet"
+    assert ops[1] == "CreateRetweet"
+    assert ops[28] == "AboutAccountQuery"
+}

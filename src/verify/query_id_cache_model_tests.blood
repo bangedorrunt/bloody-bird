@@ -1,0 +1,84 @@
+namespace bloodybird.verify.query_id_cache_model_tests
+
+fn check_conform(disk_mode: u8) needs { std.test.Asserts } {
+    let model = bloodybird.verify.query_id_cache_model.QueryIdCacheModel { disk_mode, bug: 0 }
+    let sp = verify.spec<bloodybird.verify.query_id_cache_model.QueryIdCacheModel, bloodybird.verify.query_id_cache_model.CacheState, bloodybird.verify.query_id_cache_model.CacheAct>(model)
+    let found = sp.try_explore(.{ name: "query_id_cache", deadlock: false })
+    if found.verdict is verify.Proof.Proved { stats: verify.ProofStats.Graph { states, edges, .. } } {
+        assert states > 0 && edges > 0
+    } else {
+        assert false
+    }
+    let sut = bloodybird.verify.query_id_cache_model.new_sut(disk_mode)
+    let proof = sp.try_conform(found.space, mut sut, .{ name: "query_id_cache" })
+    proof.assert_proved()
+}
+
+test "query id cache model: exhaustive exploration and conformance for each disk mode" {
+    check_conform(0)
+    check_conform(1)
+    check_conform(2)
+}
+
+test "query id cache model: planted stale-treated-fresh bug is caught" {
+    let mutant = verify.spec<bloodybird.verify.query_id_cache_model.QueryIdCacheModel, bloodybird.verify.query_id_cache_model.CacheState, bloodybird.verify.query_id_cache_model.CacheAct>(
+        bloodybird.verify.query_id_cache_model.QueryIdCacheModel { disk_mode: 2, bug: 1 },
+    )
+    let proof = mutant.try_explore(.{ name: "query_id_cache_mutant_stale" }).verdict
+    let verdict = verify.breaks("stale-treated-fresh", proof, op: .Some("stale-fetches"), kind: .Some(verify.FailureKind.Custom("stale-not-fetched")))
+    verdict.assert_caught()
+}
+
+test "query id cache model: planted refresh-no-write bug is caught" {
+    let mutant = verify.spec<bloodybird.verify.query_id_cache_model.QueryIdCacheModel, bloodybird.verify.query_id_cache_model.CacheState, bloodybird.verify.query_id_cache_model.CacheAct>(
+        bloodybird.verify.query_id_cache_model.QueryIdCacheModel { disk_mode: 0, bug: 2 },
+    )
+    let proof = mutant.try_explore(.{ name: "query_id_cache_mutant_write" }).verdict
+    let verdict = verify.breaks("refresh-no-write", proof, op: .Some("refresh-writes-cache"), kind: .Some(verify.FailureKind.Custom("refresh-skipped-cache-write")))
+    verdict.assert_caught()
+}
+
+test "query id cache model: planted clear-keeps-snapshot bug is caught" {
+    let mutant = verify.spec<bloodybird.verify.query_id_cache_model.QueryIdCacheModel, bloodybird.verify.query_id_cache_model.CacheState, bloodybird.verify.query_id_cache_model.CacheAct>(
+        bloodybird.verify.query_id_cache_model.QueryIdCacheModel { disk_mode: 1, bug: 3 },
+    )
+    let proof = mutant.try_explore(.{ name: "query_id_cache_mutant_clear" }).verdict
+    let verdict = verify.breaks("clear-keeps-snapshot", proof, op: .Some("clear-clears-memory"), kind: .Some(verify.FailureKind.Custom("clear-kept-snapshot")))
+    verdict.assert_caught()
+}
+
+test "query id cache model: planted force-ignored bug is caught" {
+    let mutant = verify.spec<bloodybird.verify.query_id_cache_model.QueryIdCacheModel, bloodybird.verify.query_id_cache_model.CacheState, bloodybird.verify.query_id_cache_model.CacheAct>(
+        bloodybird.verify.query_id_cache_model.QueryIdCacheModel { disk_mode: 1, bug: 4 },
+    )
+    let proof = mutant.try_explore(.{ name: "query_id_cache_mutant_force" }).verdict
+    let verdict = verify.breaks("force-ignored", proof, op: .Some("force-fetches"), kind: .Some(verify.FailureKind.Custom("force-ignored")))
+    verdict.assert_caught()
+}
+
+test "query id cache model: honest proof survives the mutation gate" {
+    let honest = verify.spec<bloodybird.verify.query_id_cache_model.QueryIdCacheModel, bloodybird.verify.query_id_cache_model.CacheState, bloodybird.verify.query_id_cache_model.CacheAct>(
+        bloodybird.verify.query_id_cache_model.QueryIdCacheModel { disk_mode: 0, bug: 0 },
+    )
+    let proof = honest.try_explore(.{ name: "query_id_cache_honest" }).verdict
+    let verdict = verify.breaks("honest", proof, .{})
+    match verdict {
+        .Survived { .. } => assert true,
+        _ => assert false,
+    }
+}
+
+test "query id cache model: conformance catches a broken SUT that skips cache writes" {
+    let sp = verify.spec<bloodybird.verify.query_id_cache_model.QueryIdCacheModel, bloodybird.verify.query_id_cache_model.CacheState, bloodybird.verify.query_id_cache_model.CacheAct>(
+        bloodybird.verify.query_id_cache_model.QueryIdCacheModel { disk_mode: 0, bug: 0 },
+    )
+    let found = sp.try_explore(.{ name: "query_id_cache_sut" })
+    let broken = bloodybird.verify.query_id_cache_model.BrokenQueryIdCacheSut {
+        state: bloodybird.verify.query_id_cache_model.initial_state(),
+        disk_mode: 0,
+        bug: 2,
+    }
+    let proof = sp.try_conform(found.space, mut broken, .{ name: "query_id_cache_sut" })
+    let verdict = verify.breaks("sut-refresh-no-write", proof, op: .Some("refresh 1"), kind: .Some(verify.FailureKind.ConformDrift))
+    verdict.assert_caught()
+}

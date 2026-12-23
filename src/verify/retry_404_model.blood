@@ -1,0 +1,328 @@
+namespace bloodybird.verify.retry_404_model
+
+/// Abstract state of the GraphQL 404-refresh-retry protocol (`retry_on_404_pure` and
+/// `retry_404_finish` in `lib/twitter_client_base.blood`).
+@derive(Eq, Ord, Hash, Copy)
+pub struct RetryState {
+    pub phase: u8
+    pub first_success: bool
+    pub first_had404: bool
+    pub refresh_ok: bool
+    pub second_success: bool
+    pub second_had404: bool
+    pub refreshed: bool
+    pub attempts: u8
+    pub final_success: bool
+    pub final_had404: bool
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum RetryAct {
+    FirstAttempt { success: bool, had404: bool }
+    Refresh { ok: bool }
+    SecondAttempt { success: bool, had404: bool }
+}
+
+/// `bug` 0 honest; 1 retries non-404 failures; 2 retries without refreshing; 3 never retries
+/// a 404; 4 aborts when refresh fails; 5 retries after a successful first attempt.
+@derive(Copy)
+pub struct Retry404Model {
+    pub bug: u8
+}
+
+pub fn initial_state() -> RetryState {
+    RetryState {
+        phase: 0,
+        first_success: false,
+        first_had404: false,
+        refresh_ok: true,
+        second_success: false,
+        second_had404: false,
+        refreshed: false,
+        attempts: 0,
+        final_success: false,
+        final_had404: false,
+    }
+}
+
+pub fn retry_action_name(a: RetryAct) -> str {
+    match a {
+        RetryAct.FirstAttempt { success, had404 } => "first ${success} ${had404}",
+        RetryAct.Refresh { ok } => "refresh ${ok}",
+        RetryAct.SecondAttempt { success, had404 } => "second ${success} ${had404}",
+    }
+}
+
+impl verify.Named<RetryAct> for Retry404Model {
+    fn action_name(_m: Self, a: RetryAct) -> str { retry_action_name(a) }
+}
+
+priv fn should_retry(m: Retry404Model, success: bool, had404: bool) -> bool {
+    if m.bug == 3 {
+        return false
+    }
+    if m.bug == 5 {
+        return true
+    }
+    if m.bug == 1 {
+        return !success
+    }
+    !success && had404
+}
+
+fn model_step(m: Retry404Model, s: RetryState, a: RetryAct) -> Option<RetryState> {
+    match a {
+        RetryAct.FirstAttempt { success, had404 } => {
+            if s.phase != 0u8 { return .None }
+            let retry: bool = should_retry(m, success, had404)
+            if !retry {
+                return .Some(RetryState {
+                    phase: 3,
+                    first_success: success,
+                    first_had404: had404,
+                    refresh_ok: true,
+                    second_success: false,
+                    second_had404: false,
+                    refreshed: false,
+                    attempts: 1,
+                    final_success: success,
+                    final_had404: had404,
+                })
+            }
+            .Some(RetryState {
+                phase: 1,
+                first_success: success,
+                first_had404: had404,
+                refresh_ok: true,
+                second_success: false,
+                second_had404: false,
+                refreshed: false,
+                attempts: 1,
+                final_success: false,
+                final_had404: false,
+            })
+        },
+        RetryAct.Refresh { ok } => {
+            if s.phase != 1u8 { return .None }
+            if m.bug == 4 && !ok {
+                return .Some(RetryState {
+                    phase: 3,
+                    refresh_ok: false,
+                    refreshed: false,
+                    attempts: 1,
+                    final_success: s.first_success,
+                    final_had404: s.first_had404,
+                    ..s
+                })
+            }
+            .Some(RetryState { phase: 2, refresh_ok: ok, ..s })
+        },
+        RetryAct.SecondAttempt { success, had404 } => {
+            if s.phase != 2u8 { return .None }
+            let refreshed: bool = m.bug != 2
+            .Some(RetryState {
+                phase: 3,
+                second_success: success,
+                second_had404: had404,
+                refreshed,
+                attempts: 2,
+                final_success: success,
+                final_had404: had404,
+                ..s
+            })
+        },
+    }
+}
+
+fn model_check(s: RetryState, mut broken: Vec<verify.FailureId>) {
+    if s.phase == 3u8 {
+        if s.attempts == 2u8 && s.first_success {
+            broken.push(verify.FailureId.invariant("success-no-retry", verify.FailureKind.Custom("retried-after-success")))
+        }
+        if s.attempts == 2u8 && !s.first_had404 {
+            broken.push(verify.FailureId.invariant("retry-only-on-404", verify.FailureKind.Custom("retried-non-404")))
+        }
+        if s.attempts == 2u8 && !s.refreshed {
+            broken.push(verify.FailureId.invariant("refresh-before-retry", verify.FailureKind.Custom("retried-without-refresh")))
+        }
+        if !s.first_success && s.first_had404 && s.refresh_ok && s.attempts != 2u8 {
+            broken.push(verify.FailureId.invariant("404-retries", verify.FailureKind.Custom("404-not-retried")))
+        }
+        if !s.first_success && s.first_had404 && !s.refresh_ok && s.attempts != 2u8 {
+            broken.push(verify.FailureId.invariant("refresh-failure-ignored", verify.FailureKind.Custom("refresh-failure-aborted")))
+        }
+        if s.refreshed != (s.attempts == 2u8) {
+            broken.push(verify.FailureId.invariant("refreshed-iff-retried", verify.FailureKind.Custom("refreshed-flag-mismatch")))
+        }
+        if s.attempts == 1u8 {
+            if s.final_success != s.first_success || s.final_had404 != s.first_had404 {
+                broken.push(verify.FailureId.invariant("final-matches", verify.FailureKind.Custom("final-mismatch-first")))
+            }
+        } else if s.attempts == 2u8 {
+            if s.final_success != s.second_success || s.final_had404 != s.second_had404 {
+                broken.push(verify.FailureId.invariant("final-matches", verify.FailureKind.Custom("final-mismatch-second")))
+            }
+        }
+    }
+    if s.phase == 0u8 && s.attempts != 0u8 {
+        broken.push(verify.FailureId.invariant("phase", verify.FailureKind.Custom("start-with-attempts")))
+    }
+    if (s.phase == 1u8 || s.phase == 2u8) && s.attempts != 1u8 {
+        broken.push(verify.FailureId.invariant("phase", verify.FailureKind.Custom("pending-with-wrong-attempts")))
+    }
+    if s.phase == 3u8 && s.attempts != 1u8 && s.attempts != 2u8 {
+        broken.push(verify.FailureId.invariant("phase", verify.FailureKind.Custom("done-with-wrong-attempts")))
+    }
+    if s.attempts > 2u8 {
+        broken.push(verify.FailureId.invariant("attempts-bound", verify.FailureKind.Custom("too-many-attempts")))
+    }
+}
+
+impl verify.Model<RetryState, RetryAct> for Retry404Model {
+    fn init(_m: Self, mut out: Vec<RetryState>) {
+        out.push(initial_state())
+    }
+
+    fn actions(_m: Self, s: RetryState, mut out: Vec<RetryAct>) {
+        if s.phase == 0u8 {
+            out.push(RetryAct.FirstAttempt { success: true, had404: false })
+            out.push(RetryAct.FirstAttempt { success: true, had404: true })
+            out.push(RetryAct.FirstAttempt { success: false, had404: false })
+            out.push(RetryAct.FirstAttempt { success: false, had404: true })
+        } else if s.phase == 1u8 {
+            out.push(RetryAct.Refresh { ok: true })
+            out.push(RetryAct.Refresh { ok: false })
+        } else if s.phase == 2u8 {
+            out.push(RetryAct.SecondAttempt { success: true, had404: false })
+            out.push(RetryAct.SecondAttempt { success: true, had404: true })
+            out.push(RetryAct.SecondAttempt { success: false, had404: false })
+            out.push(RetryAct.SecondAttempt { success: false, had404: true })
+        }
+    }
+
+    fn step(m: Self, s: RetryState, a: RetryAct) -> Option<RetryState> {
+        model_step(m, s, a)
+    }
+
+    fn check(_m: Self, s: RetryState, mut broken: Vec<verify.FailureId>) {
+        model_check(s, mut broken)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// SUT wrapping the real pure retry functions
+// ---------------------------------------------------------------------------
+
+priv fn attempt(success: bool, had404: bool) -> bloodybird.lib.twitter_client_base.GraphqlAttempt {
+    let status: u16 = if had404 { 404 } else if success { 200 } else { 500 }
+    let error: Option<str> = if success { .None } else if had404 { .Some("HTTP 404") } else { .Some("HTTP 500") }
+    bloodybird.lib.twitter_client_base.GraphqlAttempt { success, had404, status, body: "", error }
+}
+
+pub struct Retry404Sut {
+    pub phase: u8,
+    pub first: Option<bloodybird.lib.twitter_client_base.GraphqlAttempt>,
+    pub refresh_ok: bool,
+    pub second: Option<bloodybird.lib.twitter_client_base.GraphqlAttempt>,
+    pub outcome: Option<bloodybird.lib.twitter_client_base.GraphqlRetryResult>,
+}
+
+pub fn new_sut() -> Retry404Sut {
+    Retry404Sut { phase: 0, first: .None, refresh_ok: true, second: .None, outcome: .None }
+}
+
+impl verify.Sut<RetryState, RetryAct> for Retry404Sut {
+    fn reset(mut sut: Self) {
+        sut.phase = 0
+        sut.first = .None
+        sut.refresh_ok = true
+        sut.second = .None
+        sut.outcome = .None
+    }
+
+    fn apply(mut sut: Self, a: RetryAct) fails { verify.Refused } {
+        match a {
+            RetryAct.FirstAttempt { success, had404 } => {
+                if sut.phase != 0u8 { fail verify.Refused {} }
+                let first: bloodybird.lib.twitter_client_base.GraphqlAttempt = attempt(success, had404)
+                let decision = bloodybird.lib.twitter_client_base.retry_on_404_pure(success, had404)
+                sut.first = .Some(first.clone())
+                if !decision.should_retry {
+                    sut.outcome = .Some(bloodybird.lib.twitter_client_base.retry_404_finish(first.clone(), true, first))
+                    sut.phase = 3
+                } else {
+                    sut.phase = 1
+                }
+            },
+            RetryAct.Refresh { ok } => {
+                if sut.phase != 1u8 { fail verify.Refused {} }
+                sut.refresh_ok = ok
+                sut.phase = 2
+            },
+            RetryAct.SecondAttempt { success, had404 } => {
+                if sut.phase != 2u8 { fail verify.Refused {} }
+                let second: bloodybird.lib.twitter_client_base.GraphqlAttempt = attempt(success, had404)
+                let first: bloodybird.lib.twitter_client_base.GraphqlAttempt = match sut.first.clone() {
+                    .Some(f) => f,
+                    .None => fail verify.Refused {},
+                }
+                sut.second = .Some(second.clone())
+                sut.outcome = .Some(bloodybird.lib.twitter_client_base.retry_404_finish(first, sut.refresh_ok, second))
+                sut.phase = 3
+            },
+        }
+    }
+
+    fn observe(sut: Self) -> RetryState {
+        let first_success: bool = match sut.first.clone() { .Some(f) => f.success, .None => false }
+        let first_had404: bool = match sut.first.clone() { .Some(f) => f.had404, .None => false }
+        let second_success: bool = match sut.second.clone() { .Some(f) => f.success, .None => false }
+        let second_had404: bool = match sut.second.clone() { .Some(f) => f.had404, .None => false }
+        let refreshed: bool = match sut.outcome.clone() { .Some(o) => o.refreshed, .None => false }
+        let attempts: u8 = match sut.outcome.clone() {
+            .Some(o) => o.attempts.to_u8(),
+            .None => {
+                if sut.first is .Some(_) { 1u8 } else { 0u8 }
+            },
+        }
+        let final_success: bool = match sut.outcome.clone() { .Some(o) => o.result.success, .None => false }
+        let final_had404: bool = match sut.outcome.clone() { .Some(o) => o.result.had404, .None => false }
+        RetryState {
+            phase: sut.phase,
+            first_success,
+            first_had404,
+            refresh_ok: sut.refresh_ok,
+            second_success,
+            second_had404,
+            refreshed,
+            attempts,
+            final_success,
+            final_had404,
+        }
+    }
+}
+
+/// Deliberately broken SUT driven by the model's bug switch.
+@derive(Copy)
+pub struct BrokenRetry404Sut {
+    pub state: RetryState,
+    pub bug: u8,
+}
+
+impl verify.Sut<RetryState, RetryAct> for BrokenRetry404Sut {
+    fn reset(mut sut: Self) {
+        sut.state = initial_state()
+    }
+
+    fn apply(mut sut: Self, a: RetryAct) fails { verify.Refused } {
+        let model = Retry404Model { bug: sut.bug }
+        match model_step(model, sut.state, a) {
+            .Some(next) => sut.state = next,
+            .None => fail verify.Refused {},
+        }
+    }
+
+    fn observe(sut: Self) -> RetryState {
+        sut.state
+    }
+}

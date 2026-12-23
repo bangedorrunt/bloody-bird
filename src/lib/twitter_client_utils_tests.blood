@@ -1,0 +1,454 @@
+namespace bloodybird.lib.twitter_client_utils_tests
+
+fn parse(raw: str) -> std.json.Value {
+    try {
+        std.json.Value.parse(raw)?
+    } catch {
+        std.json.Bad { .. } => std.json.Value.Null,
+    }
+}
+
+fn result(raw: str) -> bloodybird.lib.twitter_client_types.GraphqlTweetResult {
+    bloodybird.lib.twitter_client_types.GraphqlTweetResult { raw: parse(raw) }
+}
+
+fn map_opts(quote_depth: i64) -> bloodybird.lib.twitter_client_types.MapTweetOptions {
+    bloodybird.lib.twitter_client_types.MapTweetOptions { quote_depth, include_raw: false }
+}
+
+// ---------------------------------------------------------------------------
+// Pure helpers
+// ---------------------------------------------------------------------------
+
+test "utils: normalize_quote_depth defaults and clamps" {
+    assert bloodybird.lib.twitter_client_utils.normalize_quote_depth(.None) == 1
+    assert bloodybird.lib.twitter_client_utils.normalize_quote_depth(.Some(2.9)) == 2
+    assert bloodybird.lib.twitter_client_utils.normalize_quote_depth(.Some(-3.0)) == 0
+    assert bloodybird.lib.twitter_client_utils.normalize_quote_depth(.Some(0.0)) == 0
+    assert bloodybird.lib.twitter_client_utils.normalize_quote_depth(.Some(std.f64.INFINITY)) == 1
+    assert bloodybird.lib.twitter_client_utils.normalize_quote_depth(.Some(std.f64.NAN)) == 1
+}
+
+test "utils: first_text trims and skips blanks" {
+    assert bloodybird.lib.twitter_client_utils.first_text([.None, .Some("   "), .Some("  hi  "), .Some("later")]) == .Some("hi")
+    assert bloodybird.lib.twitter_client_utils.first_text([.None, .Some("")]) == .None
+    assert bloodybird.lib.twitter_client_utils.first_text([]) == .None
+}
+
+test "utils: unique_ordered preserves first occurrence order" {
+    let out = bloodybird.lib.twitter_client_utils.unique_ordered(["b", "a", "b", "c", "a"])
+    assert out.len() == 3
+    assert out[0] == "b"
+    assert out[1] == "a"
+    assert out[2] == "c"
+}
+
+test "utils: collect_text_fields walks nested objects and arrays" {
+    let v = parse("{\"title\":\" T \",\"nested\":{\"text\":\"body\",\"skip\":1},\"list\":[{\"text\":\"  \"},{\"text\":\"more\"}],\"other\":\"x\"}")
+    let out: Vec<str> = []
+    bloodybird.lib.twitter_client_utils.collect_text_fields(v, ["text", "title"], mut out)
+    assert out.len() == 3
+    assert out[0] == "T"
+    assert out[1] == "body"
+    assert out[2] == "more"
+}
+
+test "utils: collect_text_fields property - every collected value is trimmed non-empty and from wanted keys" {
+    let v = parse("{\"a\":\" x \",\"b\":{\"text\":\"y\",\"c\":[\"z\",{\"title\":\" w \"}]},\"d\":\"\"}")
+    let out: Vec<str> = []
+    bloodybird.lib.twitter_client_utils.collect_text_fields(v, ["text", "title"], mut out)
+    assert out.len() == 2
+    for i in 0..out.len() {
+        assert out[i].len() > 0
+        assert out[i] == out[i].trim()
+    }
+    assert out[0] == "y"
+    assert out[1] == "w"
+}
+
+// ---------------------------------------------------------------------------
+// renderContentState
+// ---------------------------------------------------------------------------
+
+test "utils: render_content_state undefined and empty" {
+    assert bloodybird.lib.twitter_client_utils.render_content_state(.None) == .None
+    assert bloodybird.lib.twitter_client_utils.render_content_state(.Some(parse("{\"blocks\":[],\"entityMap\":[]}"))) == .None
+}
+
+test "utils: render_content_state paragraphs and headers" {
+    let v = parse("{\"blocks\":[{\"key\":\"1\",\"type\":\"unstyled\",\"text\":\"First paragraph\",\"entityRanges\":[],\"inlineStyleRanges\":[]},{\"key\":\"2\",\"type\":\"unstyled\",\"text\":\"Second paragraph\",\"entityRanges\":[],\"inlineStyleRanges\":[]}],\"entityMap\":[]}")
+    assert bloodybird.lib.twitter_client_utils.render_content_state(.Some(v)) == .Some("First paragraph\n\nSecond paragraph")
+    let h1 = parse("{\"blocks\":[{\"key\":\"1\",\"type\":\"header-one\",\"text\":\"Main Title\",\"entityRanges\":[],\"inlineStyleRanges\":[]}],\"entityMap\":[]}")
+    assert bloodybird.lib.twitter_client_utils.render_content_state(.Some(h1)) == .Some("# Main Title")
+    let h2 = parse("{\"blocks\":[{\"key\":\"1\",\"type\":\"header-two\",\"text\":\"Section Title\",\"entityRanges\":[],\"inlineStyleRanges\":[]}],\"entityMap\":[]}")
+    assert bloodybird.lib.twitter_client_utils.render_content_state(.Some(h2)) == .Some("## Section Title")
+    let h3 = parse("{\"blocks\":[{\"key\":\"1\",\"type\":\"header-three\",\"text\":\"Subsection\",\"entityRanges\":[],\"inlineStyleRanges\":[]}],\"entityMap\":[]}")
+    assert bloodybird.lib.twitter_client_utils.render_content_state(.Some(h3)) == .Some("### Subsection")
+}
+
+test "utils: render_content_state lists and ordered counter reset" {
+    let ul = parse("{\"blocks\":[{\"key\":\"1\",\"type\":\"unordered-list-item\",\"text\":\"Item one\",\"entityRanges\":[],\"inlineStyleRanges\":[]},{\"key\":\"2\",\"type\":\"unordered-list-item\",\"text\":\"Item two\",\"entityRanges\":[],\"inlineStyleRanges\":[]}],\"entityMap\":[]}")
+    assert bloodybird.lib.twitter_client_utils.render_content_state(.Some(ul)) == .Some("- Item one\n\n- Item two")
+    let ol = parse("{\"blocks\":[{\"key\":\"1\",\"type\":\"ordered-list-item\",\"text\":\"First step\",\"entityRanges\":[],\"inlineStyleRanges\":[]},{\"key\":\"2\",\"type\":\"ordered-list-item\",\"text\":\"Second step\",\"entityRanges\":[],\"inlineStyleRanges\":[]},{\"key\":\"3\",\"type\":\"ordered-list-item\",\"text\":\"Third step\",\"entityRanges\":[],\"inlineStyleRanges\":[]}],\"entityMap\":[]}")
+    assert bloodybird.lib.twitter_client_utils.render_content_state(.Some(ol)) == .Some("1. First step\n\n2. Second step\n\n3. Third step")
+    let reset = parse("{\"blocks\":[{\"key\":\"1\",\"type\":\"ordered-list-item\",\"text\":\"First\",\"entityRanges\":[],\"inlineStyleRanges\":[]},{\"key\":\"2\",\"type\":\"ordered-list-item\",\"text\":\"Second\",\"entityRanges\":[],\"inlineStyleRanges\":[]},{\"key\":\"3\",\"type\":\"unstyled\",\"text\":\"Paragraph break\",\"entityRanges\":[],\"inlineStyleRanges\":[]},{\"key\":\"4\",\"type\":\"ordered-list-item\",\"text\":\"New first\",\"entityRanges\":[],\"inlineStyleRanges\":[]}],\"entityMap\":[]}")
+    assert bloodybird.lib.twitter_client_utils.render_content_state(.Some(reset)) == .Some("1. First\n\n2. Second\n\nParagraph break\n\n1. New first")
+}
+
+test "utils: render_content_state blockquote and atomic entities" {
+    let bq = parse("{\"blocks\":[{\"key\":\"1\",\"type\":\"blockquote\",\"text\":\"A wise quote\",\"entityRanges\":[],\"inlineStyleRanges\":[]}],\"entityMap\":[]}")
+    assert bloodybird.lib.twitter_client_utils.render_content_state(.Some(bq)) == .Some("> A wise quote")
+    let md = parse("{\"blocks\":[{\"key\":\"1\",\"type\":\"atomic\",\"text\":\" \",\"entityRanges\":[{\"key\":0,\"offset\":0,\"length\":1}],\"inlineStyleRanges\":[]}],\"entityMap\":[{\"key\":\"0\",\"value\":{\"type\":\"MARKDOWN\",\"mutability\":\"Mutable\",\"data\":{\"markdown\":\"```bash\\necho \\\"hello\\\"\\n```\"}}}]}")
+    assert bloodybird.lib.twitter_client_utils.render_content_state(.Some(md)) == .Some("```bash\necho \"hello\"\n```")
+    let md_obj = parse("{\"blocks\":[{\"key\":\"1\",\"type\":\"atomic\",\"text\":\" \",\"entityRanges\":[{\"key\":0,\"offset\":0,\"length\":1}]}],\"entityMap\":{\"0\":{\"type\":\"MARKDOWN\",\"mutability\":\"Mutable\",\"data\":{\"markdown\":\"```js\\nconsole.log(\\\"ok\\\")\\n```\"}}}}")
+    assert bloodybird.lib.twitter_client_utils.render_content_state(.Some(md_obj)) == .Some("```js\nconsole.log(\"ok\")\n```")
+    let divider = parse("{\"blocks\":[{\"key\":\"1\",\"type\":\"atomic\",\"text\":\" \",\"entityRanges\":[{\"key\":0,\"offset\":0,\"length\":1}],\"inlineStyleRanges\":[]}],\"entityMap\":[{\"key\":\"0\",\"value\":{\"type\":\"DIVIDER\",\"mutability\":\"Immutable\",\"data\":{}}}]}")
+    assert bloodybird.lib.twitter_client_utils.render_content_state(.Some(divider)) == .Some("---")
+    let tweet = parse("{\"blocks\":[{\"key\":\"1\",\"type\":\"atomic\",\"text\":\" \",\"entityRanges\":[{\"key\":0,\"offset\":0,\"length\":1}],\"inlineStyleRanges\":[]}],\"entityMap\":[{\"key\":\"0\",\"value\":{\"type\":\"TWEET\",\"mutability\":\"Immutable\",\"data\":{\"tweetId\":\"1234567890\"}}}]}")
+    assert bloodybird.lib.twitter_client_utils.render_content_state(.Some(tweet)) == .Some("[Embedded Tweet: https://x.com/i/status/1234567890]")
+    let link = parse("{\"blocks\":[{\"key\":\"1\",\"type\":\"atomic\",\"text\":\" \",\"entityRanges\":[{\"key\":0,\"offset\":0,\"length\":1}],\"inlineStyleRanges\":[]}],\"entityMap\":[{\"key\":\"0\",\"value\":{\"type\":\"LINK\",\"mutability\":\"Mutable\",\"data\":{\"url\":\"https://example.com\"}}}]}")
+    assert bloodybird.lib.twitter_client_utils.render_content_state(.Some(link)) == .Some("[Link: https://example.com]")
+    let image = parse("{\"blocks\":[{\"key\":\"1\",\"type\":\"atomic\",\"text\":\" \",\"entityRanges\":[{\"key\":0,\"offset\":0,\"length\":1}],\"inlineStyleRanges\":[]}],\"entityMap\":[{\"key\":\"0\",\"value\":{\"type\":\"IMAGE\",\"mutability\":\"Immutable\",\"data\":{}}}]}")
+    assert bloodybird.lib.twitter_client_utils.render_content_state(.Some(image)) == .Some("[Image]")
+}
+
+test "utils: render_content_state inline link and multiple links" {
+    let inline = parse("{\"blocks\":[{\"key\":\"1\",\"type\":\"unstyled\",\"text\":\"Check out this link for more info\",\"entityRanges\":[{\"key\":0,\"offset\":15,\"length\":4}],\"inlineStyleRanges\":[]}],\"entityMap\":[{\"key\":\"0\",\"value\":{\"type\":\"LINK\",\"mutability\":\"Mutable\",\"data\":{\"url\":\"https://example.com\"}}}]}")
+    assert bloodybird.lib.twitter_client_utils.render_content_state(.Some(inline)) == .Some("Check out this [link](https://example.com) for more info")
+    let multi = parse("{\"blocks\":[{\"key\":\"1\",\"type\":\"unstyled\",\"text\":\"a b c\",\"entityRanges\":[{\"key\":0,\"offset\":0,\"length\":1},{\"key\":1,\"offset\":4,\"length\":1}],\"inlineStyleRanges\":[]}],\"entityMap\":[{\"key\":\"0\",\"value\":{\"type\":\"LINK\",\"mutability\":\"Mutable\",\"data\":{\"url\":\"https://a\"}}},{\"key\":\"1\",\"value\":{\"type\":\"LINK\",\"mutability\":\"Mutable\",\"data\":{\"url\":\"https://c\"}}}]}")
+    assert bloodybird.lib.twitter_client_utils.render_content_state(.Some(multi)) == .Some("[a](https://a) b [c](https://c)")
+}
+
+test "utils: render_content_state complex document and graceful gaps" {
+    let complex = parse("{\"blocks\":[{\"key\":\"1\",\"type\":\"unstyled\",\"text\":\"Introduction paragraph.\",\"entityRanges\":[],\"inlineStyleRanges\":[]},{\"key\":\"2\",\"type\":\"header-two\",\"text\":\"Getting Started\",\"entityRanges\":[],\"inlineStyleRanges\":[]},{\"key\":\"3\",\"type\":\"ordered-list-item\",\"text\":\"Install dependencies\",\"entityRanges\":[],\"inlineStyleRanges\":[]},{\"key\":\"4\",\"type\":\"ordered-list-item\",\"text\":\"Run the script\",\"entityRanges\":[],\"inlineStyleRanges\":[]},{\"key\":\"5\",\"type\":\"atomic\",\"text\":\" \",\"entityRanges\":[{\"key\":0,\"offset\":0,\"length\":1}],\"inlineStyleRanges\":[]},{\"key\":\"6\",\"type\":\"unstyled\",\"text\":\"Conclusion.\",\"entityRanges\":[],\"inlineStyleRanges\":[]}],\"entityMap\":[{\"key\":\"0\",\"value\":{\"type\":\"MARKDOWN\",\"mutability\":\"Mutable\",\"data\":{\"markdown\":\"```bash\\nnpm install\\n```\"}}}]}")
+    assert bloodybird.lib.twitter_client_utils.render_content_state(.Some(complex)) == .Some("Introduction paragraph.\n\n## Getting Started\n\n1. Install dependencies\n\n2. Run the script\n\n```bash\nnpm install\n```\n\nConclusion.")
+    let skips = parse("{\"blocks\":[{\"key\":\"1\",\"type\":\"unstyled\",\"text\":\"Content\",\"entityRanges\":[],\"inlineStyleRanges\":[]},{\"key\":\"2\",\"type\":\"unstyled\",\"text\":\"   \",\"entityRanges\":[],\"inlineStyleRanges\":[]},{\"key\":\"3\",\"type\":\"unstyled\",\"text\":\"\",\"entityRanges\":[],\"inlineStyleRanges\":[]},{\"key\":\"4\",\"type\":\"unstyled\",\"text\":\"More content\",\"entityRanges\":[],\"inlineStyleRanges\":[]}],\"entityMap\":[]}")
+    assert bloodybird.lib.twitter_client_utils.render_content_state(.Some(skips)) == .Some("Content\n\nMore content")
+    let missing_ranges = parse("{\"blocks\":[{\"key\":\"1\",\"type\":\"unstyled\",\"text\":\"Content\"}],\"entityMap\":[]}")
+    assert bloodybird.lib.twitter_client_utils.render_content_state(.Some(missing_ranges)) == .Some("Content")
+    let missing_entity = parse("{\"blocks\":[{\"key\":\"1\",\"type\":\"unstyled\",\"text\":\"Before\",\"entityRanges\":[],\"inlineStyleRanges\":[]},{\"key\":\"2\",\"type\":\"atomic\",\"text\":\" \",\"entityRanges\":[{\"key\":99,\"offset\":0,\"length\":1}],\"inlineStyleRanges\":[]},{\"key\":\"3\",\"type\":\"unstyled\",\"text\":\"After\",\"entityRanges\":[],\"inlineStyleRanges\":[]}],\"entityMap\":[]}")
+    assert bloodybird.lib.twitter_client_utils.render_content_state(.Some(missing_entity)) == .Some("Before\n\nAfter")
+    let no_ranges = parse("{\"blocks\":[{\"key\":\"1\",\"type\":\"unstyled\",\"text\":\"Before\",\"entityRanges\":[],\"inlineStyleRanges\":[]},{\"key\":\"2\",\"type\":\"atomic\",\"text\":\" \",\"entityRanges\":[],\"inlineStyleRanges\":[]},{\"key\":\"3\",\"type\":\"unstyled\",\"text\":\"After\",\"entityRanges\":[],\"inlineStyleRanges\":[]}],\"entityMap\":[]}")
+    assert bloodybird.lib.twitter_client_utils.render_content_state(.Some(no_ranges)) == .Some("Before\n\nAfter")
+}
+
+// ---------------------------------------------------------------------------
+// Article extraction
+// ---------------------------------------------------------------------------
+
+test "utils: extract_article_text does not duplicate title heading" {
+    let r = result("{\"rest_id\":\"1\",\"article\":{\"title\":\"Hello World\",\"article_results\":{\"result\":{\"title\":\"Hello World\",\"content_state\":{\"blocks\":[{\"key\":\"1\",\"type\":\"header-one\",\"text\":\"Hello World\",\"entityRanges\":[],\"inlineStyleRanges\":[]}],\"entityMap\":[]}}}}}")
+    assert bloodybird.lib.twitter_client_utils.extract_article_text(.Some(r)) == .Some("# Hello World")
+}
+
+test "utils: extract_article_text prepends title when rich body lacks it" {
+    let r = result("{\"rest_id\":\"1\",\"article\":{\"title\":\"My Title\",\"article_results\":{\"result\":{\"title\":\"My Title\",\"content_state\":{\"blocks\":[{\"key\":\"1\",\"type\":\"unstyled\",\"text\":\"Body text\",\"entityRanges\":[]}],\"entityMap\":[]}}}}}")
+    assert bloodybird.lib.twitter_client_utils.extract_article_text(.Some(r)) == .Some("My Title\n\nBody text")
+}
+
+test "utils: extract_article_text falls back to plain text and collected fields" {
+    let plain = result("{\"rest_id\":\"1\",\"article\":{\"title\":\"T\",\"article_results\":{\"result\":{\"plain_text\":\"Body\"}}}}")
+    assert bloodybird.lib.twitter_client_utils.extract_article_text(.Some(plain)) == .Some("T\n\nBody")
+    let same = result("{\"rest_id\":\"1\",\"article\":{\"title\":\"T\",\"article_results\":{\"result\":{\"plain_text\":\"T\"}}}}")
+    assert bloodybird.lib.twitter_client_utils.extract_article_text(.Some(same)) == .Some("T")
+    let collected = result("{\"rest_id\":\"1\",\"article\":{\"title\":\"T\",\"article_results\":{\"result\":{\"body\":{\"text\":\"T\"},\"content\":{\"text\":\"Other\"}}}}}")
+    assert bloodybird.lib.twitter_client_utils.extract_article_text(.Some(collected)) == .Some("T\n\nOther")
+    assert bloodybird.lib.twitter_client_utils.extract_article_text(.None) == .None
+    let no_article = result("{\"rest_id\":\"1\",\"legacy\":{\"full_text\":\"hi\"}}")
+    assert bloodybird.lib.twitter_client_utils.extract_article_text(.Some(no_article)) == .None
+}
+
+test "utils: extract_note_tweet_text and extract_tweet_text precedence" {
+    let note = result("{\"rest_id\":\"1\",\"legacy\":{\"full_text\":\"legacy\"},\"note_tweet\":{\"note_tweet_results\":{\"result\":{\"text\":\"note body\"}}}}")
+    assert bloodybird.lib.twitter_client_utils.extract_note_tweet_text(.Some(note.clone())) == .Some("note body")
+    assert bloodybird.lib.twitter_client_utils.extract_tweet_text(.Some(note)) == .Some("note body")
+    let legacy = result("{\"rest_id\":\"1\",\"legacy\":{\"full_text\":\"legacy\"}}")
+    assert bloodybird.lib.twitter_client_utils.extract_tweet_text(.Some(legacy)) == .Some("legacy")
+    let article = result("{\"rest_id\":\"1\",\"legacy\":{\"full_text\":\"legacy\"},\"article\":{\"title\":\"A\",\"article_results\":{\"result\":{\"plain_text\":\"body\"}}}}")
+    assert bloodybird.lib.twitter_client_utils.extract_tweet_text(.Some(article)) == .Some("A\n\nbody")
+    assert bloodybird.lib.twitter_client_utils.extract_tweet_text(.None) == .None
+}
+
+test "utils: extract_article_metadata cases" {
+    assert bloodybird.lib.twitter_client_utils.extract_article_metadata(.None) == .None
+    let no_article = result("{\"rest_id\":\"123\",\"legacy\":{\"full_text\":\"Hello world\"}}")
+    assert bloodybird.lib.twitter_client_utils.extract_article_metadata(.Some(no_article)) == .None
+    let no_title = result("{\"rest_id\":\"123\",\"article\":{\"article_results\":{\"result\":{}}}}")
+    assert bloodybird.lib.twitter_client_utils.extract_article_metadata(.Some(no_title)) == .None
+    let title_only = result("{\"rest_id\":\"123\",\"article\":{\"article_results\":{\"result\":{\"title\":\"Building Context Graphs for GTM\"}}}}")
+    let m1 = bloodybird.lib.twitter_client_utils.extract_article_metadata(.Some(title_only)) ?? bloodybird.types.tweet.Article { title: "", preview_text: .None }
+    assert m1.title == "Building Context Graphs for GTM"
+    assert m1.preview_text == .None
+    let with_preview = result("{\"rest_id\":\"123\",\"article\":{\"article_results\":{\"result\":{\"title\":\"Building Context Graphs for GTM\",\"preview_text\":\"Foundation Capital recently argued that one of the next trillion-dollar opportunities in AI will come from context graphs.\"}}}}")
+    let m2 = bloodybird.lib.twitter_client_utils.extract_article_metadata(.Some(with_preview)) ?? bloodybird.types.tweet.Article { title: "", preview_text: .None }
+    assert m2.title == "Building Context Graphs for GTM"
+    assert m2.preview_text == .Some("Foundation Capital recently argued that one of the next trillion-dollar opportunities in AI will come from context graphs.")
+    let fallback = result("{\"rest_id\":\"123\",\"article\":{\"title\":\"Fallback Title\",\"article_results\":{\"result\":{}}}}")
+    let m3 = bloodybird.lib.twitter_client_utils.extract_article_metadata(.Some(fallback)) ?? bloodybird.types.tweet.Article { title: "", preview_text: .None }
+    assert m3.title == "Fallback Title"
+    assert m3.preview_text == .None
+}
+
+// ---------------------------------------------------------------------------
+// Media extraction
+// ---------------------------------------------------------------------------
+
+test "utils: extract_media empty cases" {
+    assert bloodybird.lib.twitter_client_utils.extract_media(.None).len() == 0
+    assert bloodybird.lib.twitter_client_utils.extract_media(.Some(result("{}"))).len() == 0
+    assert bloodybird.lib.twitter_client_utils.extract_media(.Some(result("{\"legacy\":{}}"))).len() == 0
+    assert bloodybird.lib.twitter_client_utils.extract_media(.Some(result("{\"legacy\":{\"extended_entities\":{\"media\":[]}}}"))).len() == 0
+}
+
+test "utils: extract_media photo with dimensions and preview" {
+    let r = result("{\"legacy\":{\"extended_entities\":{\"media\":[{\"type\":\"photo\",\"media_url_https\":\"https://pbs.twimg.com/media/test.jpg\",\"sizes\":{\"large\":{\"w\":1920,\"h\":1080,\"resize\":\"fit\"},\"small\":{\"w\":680,\"h\":383,\"resize\":\"fit\"}}}]}}}")
+    let media = bloodybird.lib.twitter_client_utils.extract_media(.Some(r))
+    assert media.len() == 1
+    let item = media[0].clone()
+    assert item.kind == bloodybird.types.tweet.MediaKind.Photo
+    assert item.url == "https://pbs.twimg.com/media/test.jpg"
+    assert item.width == .Some(1920)
+    assert item.height == .Some(1080)
+    assert item.preview_url == .Some("https://pbs.twimg.com/media/test.jpg:small")
+    assert item.video_url == .None
+    assert item.duration_ms == .None
+}
+
+test "utils: extract_media falls back to medium size" {
+    let r = result("{\"legacy\":{\"extended_entities\":{\"media\":[{\"type\":\"photo\",\"media_url_https\":\"https://pbs.twimg.com/media/test.jpg\",\"sizes\":{\"medium\":{\"w\":1200,\"h\":675,\"resize\":\"fit\"}}}]}}}")
+    let item = bloodybird.lib.twitter_client_utils.extract_media(.Some(r))[0].clone()
+    assert item.width == .Some(1200)
+    assert item.height == .Some(675)
+    assert item.preview_url == .None
+}
+
+test "utils: extract_media video highest bitrate mp4" {
+    let r = result("{\"legacy\":{\"extended_entities\":{\"media\":[{\"type\":\"video\",\"media_url_https\":\"https://pbs.twimg.com/ext_tw_video_thumb/123/img/thumb.jpg\",\"sizes\":{\"large\":{\"w\":1280,\"h\":720,\"resize\":\"fit\"},\"small\":{\"w\":680,\"h\":383,\"resize\":\"fit\"}},\"video_info\":{\"duration_millis\":30000,\"variants\":[{\"bitrate\":256000,\"content_type\":\"video/mp4\",\"url\":\"https://video.twimg.com/low.mp4\"},{\"bitrate\":2176000,\"content_type\":\"video/mp4\",\"url\":\"https://video.twimg.com/high.mp4\"},{\"bitrate\":832000,\"content_type\":\"video/mp4\",\"url\":\"https://video.twimg.com/medium.mp4\"},{\"content_type\":\"application/x-mpegURL\",\"url\":\"https://video.twimg.com/pl.m3u8\"}]}}]}}}")
+    let item = bloodybird.lib.twitter_client_utils.extract_media(.Some(r))[0].clone()
+    assert item.kind == bloodybird.types.tweet.MediaKind.Video
+    assert item.url == "https://pbs.twimg.com/ext_tw_video_thumb/123/img/thumb.jpg"
+    assert item.width == .Some(1280)
+    assert item.height == .Some(720)
+    assert item.preview_url == .Some("https://pbs.twimg.com/ext_tw_video_thumb/123/img/thumb.jpg:small")
+    assert item.video_url == .Some("https://video.twimg.com/high.mp4")
+    assert item.duration_ms == .Some(30000)
+}
+
+test "utils: extract_media video fallbacks and gif and zero duration" {
+    let no_bitrate = result("{\"legacy\":{\"extended_entities\":{\"media\":[{\"type\":\"video\",\"media_url_https\":\"https://pbs.twimg.com/ext_tw_video_thumb/123/img/thumb.jpg\",\"video_info\":{\"variants\":[{\"content_type\":\"video/mp4\",\"url\":\"https://video.twimg.com/no-bitrate.mp4\"},{\"content_type\":\"application/x-mpegURL\",\"url\":\"https://video.twimg.com/pl.m3u8\"}]}}]}}}")
+    assert bloodybird.lib.twitter_client_utils.extract_media(.Some(no_bitrate))[0].video_url == .Some("https://video.twimg.com/no-bitrate.mp4")
+    let gif = result("{\"legacy\":{\"extended_entities\":{\"media\":[{\"type\":\"animated_gif\",\"media_url_https\":\"https://pbs.twimg.com/tweet_video_thumb/test.jpg\",\"sizes\":{\"large\":{\"w\":480,\"h\":270,\"resize\":\"fit\"},\"small\":{\"w\":480,\"h\":270,\"resize\":\"fit\"}},\"video_info\":{\"variants\":[{\"bitrate\":0,\"content_type\":\"video/mp4\",\"url\":\"https://video.twimg.com/tweet_video/test.mp4\"}]}}]}}}")
+    let g = bloodybird.lib.twitter_client_utils.extract_media(.Some(gif))[0].clone()
+    assert g.kind == bloodybird.types.tweet.MediaKind.AnimatedGif
+    assert g.video_url == .Some("https://video.twimg.com/tweet_video/test.mp4")
+    assert g.duration_ms == .None
+    let zero = result("{\"legacy\":{\"extended_entities\":{\"media\":[{\"type\":\"video\",\"media_url_https\":\"https://pbs.twimg.com/ext_tw_video_thumb/zero.jpg\",\"video_info\":{\"duration_millis\":0,\"variants\":[{\"content_type\":\"video/mp4\",\"url\":\"https://video.twimg.com/zero.mp4\"}]}}]}}}")
+    assert bloodybird.lib.twitter_client_utils.extract_media(.Some(zero))[0].duration_ms == .Some(0)
+}
+
+test "utils: extract_media multiple items, skips invalid, prefers extended_entities" {
+    let multi = result("{\"legacy\":{\"extended_entities\":{\"media\":[{\"type\":\"photo\",\"media_url_https\":\"https://pbs.twimg.com/media/photo1.jpg\",\"sizes\":{\"large\":{\"w\":800,\"h\":600}}},{\"type\":\"photo\",\"media_url_https\":\"https://pbs.twimg.com/media/photo2.jpg\",\"sizes\":{\"large\":{\"w\":1024,\"h\":768}}},{\"type\":\"video\",\"media_url_https\":\"https://pbs.twimg.com/ext_tw_video_thumb/vid.jpg\",\"sizes\":{\"large\":{\"w\":1920,\"h\":1080}},\"video_info\":{\"duration_millis\":15000,\"variants\":[{\"bitrate\":1000000,\"content_type\":\"video/mp4\",\"url\":\"https://video.twimg.com/vid.mp4\"}]}}]}}}")
+    let media = bloodybird.lib.twitter_client_utils.extract_media(.Some(multi))
+    assert media.len() == 3
+    assert media[0].kind == bloodybird.types.tweet.MediaKind.Photo
+    assert media[1].kind == bloodybird.types.tweet.MediaKind.Photo
+    assert media[2].kind == bloodybird.types.tweet.MediaKind.Video
+    assert media[2].video_url == .Some("https://video.twimg.com/vid.mp4")
+    let invalid = result("{\"legacy\":{\"extended_entities\":{\"media\":[{\"type\":\"photo\"},{\"media_url_https\":\"https://pbs.twimg.com/media/test.jpg\"},{\"type\":\"photo\",\"media_url_https\":\"https://pbs.twimg.com/media/valid.jpg\",\"sizes\":{\"large\":{\"w\":100,\"h\":100}}}]}}}")
+    let valid = bloodybird.lib.twitter_client_utils.extract_media(.Some(invalid))
+    assert valid.len() == 1
+    assert valid[0].url == "https://pbs.twimg.com/media/valid.jpg"
+    let prefer = result("{\"legacy\":{\"entities\":{\"media\":[{\"type\":\"photo\",\"media_url_https\":\"https://pbs.twimg.com/media/from_entities.jpg\",\"sizes\":{\"large\":{\"w\":100,\"h\":100}}}]},\"extended_entities\":{\"media\":[{\"type\":\"photo\",\"media_url_https\":\"https://pbs.twimg.com/media/from_extended.jpg\",\"sizes\":{\"large\":{\"w\":200,\"h\":200}}}]}}}")
+    assert bloodybird.lib.twitter_client_utils.extract_media(.Some(prefer))[0].url == "https://pbs.twimg.com/media/from_extended.jpg"
+    let fallback = result("{\"legacy\":{\"entities\":{\"media\":[{\"type\":\"photo\",\"media_url_https\":\"https://pbs.twimg.com/media/from_entities.jpg\",\"sizes\":{\"large\":{\"w\":100,\"h\":100}}}]}}}")
+    assert bloodybird.lib.twitter_client_utils.extract_media(.Some(fallback))[0].url == "https://pbs.twimg.com/media/from_entities.jpg"
+    let no_mp4 = result("{\"legacy\":{\"extended_entities\":{\"media\":[{\"type\":\"video\",\"media_url_https\":\"https://pbs.twimg.com/ext_tw_video_thumb/test.jpg\",\"sizes\":{\"large\":{\"w\":1280,\"h\":720}},\"video_info\":{\"duration_millis\":10000,\"variants\":[{\"content_type\":\"application/x-mpegURL\",\"url\":\"https://video.twimg.com/pl.m3u8\"}]}}]}}}")
+    let nm = bloodybird.lib.twitter_client_utils.extract_media(.Some(no_mp4))[0].clone()
+    assert nm.kind == bloodybird.types.tweet.MediaKind.Video
+    assert nm.video_url == .None
+    assert nm.duration_ms == .Some(10000)
+}
+
+// ---------------------------------------------------------------------------
+// mapTweetResult
+// ---------------------------------------------------------------------------
+
+fn user_json() -> str {
+    "\"core\":{\"user_results\":{\"result\":{\"rest_id\":\"u1\",\"legacy\":{\"screen_name\":\"alice\",\"name\":\"Alice\"}}}}"
+}
+
+test "utils: map_tweet_result maps core fields and article" {
+    let raw = "{\"rest_id\":\"1\",\"legacy\":{\"full_text\":\"Check out my article\",\"created_at\":\"Mon Jan 01\",\"reply_count\":2,\"retweet_count\":3,\"favorite_count\":4,\"conversation_id_str\":\"c1\",\"in_reply_to_status_id_str\":\"p1\"},\"article\":{\"article_results\":{\"result\":{\"title\":\"Building Context Graphs for GTM\",\"preview_text\":\"Foundation Capital recently argued...\"}}},${user_json()}}"
+    let mapped = bloodybird.lib.twitter_client_utils.map_tweet_result(.Some(result(raw)), map_opts(0)) ?? bloodybird.types.tweet.Tweet { id: "", text: "", author: bloodybird.types.tweet.Author { username: "", name: "" } }
+    assert mapped.id == "1"
+    assert mapped.text == "Building Context Graphs for GTM"
+    assert mapped.author.username == "alice"
+    assert mapped.author.name == "Alice"
+    assert mapped.author_id == .Some("u1")
+    assert mapped.created_at == .Some("Mon Jan 01")
+    assert mapped.reply_count == .Some(2)
+    assert mapped.retweet_count == .Some(3)
+    assert mapped.like_count == .Some(4)
+    assert mapped.conversation_id == .Some("c1")
+    assert mapped.in_reply_to_status_id == .Some("p1")
+    assert mapped.raw == .None
+    let article = mapped.article ?? bloodybird.types.tweet.Article { title: "", preview_text: .None }
+    assert article.title == "Building Context Graphs for GTM"
+    assert article.preview_text == .Some("Foundation Capital recently argued...")
+}
+
+test "utils: map_tweet_result omits article and media when absent" {
+    let raw = "{\"rest_id\":\"2\",\"legacy\":{\"full_text\":\"no article\"},${user_json()}}"
+    let mapped = bloodybird.lib.twitter_client_utils.map_tweet_result(.Some(result(raw)), map_opts(0)) ?? bloodybird.types.tweet.Tweet { id: "", text: "", author: bloodybird.types.tweet.Author { username: "", name: "" } }
+    assert mapped.article == .None
+    assert mapped.media.len() == 0
+    let raw3 = "{\"rest_id\":\"3\",\"legacy\":{\"full_text\":\"article link\"},\"article\":{\"article_results\":{\"result\":{\"title\":\"My Article Title\"}}},${user_json()}}"
+    let m3 = bloodybird.lib.twitter_client_utils.map_tweet_result(.Some(result(raw3)), map_opts(0)) ?? bloodybird.types.tweet.Tweet { id: "", text: "", author: bloodybird.types.tweet.Author { username: "", name: "" } }
+    let a3 = m3.article ?? bloodybird.types.tweet.Article { title: "", preview_text: .None }
+    assert a3.title == "My Article Title"
+    assert a3.preview_text == .None
+}
+
+test "utils: map_tweet_result includes media" {
+    let raw = "{\"rest_id\":\"1\",\"legacy\":{\"full_text\":\"hello\",\"extended_entities\":{\"media\":[{\"type\":\"photo\",\"media_url_https\":\"https://pbs.twimg.com/media/test.jpg\",\"sizes\":{\"large\":{\"w\":800,\"h\":600,\"resize\":\"fit\"},\"small\":{\"w\":320,\"h\":240,\"resize\":\"fit\"}}}]}},${user_json()}}"
+    let mapped = bloodybird.lib.twitter_client_utils.map_tweet_result(.Some(result(raw)), map_opts(0)) ?? bloodybird.types.tweet.Tweet { id: "", text: "", author: bloodybird.types.tweet.Author { username: "", name: "" } }
+    assert mapped.media.len() == 1
+    let item = mapped.media[0].clone()
+    assert item.kind == bloodybird.types.tweet.MediaKind.Photo
+    assert item.url == "https://pbs.twimg.com/media/test.jpg"
+    assert item.width == .Some(800)
+    assert item.height == .Some(600)
+    assert item.preview_url == .Some("https://pbs.twimg.com/media/test.jpg:small")
+}
+
+test "utils: map_tweet_result quote depth and include_raw" {
+    let quoted = "{\"rest_id\":\"q1\",\"legacy\":{\"full_text\":\"quoted\"},${user_json()}}"
+    let raw = "{\"rest_id\":\"1\",\"legacy\":{\"full_text\":\"outer\"},\"quoted_status_result\":{\"result\":{\"rest_id\":\"q1\",\"legacy\":{\"full_text\":\"quoted\"},${user_json()}}},${user_json()}}"
+    let depth0 = bloodybird.lib.twitter_client_utils.map_tweet_result(.Some(result(raw.clone())), map_opts(0)) ?? bloodybird.types.tweet.Tweet { id: "", text: "", author: bloodybird.types.tweet.Author { username: "", name: "" } }
+    assert depth0.quoted_tweet == .None
+    let depth1 = bloodybird.lib.twitter_client_utils.map_tweet_result(.Some(result(raw.clone())), map_opts(1)) ?? bloodybird.types.tweet.Tweet { id: "", text: "", author: bloodybird.types.tweet.Author { username: "", name: "" } }
+    match depth1.quoted_tweet {
+        .Some(q) => {
+            let qv = std.Box.get(q)
+            assert qv.id == "q1"
+            assert qv.text == "quoted"
+            assert qv.quoted_tweet == .None
+        },
+        .None => assert false,
+    }
+    let with_raw = bloodybird.lib.twitter_client_utils.map_tweet_result(.Some(result(raw)), bloodybird.lib.twitter_client_types.MapTweetOptions { quote_depth: 0, include_raw: true }) ?? bloodybird.types.tweet.Tweet { id: "", text: "", author: bloodybird.types.tweet.Author { username: "", name: "" } }
+    assert with_raw.raw is .Some(_)
+    let _ = quoted
+}
+
+test "utils: map_tweet_result rejects missing id, username or text" {
+    assert bloodybird.lib.twitter_client_utils.map_tweet_result(.None, map_opts(0)) == .None
+    let no_id = "{\"legacy\":{\"full_text\":\"hi\"},${user_json()}}"
+    assert bloodybird.lib.twitter_client_utils.map_tweet_result(.Some(result(no_id)), map_opts(0)) == .None
+    let no_user = "{\"rest_id\":\"1\",\"legacy\":{\"full_text\":\"hi\"}}"
+    assert bloodybird.lib.twitter_client_utils.map_tweet_result(.Some(result(no_user)), map_opts(0)) == .None
+    let no_text = "{\"rest_id\":\"1\",\"legacy\":{},${user_json()}}"
+    assert bloodybird.lib.twitter_client_utils.map_tweet_result(.Some(result(no_text)), map_opts(0)) == .None
+}
+
+test "utils: unwrap_tweet_result unwraps tweet wrapper" {
+    let wrapped = result("{\"tweet\":{\"rest_id\":\"inner\",\"legacy\":{\"full_text\":\"x\"}}}")
+    let unwrapped = bloodybird.lib.twitter_client_utils.unwrap_tweet_result(.Some(wrapped)) ?? result("{}")
+    assert bloodybird.lib.twitter_client_utils.field_str(unwrapped.raw, "rest_id") == .Some("inner")
+    let plain = result("{\"rest_id\":\"plain\"}")
+    let same = bloodybird.lib.twitter_client_utils.unwrap_tweet_result(.Some(plain)) ?? result("{}")
+    assert bloodybird.lib.twitter_client_utils.field_str(same.raw, "rest_id") == .Some("plain")
+    assert bloodybird.lib.twitter_client_utils.unwrap_tweet_result(.None) == .None
+}
+
+// ---------------------------------------------------------------------------
+// Instruction parsing
+// ---------------------------------------------------------------------------
+
+test "utils: find_tweet_in_instructions finds matching rest_id" {
+    let instructions = parse("[{\"entries\":[{\"content\":{\"itemContent\":{\"tweet_results\":{\"result\":{\"rest_id\":\"111\",\"legacy\":{\"full_text\":\"a\"}}}}}},{\"content\":{\"itemContent\":{\"tweet_results\":{\"result\":{\"rest_id\":\"222\",\"legacy\":{\"full_text\":\"b\"}}}}}}]}]")
+    let found = bloodybird.lib.twitter_client_utils.find_tweet_in_instructions(.Some(instructions.clone()), "222") ?? result("{}")
+    assert bloodybird.lib.twitter_client_utils.field_str(found.raw, "rest_id") == .Some("222")
+    assert bloodybird.lib.twitter_client_utils.find_tweet_in_instructions(.Some(instructions.clone()), "333") == .None
+    assert bloodybird.lib.twitter_client_utils.find_tweet_in_instructions(.None, "222") == .None
+}
+
+test "utils: collect_tweet_results_from_entry handles all shapes" {
+    let entry = parse("{\"content\":{\"itemContent\":{\"tweet_results\":{\"result\":{\"rest_id\":\"a\"}}},\"item\":{\"itemContent\":{\"tweet_results\":{\"result\":{\"rest_id\":\"b\"}}}},\"items\":[{\"item\":{\"itemContent\":{\"tweet_results\":{\"result\":{\"rest_id\":\"c\"}}}}},{\"itemContent\":{\"tweet_results\":{\"result\":{\"rest_id\":\"d\"}}}}]}}")
+    let results = bloodybird.lib.twitter_client_utils.collect_tweet_results_from_entry(entry)
+    assert results.len() == 4
+    assert bloodybird.lib.twitter_client_utils.field_str(results[0].raw, "rest_id") == .Some("a")
+    assert bloodybird.lib.twitter_client_utils.field_str(results[1].raw, "rest_id") == .Some("b")
+    assert bloodybird.lib.twitter_client_utils.field_str(results[2].raw, "rest_id") == .Some("c")
+    assert bloodybird.lib.twitter_client_utils.field_str(results[3].raw, "rest_id") == .Some("d")
+    let empty = parse("{\"content\":{\"itemContent\":{\"tweet_results\":{\"result\":{\"legacy\":{}}}}}}")
+    assert bloodybird.lib.twitter_client_utils.collect_tweet_results_from_entry(empty).len() == 0
+    assert bloodybird.lib.twitter_client_utils.collect_tweet_results_from_entry(parse("{}")).len() == 0
+}
+
+test "utils: parse_tweets_from_instructions dedupes and preserves order" {
+    let instructions = parse("[{\"entries\":[{\"content\":{\"itemContent\":{\"tweet_results\":{\"result\":{\"rest_id\":\"1\",\"legacy\":{\"full_text\":\"one\"},\"core\":{\"user_results\":{\"result\":{\"rest_id\":\"u1\",\"legacy\":{\"screen_name\":\"alice\",\"name\":\"Alice\"}}}}}}}}},{\"content\":{\"itemContent\":{\"tweet_results\":{\"result\":{\"rest_id\":\"2\",\"legacy\":{\"full_text\":\"two\"},\"core\":{\"user_results\":{\"result\":{\"rest_id\":\"u1\",\"legacy\":{\"screen_name\":\"alice\",\"name\":\"Alice\"}}}}}}}}}]},{\"entries\":[{\"content\":{\"itemContent\":{\"tweet_results\":{\"result\":{\"rest_id\":\"1\",\"legacy\":{\"full_text\":\"one again\"},\"core\":{\"user_results\":{\"result\":{\"rest_id\":\"u1\",\"legacy\":{\"screen_name\":\"alice\",\"name\":\"Alice\"}}}}}}}}}]}]")
+    let tweets = bloodybird.lib.twitter_client_utils.parse_tweets_from_instructions(.Some(instructions), bloodybird.lib.twitter_client_types.ParseTweetsOptions { quote_depth: 1, include_raw: false })
+    assert tweets.len() == 2
+    assert tweets[0].id == "1"
+    assert tweets[0].text == "one"
+    assert tweets[1].id == "2"
+    assert bloodybird.lib.twitter_client_utils.parse_tweets_from_instructions(.None, bloodybird.lib.twitter_client_types.ParseTweetsOptions { quote_depth: 1, include_raw: false }).len() == 0
+}
+
+test "utils: extract_cursor_from_instructions" {
+    let instructions = parse("[{\"entries\":[{\"content\":{\"cursorType\":\"Top\",\"value\":\"top1\"}},{\"content\":{\"cursorType\":\"Bottom\",\"value\":\"bot1\"}},{\"content\":{\"cursorType\":\"Bottom\",\"value\":\"bot2\"}}]}]")
+    assert bloodybird.lib.twitter_client_utils.extract_cursor_from_instructions(.Some(instructions.clone()), "Bottom") == .Some("bot1")
+    assert bloodybird.lib.twitter_client_utils.extract_cursor_from_instructions(.Some(instructions.clone()), "Top") == .Some("top1")
+    assert bloodybird.lib.twitter_client_utils.extract_cursor_from_instructions(.Some(instructions), "Missing") == .None
+    assert bloodybird.lib.twitter_client_utils.extract_cursor_from_instructions(.None, "Bottom") == .None
+    let empty_value = parse("[{\"entries\":[{\"content\":{\"cursorType\":\"Bottom\",\"value\":\"\"}}]}]")
+    assert bloodybird.lib.twitter_client_utils.extract_cursor_from_instructions(.Some(empty_value), "Bottom") == .None
+}
+
+test "utils: parse_users_from_instructions handles visibility wrapper and fields" {
+    let instructions = parse("[{\"entries\":[{\"content\":{\"itemContent\":{\"user_results\":{\"result\":{\"__typename\":\"UserWithVisibilityResults\",\"user\":{\"__typename\":\"User\",\"rest_id\":\"u1\",\"is_blue_verified\":true,\"legacy\":{\"screen_name\":\"alice\",\"name\":\"Alice\",\"description\":\"bio\",\"followers_count\":10,\"friends_count\":5,\"profile_image_url_https\":\"https://img/a.jpg\",\"created_at\":\"Mon\"}}}}}}},{\"content\":{\"itemContent\":{\"user_results\":{\"result\":{\"__typename\":\"User\",\"rest_id\":\"u2\",\"core\":{\"screen_name\":\"bob\",\"name\":\"Bob\"}}}}}},{\"content\":{\"itemContent\":{\"user_results\":{\"result\":{\"__typename\":\"Tweet\",\"rest_id\":\"x\"}}}}}]}]")
+    let users = bloodybird.lib.twitter_client_utils.parse_users_from_instructions(.Some(instructions))
+    assert users.len() == 2
+    let u1 = users[0].clone()
+    assert u1.id == "u1"
+    assert u1.username == "alice"
+    assert u1.name == "Alice"
+    assert u1.description == .Some("bio")
+    assert u1.followers_count == .Some(10)
+    assert u1.following_count == .Some(5)
+    assert u1.is_blue_verified == .Some(true)
+    assert u1.profile_image_url == .Some("https://img/a.jpg")
+    assert u1.created_at == .Some("Mon")
+    let u2 = users[1].clone()
+    assert u2.id == "u2"
+    assert u2.username == "bob"
+    assert u2.name == "Bob"
+    assert bloodybird.lib.twitter_client_utils.parse_users_from_instructions(.None).len() == 0
+}
+
+test "utils: include_raw propagates to quoted tweets and instruction parsing" {
+    let raw = "{\"rest_id\":\"1\",\"legacy\":{\"full_text\":\"root\"},\"quoted_status_result\":{\"result\":{\"rest_id\":\"2\",\"legacy\":{\"full_text\":\"quoted\"},${user_json()}}},${user_json()}}"
+    let with_raw = bloodybird.lib.twitter_client_utils.map_tweet_result(.Some(result(raw.clone())), bloodybird.lib.twitter_client_types.MapTweetOptions { quote_depth: 1, include_raw: true }) ?? bloodybird.types.tweet.Tweet { id: "", text: "", author: bloodybird.types.tweet.Author { username: "", name: "" } }
+    assert with_raw.raw is .Some(_)
+    match with_raw.quoted_tweet {
+        .Some(q) => {
+            let qv = std.Box.get(q)
+            assert qv.raw is .Some(_)
+        },
+        .None => assert false,
+    }
+    let without_raw = bloodybird.lib.twitter_client_utils.map_tweet_result(.Some(result(raw)), bloodybird.lib.twitter_client_types.MapTweetOptions { quote_depth: 1, include_raw: false }) ?? bloodybird.types.tweet.Tweet { id: "", text: "", author: bloodybird.types.tweet.Author { username: "", name: "" } }
+    assert without_raw.raw == .None
+    match without_raw.quoted_tweet {
+        .Some(q) => {
+            let qv = std.Box.get(q)
+            assert qv.raw == .None
+        },
+        .None => assert false,
+    }
+    let instructions = parse("[{\"entries\":[{\"content\":{\"itemContent\":{\"tweet_results\":{\"result\":{\"rest_id\":\"1\",\"legacy\":{\"full_text\":\"tweet 1\"},\"core\":{\"user_results\":{\"result\":{\"rest_id\":\"u1\",\"legacy\":{\"screen_name\":\"alice\",\"name\":\"Alice\"}}}}}}}}}]}]")
+    let tweets = bloodybird.lib.twitter_client_utils.parse_tweets_from_instructions(.Some(instructions), bloodybird.lib.twitter_client_types.ParseTweetsOptions { quote_depth: 1, include_raw: true })
+    assert tweets.len() == 1
+    assert tweets[0].raw is .Some(_)
+}

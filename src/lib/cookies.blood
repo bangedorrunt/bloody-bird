@@ -1,0 +1,561 @@
+namespace bloodybird.lib.cookies
+
+/// Resolved Twitter credentials. Mirrors `TwitterCookies` from src/lib/cookies.ts.
+@derive(Eq)
+pub struct TwitterCookies {
+    pub auth_token: Option<str> = .None
+    pub ct0: Option<str> = .None
+    pub cookie_header: Option<str> = .None
+    pub source: Option<str> = .None
+}
+
+/// Cookies plus warnings from one resolution attempt.
+@derive(Eq)
+pub struct CookieExtractionResult {
+    pub cookies: TwitterCookies
+    pub warnings: Vec<str> = []
+}
+
+/// One browser cookie row (name/value/domain).
+@derive(Eq)
+pub struct BrowserCookie {
+    pub name: str
+    pub value: str
+    pub domain: Option<str> = .None
+}
+
+/// Result of asking a browser cookie provider for one source.
+@derive(Eq)
+pub struct BrowserCookieResult {
+    pub cookies: Vec<BrowserCookie> = []
+    pub warnings: Vec<str> = []
+}
+
+/// Credential inputs before browser extraction. Mirrors the options object of `resolveCredentials`.
+pub struct CredentialsOptions {
+    pub auth_token: Option<str> = .None
+    pub ct0: Option<str> = .None
+    pub cookie_source: Option<Vec<bloodybird.lib.config.CookieSource>> = .None
+    pub chrome_profile: Option<str> = .None
+    pub firefox_profile: Option<str> = .None
+    pub cookie_timeout_ms: Option<f64> = .None
+}
+
+/// Browser cookie extraction seam. `BrowserCookieProvider.Fake` scripts tests; `Live` reads
+/// browser stores on the host (Safari binarycookies implemented; Chrome/Firefox SQLite and
+/// keychain decryption are documented gaps).
+pub service BrowserCookieProvider {
+    fn get_cookies(
+        source: bloodybird.lib.config.CookieSource,
+        chrome_profile: Option<str>,
+        firefox_profile: Option<str>,
+        timeout_ms: Option<u64>,
+    ) -> BrowserCookieResult;
+}
+
+/// Scripted browser results for tests.
+@derive(Eq)
+pub struct FakeBrowserCookies {
+    pub safari: BrowserCookieResult = BrowserCookieResult {}
+    pub chrome: BrowserCookieResult = BrowserCookieResult {}
+    pub firefox: BrowserCookieResult = BrowserCookieResult {}
+}
+
+pub layer BrowserCookieProvider.Fake(move results: FakeBrowserCookies): BrowserCookieProvider {
+    fn get_cookies(
+        source: bloodybird.lib.config.CookieSource,
+        chrome_profile: Option<str>,
+        firefox_profile: Option<str>,
+        timeout_ms: Option<u64>,
+    ) -> BrowserCookieResult {
+        let _ = chrome_profile
+        let _ = firefox_profile
+        let _ = timeout_ms
+        match source {
+            bloodybird.lib.config.CookieSource.Safari => results.safari.clone(),
+            bloodybird.lib.config.CookieSource.Chrome => results.chrome.clone(),
+            bloodybird.lib.config.CookieSource.Firefox => results.firefox.clone(),
+        }
+    }
+}
+
+pub fn normalize_value(value: Option<str>) -> Option<str> {
+    match value {
+        .Some(raw) => {
+            let trimmed: str = raw.trim()
+            if trimmed.len() > 0 {
+                .Some(trimmed)
+            } else {
+                .None
+            }
+        },
+        .None => .None,
+    }
+}
+
+pub fn cookie_header(auth_token: str, ct0: str) -> str {
+    "auth_token=${auth_token}; ct0=${ct0}"
+}
+
+pub fn build_empty() -> TwitterCookies {
+    TwitterCookies {}
+}
+
+fn non_empty(value: Option<str>) -> Option<str> {
+    match value {
+        .Some(s) => {
+            if s.len() > 0 {
+                .Some(s.clone())
+            } else {
+                .None
+            }
+        },
+        .None => .None,
+    }
+}
+
+pub fn label_for_source(source: bloodybird.lib.config.CookieSource, profile: Option<str>) -> str {
+    match source {
+        bloodybird.lib.config.CookieSource.Safari => "Safari",
+        bloodybird.lib.config.CookieSource.Chrome => match non_empty(profile) {
+            .Some(p) => "Chrome profile \"${p}\"",
+            .None => "Chrome default profile",
+        },
+        bloodybird.lib.config.CookieSource.Firefox => match non_empty(profile) {
+            .Some(p) => "Firefox profile \"${p}\"",
+            .None => "Firefox default profile",
+        },
+    }
+}
+
+fn domain_ends_with(cookie: BrowserCookie, suffix: str) -> bool {
+    match cookie.domain {
+        .Some(d) => d.ends_with(suffix),
+        .None => false,
+    }
+}
+
+/// Mirrors `pickCookieValue`: prefer an x.com domain, then twitter.com, then the first match.
+pub fn pick_cookie_value(cookies: Vec<BrowserCookie>, name: str) -> Option<str> {
+    let matches: Vec<BrowserCookie> = []
+    for i in 0..cookies.len() {
+        if cookies[i].name == name {
+            matches.push(cookies[i].clone())
+        }
+    }
+    if matches.len() == 0 {
+        return .None
+    }
+    for i in 0..matches.len() {
+        if domain_ends_with(matches[i], "x.com") && matches[i].value.len() > 0 {
+            return .Some(matches[i].value.clone())
+        }
+    }
+    for i in 0..matches.len() {
+        if domain_ends_with(matches[i], "twitter.com") && matches[i].value.len() > 0 {
+            return .Some(matches[i].value.clone())
+        }
+    }
+    .Some(matches[0].value.clone())
+}
+
+fn browser_missing_warning(source: bloodybird.lib.config.CookieSource) -> str {
+    match source {
+        bloodybird.lib.config.CookieSource.Safari =>
+            "No Twitter cookies found in Safari. Make sure you are logged into x.com in Safari.",
+        bloodybird.lib.config.CookieSource.Chrome =>
+            "No Twitter cookies found in Chrome. Make sure you are logged into x.com in Chrome.",
+        bloodybird.lib.config.CookieSource.Firefox =>
+            "No Twitter cookies found in Firefox. Make sure you are logged into x.com in Firefox and the profile exists.",
+    }
+}
+
+/// Mirrors `readTwitterCookiesFromBrowser` after the provider returns its cookies.
+pub fn read_twitter_cookies_from_browser_pure(
+    source: bloodybird.lib.config.CookieSource,
+    chrome_profile: Option<str>,
+    firefox_profile: Option<str>,
+    result: BrowserCookieResult,
+) -> CookieExtractionResult {
+    let warnings: Vec<str> = []
+    for i in 0..result.warnings.len() {
+        warnings.push(result.warnings[i].clone())
+    }
+    let out: TwitterCookies = build_empty()
+    let auth_token: Option<str> = non_empty(pick_cookie_value(result.cookies.clone(), "auth_token"))
+    let ct0: Option<str> = non_empty(pick_cookie_value(result.cookies.clone(), "ct0"))
+    match auth_token {
+        .Some(v) => { out.auth_token = .Some(v) },
+        .None => (),
+    }
+    match ct0 {
+        .Some(v) => { out.ct0 = .Some(v) },
+        .None => (),
+    }
+    if non_empty(out.auth_token.clone()) is .Some(a) && non_empty(out.ct0.clone()) is .Some(c) {
+        out.cookie_header = .Some(cookie_header(a, c))
+        let profile: Option<str> = match source {
+            bloodybird.lib.config.CookieSource.Chrome => chrome_profile,
+            bloodybird.lib.config.CookieSource.Firefox => firefox_profile,
+            bloodybird.lib.config.CookieSource.Safari => .None,
+        }
+        out.source = .Some(label_for_source(source, profile))
+        return CookieExtractionResult { cookies: out, warnings }
+    }
+    warnings.push(browser_missing_warning(source))
+    CookieExtractionResult { cookies: out, warnings }
+}
+
+pub fn resolve_sources(cookie_source: Option<Vec<bloodybird.lib.config.CookieSource>>) -> Vec<bloodybird.lib.config.CookieSource> {
+    match cookie_source {
+        .Some(list) => list.clone(),
+        .None => bloodybird.lib.config.default_cookie_sources(),
+    }
+}
+
+pub fn resolve_cookie_timeout_ms(options_timeout: Option<f64>, is_macos: bool) -> Option<u64> {
+    match options_timeout {
+        .Some(n) => {
+            if std.f64.is_finite(n) && n > 0.0 {
+                return .Some(n.to_u64())
+            }
+        },
+        .None => (),
+    }
+    if is_macos {
+        .Some(30_000)
+    } else {
+        .None
+    }
+}
+
+fn read_env_cookie(mut cookies: TwitterCookies, env: Map<str, str>, keys: Vec<str>, field: u8) {
+    let already: bool = if field == 0 {
+        non_empty(cookies.auth_token.clone()) is .Some(_)
+    } else {
+        non_empty(cookies.ct0.clone()) is .Some(_)
+    }
+    if already {
+        return
+    }
+    for i in 0..keys.len() {
+        let key: str = keys[i].clone()
+        let value: Option<str> = normalize_value(env.get_cloned(key.clone()))
+        match value {
+            .Some(v) => {
+                if field == 0 {
+                    cookies.auth_token = .Some(v)
+                } else {
+                    cookies.ct0 = .Some(v)
+                }
+                if cookies.source is .None {
+                    cookies.source = .Some("env ${key}")
+                }
+                return
+            },
+            .None => (),
+        }
+    }
+}
+
+/// Pure credential resolution. `lookup` supplies browser cookies for a source; tests pass a
+/// scripted closure, production passes the `BrowserCookieProvider` service.
+pub fn resolve_credentials_with(
+    options: CredentialsOptions,
+    env: Map<str, str>,
+    is_macos: bool,
+    lookup: (bloodybird.lib.config.CookieSource, Option<str>, Option<str>, Option<u64>) -> BrowserCookieResult,
+) -> CookieExtractionResult {
+    let warnings: Vec<str> = []
+    let cookies: TwitterCookies = build_empty()
+    let timeout_ms: Option<u64> = resolve_cookie_timeout_ms(options.cookie_timeout_ms, is_macos)
+
+    match non_empty(options.auth_token.clone()) {
+        .Some(v) => {
+            cookies.auth_token = .Some(v)
+            cookies.source = .Some("CLI argument")
+        },
+        .None => (),
+    }
+    match non_empty(options.ct0.clone()) {
+        .Some(v) => {
+            cookies.ct0 = .Some(v)
+            if cookies.source is .None {
+                cookies.source = .Some("CLI argument")
+            }
+        },
+        .None => (),
+    }
+
+    let auth_keys: Vec<str> = ["AUTH_TOKEN", "TWITTER_AUTH_TOKEN"]
+    let ct0_keys: Vec<str> = ["CT0", "TWITTER_CT0"]
+    read_env_cookie(mut cookies, env, auth_keys, 0)
+    read_env_cookie(mut cookies, env, ct0_keys, 1)
+
+    if non_empty(cookies.auth_token.clone()) is .Some(a) && non_empty(cookies.ct0.clone()) is .Some(c) {
+        cookies.cookie_header = .Some(cookie_header(a, c))
+        return CookieExtractionResult { cookies, warnings }
+    }
+
+    let sources: Vec<bloodybird.lib.config.CookieSource> = resolve_sources(options.cookie_source.clone())
+    for i in 0..sources.len() {
+        let source: bloodybird.lib.config.CookieSource = sources[i]
+        let browser_result: BrowserCookieResult = lookup(
+            source,
+            options.chrome_profile,
+            options.firefox_profile,
+            timeout_ms,
+        )
+        let res: CookieExtractionResult = read_twitter_cookies_from_browser_pure(
+            source,
+            options.chrome_profile,
+            options.firefox_profile,
+            browser_result,
+        )
+        for w in 0..res.warnings.len() {
+            warnings.push(res.warnings[w].clone())
+        }
+        if non_empty(res.cookies.auth_token.clone()) is .Some(_) && non_empty(res.cookies.ct0.clone()) is .Some(_) {
+            return CookieExtractionResult { cookies: res.cookies, warnings }
+        }
+    }
+
+    if non_empty(cookies.auth_token.clone()) is .None {
+        warnings.push("Missing auth_token - provide via --auth-token, AUTH_TOKEN env var, or login to x.com in Safari/Chrome/Firefox")
+    }
+    if non_empty(cookies.ct0.clone()) is .None {
+        warnings.push("Missing ct0 - provide via --ct0, CT0 env var, or login to x.com in Safari/Chrome/Firefox")
+    }
+    if non_empty(cookies.auth_token.clone()) is .Some(a) && non_empty(cookies.ct0.clone()) is .Some(c) {
+        cookies.cookie_header = .Some(cookie_header(a, c))
+    }
+    CookieExtractionResult { cookies, warnings }
+}
+
+fn env_map() -> Map<str, str> needs { std.sys.Env } {
+    let m: Map<str, str> = Map.new()
+    let vars: Vec<(str, str)> = std.sys.Env.vars()
+    for i in 0..vars.len() {
+        m.insert(vars[i].0.clone(), vars[i].1.clone())
+    }
+    m
+}
+
+/// Resolves credentials from CLI options, environment, then browser sources in order.
+pub fn resolve_credentials(options: CredentialsOptions) -> CookieExtractionResult needs { std.sys.Env, BrowserCookieProvider } {
+    let env: Map<str, str> = env_map()
+    let is_macos: bool = std.os.target() == .MacOs
+    resolve_credentials_with(options, env, is_macos, { source, chrome, firefox, timeout =>
+        BrowserCookieProvider.get_cookies(source, chrome, firefox, timeout)
+    })
+}
+
+pub fn extract_cookies_from_safari() -> CookieExtractionResult needs { BrowserCookieProvider } {
+    let result: BrowserCookieResult = BrowserCookieProvider.get_cookies(
+        bloodybird.lib.config.CookieSource.Safari, .None, .None, .None,
+    )
+    read_twitter_cookies_from_browser_pure(bloodybird.lib.config.CookieSource.Safari, .None, .None, result)
+}
+
+pub fn extract_cookies_from_chrome(profile: Option<str>) -> CookieExtractionResult needs { BrowserCookieProvider } {
+    let result: BrowserCookieResult = BrowserCookieProvider.get_cookies(
+        bloodybird.lib.config.CookieSource.Chrome, profile.clone(), .None, .None,
+    )
+    read_twitter_cookies_from_browser_pure(bloodybird.lib.config.CookieSource.Chrome, profile, .None, result)
+}
+
+pub fn extract_cookies_from_firefox(profile: Option<str>) -> CookieExtractionResult needs { BrowserCookieProvider } {
+    let result: BrowserCookieResult = BrowserCookieProvider.get_cookies(
+        bloodybird.lib.config.CookieSource.Firefox, .None, profile.clone(), .None,
+    )
+    read_twitter_cookies_from_browser_pure(bloodybird.lib.config.CookieSource.Firefox, .None, profile, result)
+}
+
+// ---------------------------------------------------------------------------
+// Safari binarycookies parsing (pure) and live browser provider
+// ---------------------------------------------------------------------------
+
+fn read_u32_le(bytes: [u8], at: u64) -> Option<u32> {
+    if at + 4 > bytes.len {
+        return .None
+    }
+    .Some(
+        bytes[at].to_u32()
+            | (bytes[at + 1].to_u32() << 8)
+            | (bytes[at + 2].to_u32() << 16)
+            | (bytes[at + 3].to_u32() << 24),
+    )
+}
+
+fn read_u32_be(bytes: [u8], at: u64) -> Option<u32> {
+    if at + 4 > bytes.len {
+        return .None
+    }
+    .Some(
+        (bytes[at].to_u32() << 24)
+            | (bytes[at + 1].to_u32() << 16)
+            | (bytes[at + 2].to_u32() << 8)
+            | bytes[at + 3].to_u32(),
+    )
+}
+
+fn read_c_string(bytes: [u8], at: u64, limit: u64) -> Option<str> {
+    if at >= limit || at >= bytes.len {
+        return .None
+    }
+    let end: u64 = at
+    while end < limit && end < bytes.len && bytes[end] != 0u8 {
+        end += 1
+    }
+    if end >= bytes.len {
+        return .None
+    }
+    try {
+        .Some(std.text.from_utf8_slice(bytes[at..end])?)
+    } catch {
+        std.Malformed { .. } => .None,
+    }
+}
+
+fn host_from_cookie_url(raw: str) -> str {
+    let s: str = raw.trim()
+    let start: u64 = 0
+    if s.starts_with("https://") {
+        start = 8
+    } else if s.starts_with("http://") {
+        start = 7
+    }
+    let end: u64 = s.len()
+    for i in start..s.len() {
+        let b: u8 = s.byte(i)
+        if b == '/' || b == ':' {
+            end = i
+            break
+        }
+    }
+    if end > start {
+        s[start..end].clone()
+    } else {
+        s
+    }
+}
+
+/// Parses Safari's `Cookies.binarycookies` format into cookie rows. Malformed input yields the
+/// rows parsed so far (empty on a bad header).
+pub fn parse_binary_cookies(bytes: [u8]) -> Vec<BrowserCookie> {
+    let out: Vec<BrowserCookie> = []
+    if bytes.len < 8 || bytes[0] != 'c' || bytes[1] != 'o' || bytes[2] != 'o' || bytes[3] != 'k' {
+        return out
+    }
+    let page_count: u32 = match read_u32_be(bytes, 4) { .Some(v) => v, .None => return out }
+    let page_sizes: Vec<u32> = []
+    let at: u64 = 8
+    for _ in 0..page_count {
+        match read_u32_be(bytes, at) {
+            .Some(size) => {
+                page_sizes.push(size)
+                at += 4
+            },
+            .None => return out,
+        }
+    }
+    let page_start: u64 = at
+    for p in 0..page_sizes.len() {
+        let page_end: u64 = page_start + page_sizes[p].to_u64()
+        if page_end > bytes.len || page_start + 8 > page_end {
+            break
+        }
+        let cookie_count: u32 = match read_u32_le(bytes, page_start + 4) { .Some(v) => v, .None => break }
+        let offsets_at: u64 = page_start + 8
+        for _ in 0..cookie_count {
+            let offset: u32 = match read_u32_le(bytes, offsets_at) { .Some(v) => v, .None => break }
+            offsets_at += 4
+            let cookie_at: u64 = page_start + offset.to_u64()
+            if cookie_at + 52 > page_end {
+                continue
+            }
+            let size: u32 = match read_u32_le(bytes, cookie_at) { .Some(v) => v, .None => continue }
+            let cookie_end: u64 = cookie_at + size.to_u64()
+            if cookie_end > page_end || cookie_end <= cookie_at {
+                continue
+            }
+            let url_off: u32 = match read_u32_le(bytes, cookie_at + 16) { .Some(v) => v, .None => continue }
+            let name_off: u32 = match read_u32_le(bytes, cookie_at + 20) { .Some(v) => v, .None => continue }
+            let value_off: u32 = match read_u32_le(bytes, cookie_at + 28) { .Some(v) => v, .None => continue }
+            let name: str = match read_c_string(bytes, cookie_at + name_off.to_u64(), cookie_end) { .Some(v) => v, .None => continue }
+            let value: str = match read_c_string(bytes, cookie_at + value_off.to_u64(), cookie_end) { .Some(v) => v, .None => continue }
+            let url: str = match read_c_string(bytes, cookie_at + url_off.to_u64(), cookie_end) { .Some(v) => v, .None => "" }
+            out.push(BrowserCookie { name, value, domain: .Some(host_from_cookie_url(url)) })
+        }
+        page_start = page_end
+    }
+    out
+}
+
+fn read_file_bytes(path: str) -> Option<Vec<u8>> needs { std.sys.Fs } {
+    try {
+        let exists: bool = std.sys.Fs.exists(path)?
+        if !exists {
+            return .None
+        }
+        .Some(std.sys.Fs.read(path)?)
+    } catch {
+        std.sys.IoError { .. } => .None,
+    }
+}
+
+fn safari_cookie_paths(home: str) -> Vec<str> {
+    let paths: Vec<str> = []
+    paths.push(std.path.join(home, "Library/Cookies/Cookies.binarycookies"))
+    paths.push(std.path.join(home, "Library/Containers/com.apple.Safari/Data/Library/Cookies/Cookies.binarycookies"))
+    paths
+}
+
+/// Live browser cookie provider. Safari binarycookies is parsed; Chrome/Firefox SQLite and
+/// keychain decryption are documented gaps and return a warning instead of failing.
+pub layer BrowserCookieProvider.Live: BrowserCookieProvider needs { std.sys.Env, std.sys.Fs } {
+    fn get_cookies(
+        source: bloodybird.lib.config.CookieSource,
+        chrome_profile: Option<str>,
+        firefox_profile: Option<str>,
+        timeout_ms: Option<u64>,
+    ) -> BrowserCookieResult {
+        let _ = chrome_profile
+        let _ = firefox_profile
+        let _ = timeout_ms
+        match source {
+            bloodybird.lib.config.CookieSource.Safari => {
+                let home: Option<str> = std.sys.Env.var("HOME")
+                match home {
+                    .Some(h) => {
+                        let paths: Vec<str> = safari_cookie_paths(h)
+                        for i in 0..paths.len() {
+                            match read_file_bytes(paths[i]) {
+                                .Some(bytes) => {
+                                    let cookies: Vec<BrowserCookie> = parse_binary_cookies(bytes.view_of())
+                                    if cookies.len() > 0 {
+                                        return BrowserCookieResult { cookies, warnings: [] }
+                                    }
+                                },
+                                .None => (),
+                            }
+                        }
+                        BrowserCookieResult {
+                            cookies: [],
+                            warnings: ["Safari cookies database not found or unreadable."],
+                        }
+                    },
+                    .None => BrowserCookieResult { cookies: [], warnings: ["HOME is not set; cannot locate Safari cookies."] },
+                }
+            },
+            bloodybird.lib.config.CookieSource.Chrome => BrowserCookieResult {
+                cookies: [],
+                warnings: ["Chrome cookie extraction is not implemented in this Blood build (SQLite + keychain decryption gap)."],
+            },
+            bloodybird.lib.config.CookieSource.Firefox => BrowserCookieResult {
+                cookies: [],
+                warnings: ["Firefox cookie extraction is not implemented in this Blood build (SQLite gap)."],
+            },
+        }
+    }
+}
