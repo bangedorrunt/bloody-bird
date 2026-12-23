@@ -498,7 +498,7 @@ pub fn retry_on_404_pure(success: bool, had404: bool) -> Retry404Decision {
     }
 }
 
-fn transport_error_message(e: bloodybird.lib.transport.TransportError) -> str {
+pub fn transport_error_message(e: bloodybird.lib.transport.TransportError) -> str {
     match e {
         bloodybird.lib.transport.TransportError.Network { message } => message.clone(),
         bloodybird.lib.transport.TransportError.Timeout { message } => message.clone(),

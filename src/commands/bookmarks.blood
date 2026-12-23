@@ -1,0 +1,362 @@
+namespace bloodybird.commands.bookmarks
+
+// Mirrors src/commands/bookmarks.ts: bookmark timeline with thread expansion, filters,
+// parent inclusion, thread metadata, and chronological sorting.
+
+fn parse_count(raw: Option<str>, default_value: str) -> Option<i64> {
+    let text: str = match raw {
+        .Some(s) => {
+            if s.len() > 0 { s } else { default_value.clone() }
+        },
+        .None => default_value.clone(),
+    }
+    bloodybird.lib.jsnum.parse_int_prefix(text)
+}
+
+fn non_empty(value: Option<str>) -> bool {
+    match value {
+        .Some(v) => v.len() > 0,
+        .None => false,
+    }
+}
+
+fn created_at_ms(tweet: bloodybird.types.tweet.Tweet) -> i64 {
+    match tweet.created_at {
+        .Some(raw) => {
+            if raw.len() == 0 {
+                0
+            } else {
+                bloodybird.lib.date.parse_date_ms(raw) ?? 0
+            }
+        },
+        .None => 0,
+    }
+}
+
+fn sort_outs_chronological(outs: Vec<bloodybird.lib.json_out.TweetOut>) -> Vec<bloodybird.lib.json_out.TweetOut> {
+    let out: Vec<bloodybird.lib.json_out.TweetOut> = []
+    for i in 0..outs.len() {
+        out.push(outs[i].clone())
+    }
+    for i in 1..out.len() {
+        let key: bloodybird.lib.json_out.TweetOut = out[i].clone()
+        let key_ms: i64 = created_at_ms(key.tweet.clone())
+        let mut_j: i64 = i.to_i64()
+        while mut_j > 0 && created_at_ms(out[(mut_j - 1).to_u64()].tweet.clone()) > key_ms {
+            out[mut_j.to_u64()] = out[(mut_j - 1).to_u64()].clone()
+            mut_j -= 1
+        }
+        out[mut_j.to_u64()] = key
+    }
+    out
+}
+
+fn fetch_thread(
+    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    bookmark: bloodybird.types.tweet.Tweet,
+    include_raw: bool,
+    mut thread_cache: Map<str, Vec<bloodybird.types.tweet.Tweet>>,
+    mut sink: bloodybird.cli.shared.CliSink,
+    ctx: bloodybird.cli.shared.CliContext,
+) -> Option<Vec<bloodybird.types.tweet.Tweet>> needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    let cached_key: str = match bookmark.conversation_id.clone() {
+        .Some(c) => c,
+        .None => bookmark.id.clone(),
+    }
+    match thread_cache.get_cloned(cached_key.clone()) {
+        .Some(cached) => return .Some(cached),
+        .None => (),
+    }
+    let thread_result: bloodybird.lib.twitter_client_types.SearchResult = bloodybird.lib.twitter_client_tweet_detail.get_thread(
+        mut client,
+        bookmark.id.clone(),
+        bloodybird.lib.twitter_client_types.TweetFetchOptions { include_raw },
+    )
+    if !thread_result.success {
+        sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Warn)}Failed to expand thread for ${bookmark.id}: ${thread_result.error ?? "Unknown error"}")
+        return .None
+    }
+    let root_key: str = if thread_result.tweets.len() > 0 {
+        match thread_result.tweets[0].conversation_id.clone() {
+            .Some(c) => c,
+            .None => cached_key.clone(),
+        }
+    } else {
+        cached_key.clone()
+    }
+    thread_cache.insert(root_key, thread_result.tweets.clone())
+    .Some(thread_result.tweets)
+}
+
+pub fn run_bookmarks(
+    parsed: bloodybird.cli.program.ParsedCommand,
+    ctx: bloodybird.cli.shared.CliContext,
+    mut sink: bloodybird.cli.shared.CliSink,
+) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random, bloodybird.lib.transport.Transport, bloodybird.lib.cookies.BrowserCookieProvider } {
+    let timeout_ms: Option<f64> = ctx.resolve_timeout_from_options(parsed.value("timeout"))
+    let count: Option<i64> = parse_count(parsed.value("count"), "20")
+    let pagination: bloodybird.cli.pagination.PaginationFlags = match bloodybird.cli.pagination.parse_pagination_flags(
+        bloodybird.cli.pagination.PaginationCmdOpts {
+            all: parsed.flag("all"),
+            max_pages: parsed.value("max_pages"),
+            cursor: parsed.value("cursor"),
+            delay: .None,
+        },
+        bloodybird.cli.pagination.PaginationFlagsOptions {
+            max_pages_implies_pagination: false,
+            default_delay_ms: 1000,
+            include_delay: false,
+        },
+    ) {
+        .Ok(p) => p,
+        .Err(e) => {
+            sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}${e}")
+            return 1
+        },
+    }
+    let creds: bloodybird.lib.cookies.CookieExtractionResult = bloodybird.cli.shared.resolve_credentials_and_warn(parsed.clone(), ctx.clone(), mut sink)
+    if !bloodybird.cli.shared.cookies_complete(creds.cookies.clone()) {
+        sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}Missing required credentials")
+        return 1
+    }
+    let use_pagination: bool = pagination.use_pagination
+    if pagination.max_pages is .Some(_) && !use_pagination {
+        sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}--max-pages requires --all or --cursor.")
+        return 1
+    }
+    let count_u64: u64 = match count {
+        .Some(c) => {
+            if c > 0 { c.to_u64() } else { 0 }
+        },
+        .None => 0,
+    }
+    if !use_pagination && count_u64 == 0 {
+        sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}Invalid --count. Expected a positive integer.")
+        return 1
+    }
+    let client: bloodybird.lib.twitter_client_base.TwitterClient = match ctx.create_client(creds.cookies.clone(), timeout_ms, .None) {
+        .Ok(c) => c,
+        .Err(e) => {
+            sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}${e}")
+            return 1
+        },
+    }
+    let folder_id: Option<str> = match parsed.value("folder_id") {
+        .None => .None,
+        .Some(raw) => {
+            if raw.len() == 0 {
+                .None
+            } else {
+                match bloodybird.lib.extract_bookmark_folder_id.extract_bookmark_folder_id(raw) {
+                    .Some(id) => .Some(id),
+                    .None => {
+                        sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}Invalid --folder-id. Expected numeric ID or https://x.com/i/bookmarks/<id>.")
+                        return 1
+                    },
+                }
+            }
+        },
+    }
+    let include_raw: bool = parsed.flag("json_full")
+    let result: bloodybird.lib.twitter_client_types.SearchResult = match folder_id.clone() {
+        .Some(fid) => {
+            if use_pagination {
+                bloodybird.lib.twitter_client_timelines.get_all_bookmark_folder_timeline(mut client, fid, bloodybird.lib.twitter_client_types.TimelinePaginationOptions {
+                    include_raw,
+                    max_pages: pagination.max_pages,
+                    cursor: pagination.cursor.clone(),
+                })
+            } else {
+                bloodybird.lib.twitter_client_timelines.get_bookmark_folder_timeline(mut client, fid, count_u64, bloodybird.lib.twitter_client_types.TimelineFetchOptions { include_raw })
+            }
+        },
+        .None => {
+            if use_pagination {
+                bloodybird.lib.twitter_client_timelines.get_all_bookmarks(mut client, bloodybird.lib.twitter_client_types.TimelinePaginationOptions {
+                    include_raw,
+                    max_pages: pagination.max_pages,
+                    cursor: pagination.cursor.clone(),
+                })
+            } else {
+                bloodybird.lib.twitter_client_timelines.get_bookmarks(mut client, count_u64, bloodybird.lib.twitter_client_types.TimelineFetchOptions { include_raw })
+            }
+        },
+    }
+    if !result.success {
+        sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}Failed to fetch bookmarks: ${result.error ?? ""}")
+        return 1
+    }
+    let author_chain_flag: bool = parsed.flag("author_chain")
+    let author_only_flag: bool = parsed.flag("author_only")
+    let full_chain_flag: bool = parsed.flag("full_chain_only")
+    let include_ancestor_branches_flag: bool = parsed.flag("include_ancestor_branches")
+    if author_chain_flag && (author_only_flag || full_chain_flag) {
+        sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Warn)}--author-chain already limits to the connected self-reply chain; other chain filters are redundant.")
+    }
+    if include_ancestor_branches_flag && !full_chain_flag {
+        sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Warn)}--include-ancestor-branches only applies with --full-chain-only.")
+    }
+    let bookmarks: Vec<bloodybird.types.tweet.Tweet> = result.tweets.clone()
+    let empty_message: str = match folder_id {
+        .Some(_) => "No bookmarks found in folder.",
+        .None => "No bookmarks found.",
+    }
+    let is_json: bool = parsed.flag("json") || parsed.flag("json_full")
+    if bookmarks.len() == 0 {
+        bloodybird.cli.render.print_tweets_result(mut sink, result.clone(), ctx.clone(), bloodybird.cli.render.PrintTweetsResultOptions {
+            json: is_json,
+            use_pagination,
+            empty_message: empty_message.clone(),
+        })
+        return 0
+    }
+    let expanded_results: Vec<bloodybird.types.tweet.Tweet> = []
+    let thread_cache: Map<str, Vec<bloodybird.types.tweet.Tweet>> = Map.new()
+    let include_meta: bool = parsed.flag("thread_meta")
+    let include_parent: bool = parsed.flag("include_parent")
+    let expand_root_only: bool = parsed.flag("expand_root_only")
+    let include_ancestor_branches: bool = include_ancestor_branches_flag && full_chain_flag
+    let use_chronological_sort: bool = parsed.flag("sort_chronological")
+    let should_attempt_expand: bool = expand_root_only || author_chain_flag || author_only_flag || full_chain_flag
+    let should_fetch_thread: bool = should_attempt_expand || include_meta
+    for index in 0..bookmarks.len() {
+        let bookmark: bloodybird.types.tweet.Tweet = bookmarks[index].clone()
+        let is_root: bool = !non_empty(bookmark.in_reply_to_status_id.clone())
+        let thread_tweets: Option<Vec<bloodybird.types.tweet.Tweet>> = .None
+        if should_fetch_thread {
+            if !expand_root_only || is_root || include_meta {
+                if index > 0 {
+                    std.time.sleep(std.time.millis(1000))
+                }
+                thread_tweets = fetch_thread(mut client, bookmark.clone(), include_raw, mut thread_cache, mut sink, ctx)
+            }
+        }
+        let output_tweets: Vec<bloodybird.types.tweet.Tweet> = []
+        output_tweets.push(bookmark.clone())
+        if should_attempt_expand {
+            if expand_root_only && !is_root {
+                output_tweets.clear()
+                output_tweets.push(bookmark.clone())
+            } else {
+                match thread_tweets.clone() {
+                    .Some(tt) => {
+                        if author_chain_flag {
+                            output_tweets.clear()
+                            let filtered: Vec<bloodybird.types.tweet.Tweet> = bloodybird.lib.thread_filters.filter_author_chain(tt, bookmark.clone())
+                            for t in 0..filtered.len() {
+                                output_tweets.push(filtered[t].clone())
+                            }
+                        } else {
+                            let base: Vec<bloodybird.types.tweet.Tweet> = if full_chain_flag {
+                                bloodybird.lib.thread_filters.filter_full_chain(tt, bookmark.clone(), bloodybird.lib.thread_filters.FullChainOptions { include_ancestor_branches })
+                            } else {
+                                tt
+                            }
+                            let after_author: Vec<bloodybird.types.tweet.Tweet> = if author_only_flag {
+                                bloodybird.lib.thread_filters.filter_author_only(base, bookmark.clone())
+                            } else {
+                                base
+                            }
+                            output_tweets.clear()
+                            for t in 0..after_author.len() {
+                                output_tweets.push(after_author[t].clone())
+                            }
+                        }
+                    },
+                    .None => (),
+                }
+            }
+        }
+        if include_parent && non_empty(bookmark.in_reply_to_status_id.clone()) {
+            let parent_id: str = bookmark.in_reply_to_status_id ?? ""
+            let already_included: bool = {
+                let found: bool = false
+                for i in 0..output_tweets.len() {
+                    if output_tweets[i].id == parent_id {
+                        found = true
+                    }
+                }
+                found
+            }
+            if !already_included {
+                let parent_from_thread: Option<bloodybird.types.tweet.Tweet> = match thread_tweets.clone() {
+                    .Some(tt) => {
+                        let found: Option<bloodybird.types.tweet.Tweet> = .None
+                        for i in 0..tt.len() {
+                            if tt[i].id == parent_id {
+                                found = .Some(tt[i].clone())
+                                break
+                            }
+                        }
+                        found
+                    },
+                    .None => .None,
+                }
+                match parent_from_thread {
+                    .Some(parent) => expanded_results.push(parent),
+                    .None => {
+                        let parent_result: bloodybird.lib.twitter_client_types.GetTweetResult = bloodybird.lib.twitter_client_tweet_detail.get_tweet(
+                            mut client,
+                            parent_id,
+                            bloodybird.lib.twitter_client_types.TweetFetchOptions { include_raw },
+                        )
+                        if parent_result.success && parent_result.tweet is .Some(_) {
+                            match parent_result.tweet {
+                                .Some(t) => expanded_results.push(t),
+                                .None => (),
+                            }
+                        }
+                    },
+                }
+            }
+        }
+        for i in 0..output_tweets.len() {
+            expanded_results.push(output_tweets[i].clone())
+        }
+    }
+    let final_results: Vec<bloodybird.lib.json_out.TweetOut> = []
+    if include_meta {
+        for i in 0..expanded_results.len() {
+            let tweet: bloodybird.types.tweet.Tweet = expanded_results[i].clone()
+            let cache_key: str = match tweet.conversation_id.clone() {
+                .Some(c) => c,
+                .None => tweet.id.clone(),
+            }
+            let conversation_tweets: Vec<bloodybird.types.tweet.Tweet> = match thread_cache.get_cloned(cache_key) {
+                .Some(list) => list,
+                .None => {
+                    let single: Vec<bloodybird.types.tweet.Tweet> = []
+                    single.push(tweet.clone())
+                    single
+                },
+            }
+            let meta: bloodybird.types.tweet.TweetWithMeta = bloodybird.lib.thread_filters.add_thread_metadata(tweet, conversation_tweets)
+            final_results.push(bloodybird.lib.json_out.TweetOut { tweet: meta.tweet.clone(), meta: .Some(meta) })
+        }
+    } else {
+        for i in 0..expanded_results.len() {
+            final_results.push(bloodybird.lib.json_out.TweetOut.plain(expanded_results[i].clone()))
+        }
+    }
+    let unique_map: Map<str, bloodybird.lib.json_out.TweetOut> = Map.new()
+    for i in 0..final_results.len() {
+        let out: bloodybird.lib.json_out.TweetOut = final_results[i].clone()
+        unique_map.insert(out.tweet.id.clone(), out)
+    }
+    let unique_tweets: Vec<bloodybird.lib.json_out.TweetOut> = []
+    let entries: Vec<(str, bloodybird.lib.json_out.TweetOut)> = unique_map.entries()
+    for i in 0..entries.len() {
+        unique_tweets.push(entries[i].1.clone())
+    }
+    let final_tweets: Vec<bloodybird.lib.json_out.TweetOut> = if use_chronological_sort {
+        sort_outs_chronological(unique_tweets)
+    } else {
+        unique_tweets
+    }
+    bloodybird.cli.render.print_tweet_outs_result(mut sink, final_tweets, result.next_cursor, ctx.clone(), bloodybird.cli.render.PrintTweetsResultOptions {
+        json: is_json,
+        use_pagination,
+        empty_message,
+    })
+    0
+}

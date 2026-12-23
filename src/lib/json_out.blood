@@ -1,0 +1,335 @@
+namespace bloodybird.lib.json_out
+
+// JSON serializers matching the camelCase shapes of the TS client types (used by --json).
+
+pub fn pretty(compact: str) -> str {
+    try {
+        std.json.format_pretty(compact)?
+    } catch {
+        std.json.Bad { .. } => compact.clone(),
+    }
+}
+
+fn q(s: str) -> str {
+    bloodybird.lib.twitter_client_base.json_string(s)
+}
+
+fn opt_str_field(name: str, value: Option<str>) -> str {
+    match value {
+        .Some(v) => ",\"${name}\":${q(v)}",
+        .None => "",
+    }
+}
+
+fn opt_u64_field(name: str, value: Option<u64>) -> str {
+    match value {
+        .Some(v) => ",\"${name}\":${v}",
+        .None => "",
+    }
+}
+
+fn opt_bool_field(name: str, value: Option<bool>) -> str {
+    match value {
+        .Some(v) => {
+            if v { ",\"${name}\":true" } else { ",\"${name}\":false" }
+        },
+        .None => "",
+    }
+}
+
+fn media_type(kind: bloodybird.types.tweet.MediaKind) -> str {
+    match kind {
+        bloodybird.types.tweet.MediaKind.Photo => "photo",
+        bloodybird.types.tweet.MediaKind.Video => "video",
+        bloodybird.types.tweet.MediaKind.AnimatedGif => "animated_gif",
+    }
+}
+
+fn media_json(m: bloodybird.types.tweet.TweetMedia) -> str {
+    let out: str = "{\"type\":${q(media_type(m.kind))},\"url\":${q(m.url)}"
+    out.push(opt_str_field("previewUrl", m.preview_url))
+    out.push(opt_u64_field("width", m.width))
+    out.push(opt_u64_field("height", m.height))
+    out.push(opt_str_field("videoUrl", m.video_url))
+    out.push(opt_u64_field("durationMs", m.duration_ms))
+    out.push("}")
+    out
+}
+
+fn article_json(a: bloodybird.types.tweet.Article) -> str {
+    let out: str = "{\"title\":${q(a.title)}"
+    out.push(opt_str_field("previewText", a.preview_text))
+    out.push("}")
+    out
+}
+
+pub fn tweet_json(tweet: bloodybird.types.tweet.Tweet) -> str {
+    let out: str = "{\"id\":${q(tweet.id)},\"text\":${q(tweet.text)},\"author\":{\"username\":${q(tweet.author.username)},\"name\":${q(tweet.author.name)}}"
+    out.push(opt_str_field("authorId", tweet.author_id))
+    out.push(opt_str_field("createdAt", tweet.created_at))
+    out.push(opt_u64_field("replyCount", tweet.reply_count))
+    out.push(opt_u64_field("retweetCount", tweet.retweet_count))
+    out.push(opt_u64_field("likeCount", tweet.like_count))
+    out.push(opt_str_field("conversationId", tweet.conversation_id))
+    out.push(opt_str_field("inReplyToStatusId", tweet.in_reply_to_status_id))
+    match tweet.quoted_tweet {
+        .Some(qt) => {
+            let qv = std.Box.get(qt)
+            out.push(",\"quotedTweet\":")
+            out.push(tweet_json(qv.clone()))
+        },
+        .None => (),
+    }
+    if tweet.media.len() > 0 {
+        out.push(",\"media\":[")
+        for i in 0..tweet.media.len() {
+            if i > 0 {
+                out.push(",")
+            }
+            out.push(media_json(tweet.media[i].clone()))
+        }
+        out.push("]")
+    }
+    match tweet.article {
+        .Some(a) => {
+            out.push(",\"article\":")
+            out.push(article_json(a))
+        },
+        .None => (),
+    }
+    match tweet.raw {
+        .Some(raw) => {
+            out.push(",\"_raw\":")
+            out.push(std.json.Value.encode(raw))
+        },
+        .None => (),
+    }
+    out.push("}")
+    out
+}
+
+fn thread_position_str(pos: bloodybird.types.tweet.ThreadPosition) -> str {
+    match pos {
+        bloodybird.types.tweet.ThreadPosition.Root => "root",
+        bloodybird.types.tweet.ThreadPosition.Middle => "middle",
+        bloodybird.types.tweet.ThreadPosition.End => "end",
+        bloodybird.types.tweet.ThreadPosition.Standalone => "standalone",
+    }
+}
+
+/// A tweet plus optional thread metadata (mirrors `TweetData | TweetWithMeta`).
+@derive(Eq)
+pub struct TweetOut {
+    pub tweet: bloodybird.types.tweet.Tweet
+    pub meta: Option<bloodybird.types.tweet.TweetWithMeta> = .None
+}
+
+pub fn TweetOut.plain(tweet: bloodybird.types.tweet.Tweet) -> TweetOut {
+    TweetOut { tweet: tweet.clone(), meta: .None }
+}
+
+pub fn from_tweets(tweets: Vec<bloodybird.types.tweet.Tweet>) -> Vec<TweetOut> {
+    let out: Vec<TweetOut> = []
+    for i in 0..tweets.len() {
+        out.push(TweetOut { tweet: tweets[i].clone(), meta: .None })
+    }
+    out
+}
+
+pub fn tweet_out_json(out: TweetOut) -> str {
+    match out.meta {
+        .None => tweet_json(out.tweet),
+        .Some(meta) => {
+            let base: str = tweet_json(out.tweet)
+            let trimmed: str = base[0..base.len() - 1].clone()
+            let root_id: str = match meta.thread_root_id {
+                .Some(id) => q(id),
+                .None => "null",
+            }
+            "${trimmed},\"isThread\":${if meta.is_thread { "true" } else { "false" }},\"threadPosition\":${q(thread_position_str(meta.thread_position))},\"hasSelfReplies\":${if meta.has_self_replies { "true" } else { "false" }},\"threadRootId\":${root_id}}"
+        },
+    }
+}
+
+pub fn tweets_json(tweets: Vec<bloodybird.types.tweet.Tweet>) -> str {
+    let out: str = "["
+    for i in 0..tweets.len() {
+        if i > 0 {
+            out.push(",")
+        }
+        out.push(tweet_json(tweets[i].clone()))
+    }
+    out.push("]")
+    out
+}
+
+pub fn tweet_outs_json(tweets: Vec<TweetOut>) -> str {
+    let out: str = "["
+    for i in 0..tweets.len() {
+        if i > 0 {
+            out.push(",")
+        }
+        out.push(tweet_out_json(tweets[i].clone()))
+    }
+    out.push("]")
+    out
+}
+
+pub fn user_json(user: bloodybird.lib.twitter_client_types.TwitterUser) -> str {
+    let out: str = "{\"id\":${q(user.id)},\"username\":${q(user.username)},\"name\":${q(user.name)}"
+    out.push(opt_str_field("description", user.description))
+    out.push(opt_u64_field("followersCount", user.followers_count))
+    out.push(opt_u64_field("followingCount", user.following_count))
+    out.push(opt_bool_field("isBlueVerified", user.is_blue_verified))
+    out.push(opt_str_field("profileImageUrl", user.profile_image_url))
+    out.push(opt_str_field("createdAt", user.created_at))
+    out.push("}")
+    out
+}
+
+pub fn users_json(users: Vec<bloodybird.lib.twitter_client_types.TwitterUser>) -> str {
+    let out: str = "["
+    for i in 0..users.len() {
+        if i > 0 {
+            out.push(",")
+        }
+        out.push(user_json(users[i].clone()))
+    }
+    out.push("]")
+    out
+}
+
+pub fn list_json(list: bloodybird.lib.twitter_client_types.TwitterList) -> str {
+    let out: str = "{\"id\":${q(list.id)},\"name\":${q(list.name)}"
+    out.push(opt_str_field("description", list.description))
+    out.push(opt_u64_field("memberCount", list.member_count))
+    out.push(opt_u64_field("subscriberCount", list.subscriber_count))
+    out.push(opt_bool_field("isPrivate", list.is_private))
+    out.push(opt_str_field("createdAt", list.created_at))
+    match list.owner {
+        .Some(owner) => {
+            out.push(",\"owner\":{\"id\":${q(owner.id)},\"username\":${q(owner.username)},\"name\":${q(owner.name)}}")
+        },
+        .None => (),
+    }
+    out.push("}")
+    out
+}
+
+pub fn lists_json(lists: Vec<bloodybird.lib.twitter_client_types.TwitterList>) -> str {
+    let out: str = "["
+    for i in 0..lists.len() {
+        if i > 0 {
+            out.push(",")
+        }
+        out.push(list_json(lists[i].clone()))
+    }
+    out.push("]")
+    out
+}
+
+pub fn about_profile_json(profile: bloodybird.lib.twitter_client_types.AboutAccountProfile) -> str {
+    let out: str = "{"
+    let mut_first: bool = true
+    match profile.account_based_in {
+        .Some(v) => {
+            if !mut_first { out.push(",") }
+            out.push("\"accountBasedIn\":${q(v)}")
+            mut_first = false
+        },
+        .None => (),
+    }
+    match profile.source {
+        .Some(v) => {
+            if !mut_first { out.push(",") }
+            out.push("\"source\":${q(v)}")
+            mut_first = false
+        },
+        .None => (),
+    }
+    match profile.created_country_accurate {
+        .Some(v) => {
+            if !mut_first { out.push(",") }
+            out.push("\"createdCountryAccurate\":${if v { "true" } else { "false" }}")
+            mut_first = false
+        },
+        .None => (),
+    }
+    match profile.location_accurate {
+        .Some(v) => {
+            if !mut_first { out.push(",") }
+            out.push("\"locationAccurate\":${if v { "true" } else { "false" }}")
+            mut_first = false
+        },
+        .None => (),
+    }
+    match profile.learn_more_url {
+        .Some(v) => {
+            if !mut_first { out.push(",") }
+            out.push("\"learnMoreUrl\":${q(v)}")
+            mut_first = false
+        },
+        .None => (),
+    }
+    out.push("}")
+    out
+}
+
+pub fn news_item_json(item: bloodybird.lib.twitter_client_types.NewsItem) -> str {
+    let out: str = "{\"id\":${q(item.id)},\"headline\":${q(item.headline)}"
+    out.push(opt_str_field("category", item.category))
+    out.push(opt_str_field("timeAgo", item.time_ago))
+    out.push(opt_u64_field("postCount", item.post_count))
+    out.push(opt_str_field("description", item.description))
+    out.push(opt_str_field("url", item.url))
+    if item.tweets.len() > 0 {
+        out.push(",\"tweets\":")
+        out.push(tweets_json(item.tweets))
+    }
+    match item.raw {
+        .Some(raw) => {
+            out.push(",\"_raw\":")
+            out.push(std.json.Value.encode(raw))
+        },
+        .None => (),
+    }
+    out.push("}")
+    out
+}
+
+pub fn news_items_json(items: Vec<bloodybird.lib.twitter_client_types.NewsItem>) -> str {
+    let out: str = "["
+    for i in 0..items.len() {
+        if i > 0 {
+            out.push(",")
+        }
+        out.push(news_item_json(items[i].clone()))
+    }
+    out.push("]")
+    out
+}
+
+pub fn string_map_json(m: Map<str, str>) -> str {
+    let out: str = "{"
+    let entries: Vec<(str, str)> = m.entries()
+    for i in 0..entries.len() {
+        if i > 0 {
+            out.push(",")
+        }
+        out.push("${q(entries[i].0.clone())}:${q(entries[i].1.clone())}")
+    }
+    out.push("}")
+    out
+}
+
+pub fn string_array_json(values: Vec<str>) -> str {
+    let out: str = "["
+    for i in 0..values.len() {
+        if i > 0 {
+            out.push(",")
+        }
+        out.push(q(values[i].clone()))
+    }
+    out.push("]")
+    out
+}

@@ -1,0 +1,168 @@
+namespace bloodybird.lib.twitter_client_news_tests
+
+test "news: parse_post_count handles suffixes and plain counts" {
+    assert bloodybird.lib.twitter_client_news.parse_post_count("1.2K posts") == .Some(1200)
+    assert bloodybird.lib.twitter_client_news.parse_post_count("3M posts") == .Some(3000000)
+    assert bloodybird.lib.twitter_client_news.parse_post_count("42 posts") == .Some(42)
+    assert bloodybird.lib.twitter_client_news.parse_post_count("1.5B posts") == .Some(1500000000)
+    assert bloodybird.lib.twitter_client_news.parse_post_count("no count here") == .None
+}
+
+test "news: get_news parses a tab item with social context" {
+    let content = "{\"name\":\"Big headline\",\"social_context\":{\"text\":\"News · 2 hours ago · 1.2K posts\"},\"description\":\"Details\"}"
+    let body = bloodybird.lib.test_support.news_body([bloodybird.lib.test_support.news_entry("e1", content)])
+    let st = bloodybird.lib.test_support.fake_state([bloodybird.lib.test_support.ok_reply(200, body)])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = bloodybird.lib.test_support.make_client()
+        let result = bloodybird.lib.twitter_client_news.get_news(mut client, 10, bloodybird.lib.twitter_client_types.NewsFetchOptions { tabs: .Some([bloodybird.lib.twitter_client_types.ExploreTab.ForYou]) })
+        assert result.success == true
+        assert result.items.len() == 1
+        let item = result.items[0].clone()
+        assert item.headline == "Big headline"
+        assert item.category == .Some("News")
+        assert item.time_ago == .Some("2 hours ago")
+        assert item.post_count == .Some(1200)
+        assert item.description == .Some("Details")
+    }
+    assert bloodybird.lib.test_support.request_count(handle) == 1
+    assert bloodybird.lib.test_support.request_url(handle, 0).contains("/GenericTimelineById?")
+}
+
+test "news: AI news classification and ai_only filter" {
+    let ai_content = "{\"name\":\"This is a big news headline\",\"social_context\":{\"text\":\"News · 1 hour ago\"}}"
+    let trend_content = "{\"name\":\"Short trend\",\"social_context\":{\"text\":\"Trending · 5 hours ago\"}}"
+    let body = bloodybird.lib.test_support.news_body([
+        bloodybird.lib.test_support.news_entry("e1", ai_content),
+        bloodybird.lib.test_support.news_entry("e2", trend_content),
+    ])
+    let st = bloodybird.lib.test_support.fake_state([
+        bloodybird.lib.test_support.ok_reply(200, body),
+        bloodybird.lib.test_support.ok_reply(200, body),
+    ])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = bloodybird.lib.test_support.make_client()
+        let all = bloodybird.lib.twitter_client_news.get_news(mut client, 10, bloodybird.lib.twitter_client_types.NewsFetchOptions { tabs: .Some([bloodybird.lib.twitter_client_types.ExploreTab.News]) })
+        assert all.success == true
+        assert all.items.len() == 2
+        assert all.items[0].category == .Some("AI · News")
+        assert all.items[1].category == .Some("Trending")
+        let only = bloodybird.lib.twitter_client_news.get_news(mut client, 10, bloodybird.lib.twitter_client_types.NewsFetchOptions { ai_only: true, tabs: .Some([bloodybird.lib.twitter_client_types.ExploreTab.News]) })
+        assert only.success == true
+        assert only.items.len() == 1
+        assert only.items[0].headline == "This is a big news headline"
+    }
+}
+
+test "news: dedups headlines across tabs and respects count" {
+    let content = "{\"name\":\"Shared headline\",\"social_context\":{\"text\":\"News · 1 hour ago\"}}"
+    let content2 = "{\"name\":\"Second headline\",\"social_context\":{\"text\":\"News · 2 hours ago\"}}"
+    let body1 = bloodybird.lib.test_support.news_body([bloodybird.lib.test_support.news_entry("e1", content)])
+    let body2 = bloodybird.lib.test_support.news_body([
+        bloodybird.lib.test_support.news_entry("e1", content),
+        bloodybird.lib.test_support.news_entry("e2", content2),
+    ])
+    let st = bloodybird.lib.test_support.fake_state([
+        bloodybird.lib.test_support.ok_reply(200, body1),
+        bloodybird.lib.test_support.ok_reply(200, body2),
+    ])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = bloodybird.lib.test_support.make_client()
+        let result = bloodybird.lib.twitter_client_news.get_news(mut client, 10, bloodybird.lib.twitter_client_types.NewsFetchOptions { tabs: .Some([bloodybird.lib.twitter_client_types.ExploreTab.ForYou, bloodybird.lib.twitter_client_types.ExploreTab.News]) })
+        assert result.success == true
+        assert result.items.len() == 2
+        assert result.items[0].headline == "Shared headline"
+        assert result.items[1].headline == "Second headline"
+    }
+    assert bloodybird.lib.test_support.request_count(handle) == 2
+}
+
+test "news: count stops after first tab" {
+    let content = "{\"name\":\"Only headline\",\"social_context\":{\"text\":\"News · 1 hour ago\"}}"
+    let body = bloodybird.lib.test_support.news_body([bloodybird.lib.test_support.news_entry("e1", content)])
+    let st = bloodybird.lib.test_support.fake_state([bloodybird.lib.test_support.ok_reply(200, body)])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = bloodybird.lib.test_support.make_client()
+        let result = bloodybird.lib.twitter_client_news.get_news(mut client, 1, bloodybird.lib.twitter_client_types.NewsFetchOptions {})
+        assert result.success == true
+        assert result.items.len() == 1
+    }
+    assert bloodybird.lib.test_support.request_count(handle) == 1
+}
+
+test "news: with_tweets enriches items through search" {
+    let content = "{\"name\":\"Headline to search\",\"social_context\":{\"text\":\"News · 1 hour ago\"}}"
+    let tab_body = bloodybird.lib.test_support.news_body([bloodybird.lib.test_support.news_entry("e1", content)])
+    let search_body = bloodybird.lib.test_support.search_body([
+        bloodybird.lib.test_support.timeline_tweet_entry("1", "related one", "alice", "2024-01-01T00:00:00.000Z"),
+        bloodybird.lib.test_support.timeline_tweet_entry("2", "related two", "bob", "2024-01-02T00:00:00.000Z"),
+    ])
+    let st = bloodybird.lib.test_support.fake_state([
+        bloodybird.lib.test_support.ok_reply(200, tab_body),
+        bloodybird.lib.test_support.ok_reply(200, search_body),
+    ])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = bloodybird.lib.test_support.make_client()
+        let result = bloodybird.lib.twitter_client_news.get_news(mut client, 10, bloodybird.lib.twitter_client_types.NewsFetchOptions {
+            with_tweets: true,
+            tweets_per_item: 2,
+            tabs: .Some([bloodybird.lib.twitter_client_types.ExploreTab.ForYou]),
+        })
+        assert result.success == true
+        assert result.items.len() == 1
+        assert result.items[0].tweets.len() == 2
+        assert result.items[0].tweets[0].id == "1"
+    }
+    assert bloodybird.lib.test_support.request_count(handle) == 2
+    assert bloodybird.lib.test_support.request_url(handle, 1).contains("/SearchTimeline?")
+}
+
+test "news: include_raw keeps item content and trend url becomes id" {
+    let content = "{\"name\":\"Raw headline\",\"trend_url\":{\"url\":\"https://x.com/trend/1\"},\"trend_metadata\":{\"meta_description\":\"5K posts\",\"domain_context\":\"Tech\"}}"
+    let body = bloodybird.lib.test_support.news_body([bloodybird.lib.test_support.news_entry("e1", content)])
+    let st = bloodybird.lib.test_support.fake_state([bloodybird.lib.test_support.ok_reply(200, body)])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = bloodybird.lib.test_support.make_client()
+        let result = bloodybird.lib.twitter_client_news.get_news(mut client, 10, bloodybird.lib.twitter_client_types.NewsFetchOptions {
+            include_raw: true,
+            tabs: .Some([bloodybird.lib.twitter_client_types.ExploreTab.ForYou]),
+        })
+        assert result.success == true
+        let item = result.items[0].clone()
+        assert item.id == "https://x.com/trend/1"
+        assert item.url == .Some("https://x.com/trend/1")
+        assert item.post_count == .Some(5000)
+        assert item.category == .Some("Tech")
+        assert item.raw is .Some(_)
+    }
+}
+
+test "news: all tabs failing returns failure" {
+    let st = bloodybird.lib.test_support.fake_state([bloodybird.lib.test_support.ok_reply(500, "boom")])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = bloodybird.lib.test_support.make_client()
+        let result = bloodybird.lib.twitter_client_news.get_news(mut client, 10, bloodybird.lib.twitter_client_types.NewsFetchOptions { tabs: .Some([bloodybird.lib.twitter_client_types.ExploreTab.ForYou]) })
+        assert result.success == false
+        assert result.error == .Some("No news items found")
+    }
+}

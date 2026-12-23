@@ -1,0 +1,118 @@
+namespace bloodybird.verify.thread_filter_model_tests
+
+test "thread filter model: exhaustive exploration and conformance" {
+    let model = bloodybird.verify.thread_filter_model.ThreadFilterModel { bug: 0 }
+    let sp = verify.spec<bloodybird.verify.thread_filter_model.ThreadFilterModel, bloodybird.verify.thread_filter_model.ThreadFilterState, bloodybird.verify.thread_filter_model.ThreadFilterAct>(model)
+    let found = sp.try_explore(.{ name: "thread_filter", deadlock: false })
+    if found.verdict is verify.Proof.Proved { stats: verify.ProofStats.Graph { states, edges, .. } } {
+        assert states > 0 && edges > 0
+    } else {
+        assert false
+    }
+    let sut = bloodybird.verify.thread_filter_model.new_sut()
+    let proof = sp.try_conform(found.space, mut sut, .{ name: "thread_filter" })
+    if proof is verify.Proof.Proved { .. } {
+        assert true
+    } else {
+        assert false
+    }
+}
+
+test "thread filter model: planted ancestor-branch bug is caught" {
+    let mutant = verify.spec<bloodybird.verify.thread_filter_model.ThreadFilterModel, bloodybird.verify.thread_filter_model.ThreadFilterState, bloodybird.verify.thread_filter_model.ThreadFilterAct>(
+        bloodybird.verify.thread_filter_model.ThreadFilterModel { bug: 1 },
+    )
+    let proof = mutant.try_explore(.{ name: "thread_filter_mutant" }).verdict
+    let verdict = verify.breaks("ignore-ancestor-branches", proof, op: .Some("ancestor-branches"), kind: .Some(verify.FailureKind.Custom("missing-ancestor-branch")))
+    verdict.assert_caught()
+}
+
+test "thread filter model: planted author-chain other-author bug is caught" {
+    let mutant = verify.spec<bloodybird.verify.thread_filter_model.ThreadFilterModel, bloodybird.verify.thread_filter_model.ThreadFilterState, bloodybird.verify.thread_filter_model.ThreadFilterAct>(
+        bloodybird.verify.thread_filter_model.ThreadFilterModel { bug: 2 },
+    )
+    let proof = mutant.try_explore(.{ name: "thread_filter_mutant" }).verdict
+    let verdict = verify.breaks("author-chain-other-author", proof, op: .Some("author-chain-author"), kind: .Some(verify.FailureKind.Custom("other-author-included")))
+    verdict.assert_caught()
+}
+
+test "thread filter model: planted author-only other-author bug is caught" {
+    let mutant = verify.spec<bloodybird.verify.thread_filter_model.ThreadFilterModel, bloodybird.verify.thread_filter_model.ThreadFilterState, bloodybird.verify.thread_filter_model.ThreadFilterAct>(
+        bloodybird.verify.thread_filter_model.ThreadFilterModel { bug: 3 },
+    )
+    let proof = mutant.try_explore(.{ name: "thread_filter_mutant" }).verdict
+    let verdict = verify.breaks("author-only-other-author", proof, op: .Some("author-only-author"), kind: .Some(verify.FailureKind.Custom("other-author-included")))
+    verdict.assert_caught()
+}
+
+test "thread filter model: planted metadata-always-end bug is caught" {
+    let mutant = verify.spec<bloodybird.verify.thread_filter_model.ThreadFilterModel, bloodybird.verify.thread_filter_model.ThreadFilterState, bloodybird.verify.thread_filter_model.ThreadFilterAct>(
+        bloodybird.verify.thread_filter_model.ThreadFilterModel { bug: 4 },
+    )
+    let proof = mutant.try_explore(.{ name: "thread_filter_mutant" }).verdict
+    let verdict = verify.breaks("metadata-always-end", proof, op: .Some("metadata-middle"), kind: .Some(verify.FailureKind.Custom("wrong-middle-metadata")))
+    verdict.assert_caught()
+}
+
+test "thread filter model: planted missing-descendant bug is caught" {
+    let mutant = verify.spec<bloodybird.verify.thread_filter_model.ThreadFilterModel, bloodybird.verify.thread_filter_model.ThreadFilterState, bloodybird.verify.thread_filter_model.ThreadFilterAct>(
+        bloodybird.verify.thread_filter_model.ThreadFilterModel { bug: 5 },
+    )
+    let proof = mutant.try_explore(.{ name: "thread_filter_mutant" }).verdict
+    let verdict = verify.breaks("missing-descendants", proof, op: .Some("full-chain-descendants"), kind: .Some(verify.FailureKind.Custom("missing-descendant")))
+    verdict.assert_caught()
+}
+
+test "thread filter model: honest proof survives the mutation gate" {
+    let honest = verify.spec<bloodybird.verify.thread_filter_model.ThreadFilterModel, bloodybird.verify.thread_filter_model.ThreadFilterState, bloodybird.verify.thread_filter_model.ThreadFilterAct>(
+        bloodybird.verify.thread_filter_model.ThreadFilterModel { bug: 0 },
+    )
+    let proof = honest.try_explore(.{ name: "thread_filter_honest" }).verdict
+    let verdict = verify.breaks("honest", proof, .{})
+    match verdict {
+        .Survived { .. } => assert true,
+        _ => assert false,
+    }
+}
+
+test "thread filter model: conformance catches a broken SUT that ignores ancestor branches" {
+    let sp = verify.spec<bloodybird.verify.thread_filter_model.ThreadFilterModel, bloodybird.verify.thread_filter_model.ThreadFilterState, bloodybird.verify.thread_filter_model.ThreadFilterAct>(
+        bloodybird.verify.thread_filter_model.ThreadFilterModel { bug: 0 },
+    )
+    let found = sp.try_explore(.{ name: "thread_filter_sut" })
+    let broken = bloodybird.verify.thread_filter_model.BrokenThreadFilterSut {
+        state: bloodybird.verify.thread_filter_model.initial_state(),
+        bug: 1,
+    }
+    let proof = sp.try_conform(found.space, mut broken, .{ name: "thread_filter_sut" })
+    let verdict = verify.breaks("sut-ignore-ancestor-branches", proof, op: .Some("run"), kind: .Some(verify.FailureKind.ConformDrift))
+    verdict.assert_caught()
+}
+
+test "thread filter model: conformance catches a broken SUT that includes other authors" {
+    let sp = verify.spec<bloodybird.verify.thread_filter_model.ThreadFilterModel, bloodybird.verify.thread_filter_model.ThreadFilterState, bloodybird.verify.thread_filter_model.ThreadFilterAct>(
+        bloodybird.verify.thread_filter_model.ThreadFilterModel { bug: 0 },
+    )
+    let found = sp.try_explore(.{ name: "thread_filter_sut" })
+    let broken = bloodybird.verify.thread_filter_model.BrokenThreadFilterSut {
+        state: bloodybird.verify.thread_filter_model.initial_state(),
+        bug: 2,
+    }
+    let proof = sp.try_conform(found.space, mut broken, .{ name: "thread_filter_sut" })
+    let verdict = verify.breaks("sut-other-author", proof, op: .Some("run"), kind: .Some(verify.FailureKind.ConformDrift))
+    verdict.assert_caught()
+}
+
+test "thread filter model: conformance catches a broken SUT with wrong metadata" {
+    let sp = verify.spec<bloodybird.verify.thread_filter_model.ThreadFilterModel, bloodybird.verify.thread_filter_model.ThreadFilterState, bloodybird.verify.thread_filter_model.ThreadFilterAct>(
+        bloodybird.verify.thread_filter_model.ThreadFilterModel { bug: 0 },
+    )
+    let found = sp.try_explore(.{ name: "thread_filter_sut" })
+    let broken = bloodybird.verify.thread_filter_model.BrokenThreadFilterSut {
+        state: bloodybird.verify.thread_filter_model.initial_state(),
+        bug: 4,
+    }
+    let proof = sp.try_conform(found.space, mut broken, .{ name: "thread_filter_sut" })
+    let verdict = verify.breaks("sut-wrong-metadata", proof, op: .Some("run"), kind: .Some(verify.FailureKind.ConformDrift))
+    verdict.assert_caught()
+}

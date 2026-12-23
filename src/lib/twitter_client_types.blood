@@ -157,3 +157,119 @@ pub struct ListsResult {
     pub lists: Vec<TwitterList> = []
     pub error: Option<str> = .None
 }
+
+/// Mirrors `TimelineFetchOptions`.
+@derive(Eq)
+pub struct TimelineFetchOptions {
+    pub include_raw: bool = false
+}
+
+/// Mirrors `TimelinePaginationOptions`.
+@derive(Eq)
+pub struct TimelinePaginationOptions {
+    pub include_raw: bool = false
+    pub max_pages: Option<u64> = .None
+    pub cursor: Option<str> = .None
+}
+
+/// Mirrors `TweetFetchOptions`.
+@derive(Eq)
+pub struct TweetFetchOptions {
+    pub include_raw: bool = false
+}
+
+/// Mirrors `TweetDetailPaginationOptions`.
+@derive(Eq)
+pub struct TweetDetailPaginationOptions {
+    pub include_raw: bool = false
+    pub max_pages: Option<u64> = .None
+    pub cursor: Option<str> = .None
+    pub page_delay_ms: u64 = 1000
+}
+
+/// Mirrors `SearchFetchOptions`.
+@derive(Eq)
+pub struct SearchFetchOptions {
+    pub include_raw: bool = false
+}
+
+/// Mirrors `SearchPaginationOptions`.
+@derive(Eq)
+pub struct SearchPaginationOptions {
+    pub include_raw: bool = false
+    pub max_pages: Option<u64> = .None
+    pub cursor: Option<str> = .None
+}
+
+/// Mirrors `UserTweetsFetchOptions`.
+@derive(Eq)
+pub struct UserTweetsFetchOptions {
+    pub include_raw: bool = false
+}
+
+/// Mirrors `UserTweetsPaginationOptions`.
+@derive(Eq)
+pub struct UserTweetsPaginationOptions {
+    pub include_raw: bool = false
+    pub max_pages: Option<u64> = .None
+    pub cursor: Option<str> = .None
+    pub page_delay_ms: u64 = 1000
+}
+
+/// Mirrors `HomeTimelineFetchOptions`.
+@derive(Eq)
+pub struct HomeTimelineFetchOptions {
+    pub include_raw: bool = false
+}
+
+/// Mirrors `UserLookupResult`.
+@derive(Eq)
+pub struct UserLookupResult {
+    pub success: bool
+    pub user_id: Option<str> = .None
+    pub username: Option<str> = .None
+    pub name: Option<str> = .None
+    pub error: Option<str> = .None
+}
+
+/// Mirrors `ExploreTab` from twitter-client-news.ts.
+@derive(Copy, Eq)
+pub enum ExploreTab {
+    ForYou
+    Trending
+    News
+    Sports
+    Entertainment
+}
+
+/// Mirrors `NewsFetchOptions`.
+@derive(Eq)
+pub struct NewsFetchOptions {
+    pub include_raw: bool = false
+    pub with_tweets: bool = false
+    pub tweets_per_item: u64 = 5
+    pub ai_only: bool = false
+    pub tabs: Option<Vec<ExploreTab>> = .None
+}
+
+/// Mirrors `NewsItem`.
+@derive(Eq)
+pub struct NewsItem {
+    pub id: str
+    pub headline: str
+    pub category: Option<str> = .None
+    pub time_ago: Option<str> = .None
+    pub post_count: Option<u64> = .None
+    pub description: Option<str> = .None
+    pub url: Option<str> = .None
+    pub tweets: Vec<bloodybird.types.tweet.Tweet> = []
+    pub raw: Option<std.json.Value> = .None
+}
+
+/// Mirrors `NewsResult`.
+@derive(Eq)
+pub struct NewsResult {
+    pub success: bool
+    pub items: Vec<NewsItem> = []
+    pub error: Option<str> = .None
+}

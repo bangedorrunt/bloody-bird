@@ -1,0 +1,86 @@
+namespace bloodybird.commands.query_ids
+
+// Mirrors src/commands/query-ids.ts.
+
+fn q(value: str) -> str {
+    bloodybird.lib.twitter_client_base.json_string(value)
+}
+
+fn count_feature_overrides(overrides: bloodybird.data.features.FeatureOverrides) -> u64 {
+    let count: u64 = overrides.global.len()
+    let sets: Vec<(str, Map<str, bool>)> = overrides.sets.entries()
+    for i in 0..sets.len() {
+        count += sets[i].1.len()
+    }
+    count
+}
+
+fn json_bool(value: bool) -> str {
+    if value { "true" } else { "false" }
+}
+
+pub fn run_query_ids(
+    parsed: bloodybird.cli.program.ParsedCommand,
+    ctx: bloodybird.cli.shared.CliContext,
+    mut sink: bloodybird.cli.shared.CliSink,
+) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random, bloodybird.lib.transport.Transport } {
+    let operations: Vec<str> = [
+        "CreateTweet",
+        "CreateRetweet",
+        "FavoriteTweet",
+        "TweetDetail",
+        "SearchTimeline",
+        "UserArticlesTweets",
+        "Bookmarks",
+        "Following",
+        "Followers",
+        "Likes",
+    ]
+    let home: str = ctx.env.get_cloned("HOME") ?? ""
+    let cwd: str = ctx.env.get_cloned("PWD") ?? "."
+    let store: bloodybird.lib.runtime_query_ids.QueryIdStore = bloodybird.lib.runtime_query_ids.create_store(
+        ctx.env.clone(),
+        home,
+        cwd,
+        bloodybird.lib.runtime_query_ids.DEFAULT_TTL_MS,
+    )
+    if parsed.flag("fresh") {
+        sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Info)}Refreshing GraphQL query IDs…")
+        let _ = store.refresh(operations, true)
+        sink.err_line("${ctx.p(bloodybird.lib.output.StatusKind.Info)}Refreshing feature overrides…")
+        let _ = bloodybird.lib.runtime_features.refresh_feature_overrides_cache()
+    }
+    let feature_snapshot: bloodybird.lib.runtime_features.FeatureOverridesSnapshot = bloodybird.lib.runtime_features.get_feature_overrides_snapshot()
+    let info: Option<bloodybird.lib.runtime_query_ids.SnapshotInfo> = store.get_snapshot_info()
+    let is_json: bool = parsed.flag("json")
+    match info {
+        .None => {
+            if is_json {
+                let payload: str = "{\"cached\":false,\"cachePath\":${q(store.cache_path.clone())},\"featuresPath\":${q(feature_snapshot.cache_path.clone())},\"features\":${bloodybird.lib.runtime_features.feature_overrides_to_json(feature_snapshot.overrides.clone())}}"
+                sink.out_line(bloodybird.lib.json_out.pretty(payload))
+                return 0
+            }
+            sink.out_line("${ctx.p(bloodybird.lib.output.StatusKind.Warn)}No cached query IDs yet.")
+            sink.out_line("${ctx.p(bloodybird.lib.output.StatusKind.Info)}Run: bird query-ids --fresh")
+            sink.out_line("features_path: ${feature_snapshot.cache_path}")
+            0
+        },
+        .Some(found) => {
+            if is_json {
+                let discovery: str = "{\"pages\":${bloodybird.lib.json_out.string_array_json(found.snapshot.pages.clone())},\"bundles\":${bloodybird.lib.json_out.string_array_json(found.snapshot.bundles.clone())}}"
+                let age_ms: i64 = found.age_ms.to_i64()
+                let payload: str = "{\"cached\":true,\"cachePath\":${q(found.cache_path.clone())},\"fetchedAt\":${q(found.snapshot.fetched_at.clone())},\"isFresh\":${json_bool(found.is_fresh)},\"ageMs\":${age_ms},\"ids\":${bloodybird.lib.json_out.string_map_json(found.snapshot.ids.clone())},\"discovery\":${discovery},\"featuresPath\":${q(feature_snapshot.cache_path.clone())},\"features\":${bloodybird.lib.runtime_features.feature_overrides_to_json(feature_snapshot.overrides.clone())}}"
+                sink.out_line(bloodybird.lib.json_out.pretty(payload))
+                return 0
+            }
+            sink.out_line("${ctx.p(bloodybird.lib.output.StatusKind.Ok)}GraphQL query IDs cached")
+            sink.out_line("path: ${found.cache_path}")
+            sink.out_line("fetched_at: ${found.snapshot.fetched_at}")
+            sink.out_line("fresh: ${if found.is_fresh { "yes" } else { "no" }}")
+            sink.out_line("ops: ${found.snapshot.ids.len()}")
+            sink.out_line("features_path: ${feature_snapshot.cache_path}")
+            sink.out_line("features: ${count_feature_overrides(feature_snapshot.overrides.clone())}")
+            0
+        },
+    }
+}

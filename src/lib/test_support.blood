@@ -1,0 +1,285 @@
+namespace bloodybird.lib.test_support
+
+// Shared fixtures for Phase 3a tests (client modules and commands). Not used by the CLI.
+
+pub fn valid_cookies() -> bloodybird.lib.cookies.TwitterCookies {
+    bloodybird.lib.cookies.TwitterCookies {
+        auth_token: .Some("test_auth_token"),
+        ct0: .Some("test_ct0_token"),
+        cookie_header: .Some("auth_token=test_auth_token; ct0=test_ct0_token"),
+        source: .Some("test"),
+    }
+}
+
+pub fn ok_reply(status: u16, body: str) -> bloodybird.lib.transport.FakeReply {
+    bloodybird.lib.transport.FakeReply.Ok {
+        response: bloodybird.lib.transport.TransportResponse { status, headers: [], body: body.clone() },
+    }
+}
+
+pub fn ok_reply_headers(status: u16, body: str, headers: Vec<(str, str)>) -> bloodybird.lib.transport.FakeReply {
+    bloodybird.lib.transport.FakeReply.Ok {
+        response: bloodybird.lib.transport.TransportResponse { status, headers: headers.clone(), body: body.clone() },
+    }
+}
+
+pub fn err_reply(message: str) -> bloodybird.lib.transport.FakeReply {
+    bloodybird.lib.transport.FakeReply.Err { error: bloodybird.lib.transport.TransportError.Network { message: message.clone() } }
+}
+
+pub fn fake_state(move replies: Vec<bloodybird.lib.transport.FakeReply>) -> std.sync.Shared<std.sync.Mutex<bloodybird.lib.transport.FakeState>> {
+    std.sync.Shared.new_mutex<bloodybird.lib.transport.FakeState>(bloodybird.lib.transport.FakeState.new(replies))
+}
+
+pub fn request_count(handle: std.sync.Shared<std.sync.Mutex<bloodybird.lib.transport.FakeState>>) -> u64 {
+    std.sync.Shared.with_mutex<bloodybird.lib.transport.FakeState, u64>(handle, |mut s: bloodybird.lib.transport.FakeState| -> u64 { s.requests.len() })
+}
+
+pub fn request_url(handle: std.sync.Shared<std.sync.Mutex<bloodybird.lib.transport.FakeState>>, index: u64) -> str {
+    std.sync.Shared.with_mutex<bloodybird.lib.transport.FakeState, str>(handle, |mut s: bloodybird.lib.transport.FakeState| -> str { s.requests[index].url.clone() })
+}
+
+pub fn request_method(handle: std.sync.Shared<std.sync.Mutex<bloodybird.lib.transport.FakeState>>, index: u64) -> str {
+    std.sync.Shared.with_mutex<bloodybird.lib.transport.FakeState, str>(handle, |mut s: bloodybird.lib.transport.FakeState| -> str { s.requests[index].method.clone() })
+}
+
+pub fn request_body(handle: std.sync.Shared<std.sync.Mutex<bloodybird.lib.transport.FakeState>>, index: u64) -> str {
+    std.sync.Shared.with_mutex<bloodybird.lib.transport.FakeState, str>(handle, |mut s: bloodybird.lib.transport.FakeState| -> str {
+        match s.requests[index].body {
+            bloodybird.lib.transport.TransportBody.Json(b) => b.clone(),
+            bloodybird.lib.transport.TransportBody.Text(b) => b.clone(),
+            _ => "",
+        }
+    })
+}
+
+pub fn request_header(handle: std.sync.Shared<std.sync.Mutex<bloodybird.lib.transport.FakeState>>, index: u64, name: str) -> Option<str> {
+    std.sync.Shared.with_mutex<bloodybird.lib.transport.FakeState, Option<str>>(handle, |mut s: bloodybird.lib.transport.FakeState| -> Option<str> {
+        for i in 0..s.requests[index].headers.len() {
+            if std.text.eq_ignore_ascii_case(s.requests[index].headers[i].0, name) {
+                return .Some(s.requests[index].headers[i].1.clone())
+            }
+        }
+        .None
+    })
+}
+
+pub const CACHE_PATH: str = "/cache/query-ids.json"
+
+/// Writes a fresh query-ID cache containing every fallback operation into MemFs.
+pub fn seed_cache() needs { std.sys.Fs } {
+    let ids: Map<str, str> = bloodybird.lib.twitter_client_constants.fallback_query_ids()
+    let snapshot: bloodybird.lib.runtime_query_ids.QueryIdSnapshot = bloodybird.lib.runtime_query_ids.QueryIdSnapshot {
+        fetched_at: "1970-01-01T00:00:00.000Z",
+        ttl_ms: 60000.0,
+        ids,
+        pages: [],
+        bundles: [],
+    }
+    let raw: str = bloodybird.lib.runtime_query_ids.snapshot_to_json(snapshot)
+    let _ = try {
+        std.sys.Fs.make_dir_all("/cache")?
+        std.sys.write_text(CACHE_PATH, raw)?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+    }
+}
+
+pub fn make_client() -> bloodybird.lib.twitter_client_base.TwitterClient {
+    let store: bloodybird.lib.runtime_query_ids.QueryIdStore = bloodybird.lib.runtime_query_ids.QueryIdStore.new(CACHE_PATH, 60000.0)
+    let overrides: bloodybird.data.features.FeatureOverrides = bloodybird.lib.runtime_features.load_feature_overrides_pure(.None, .None)
+    let options: bloodybird.lib.twitter_client_types.TwitterClientOptions = bloodybird.lib.twitter_client_types.TwitterClientOptions { cookies: valid_cookies() }
+    match bloodybird.lib.twitter_client_base.new_with_ids(options, store, overrides, "uuid-1", "device-1") {
+        .Ok(c) => c,
+        .Err(_) => bloodybird.lib.twitter_client_base.TwitterClient {
+            auth_token: "",
+            ct0: "",
+            cookie_header: "",
+            user_agent: "",
+            client_uuid: "",
+            client_device_id: "",
+            query_ids: store,
+            feature_overrides: bloodybird.lib.runtime_features.load_feature_overrides_pure(.None, .None),
+        },
+    }
+}
+
+pub fn test_env() -> Map<str, str> {
+    let env: Map<str, str> = Map.new()
+    env.insert("HOME", "/home/test")
+    env.insert("PWD", "/work")
+    env.insert("BIRD_QUERY_IDS_CACHE", CACHE_PATH.clone())
+    env.insert("AUTH_TOKEN", "test_auth_token")
+    env.insert("CT0", "test_ct0_token")
+    env
+}
+
+pub fn env_fixed(env: Map<str, str>) -> std.sys.EnvMap {
+    let m = std.sys.EnvMap.empty()
+    let keys = env.keys_view()
+    for i in 0..keys.len() {
+        let k = keys[i]
+        match env.get_view(k) {
+            .Some(v) => {
+                m = try { m.set(k.clone(), v.clone())? } catch { std.Malformed { .. } => std.sys.EnvMap.empty() }
+            },
+            .None => (),
+        }
+    }
+    m
+}
+
+pub fn make_ctx(parsed: bloodybird.cli.program.ParsedCommand, env: Map<str, str>) -> bloodybird.cli.shared.CliContext {
+    let config: bloodybird.lib.config.BirdConfig = bloodybird.lib.config.BirdConfig {}
+    bloodybird.cli.shared.create_cli_context(parsed, env, config, false)
+}
+
+pub fn tweet(id: str, text: str) -> bloodybird.types.tweet.Tweet {
+    bloodybird.types.tweet.Tweet {
+        id: id.clone(),
+        text: text.clone(),
+        author: bloodybird.types.tweet.Author { username: "user", name: "User" },
+    }
+}
+
+pub fn tweet_by(id: str, text: str, username: str) -> bloodybird.types.tweet.Tweet {
+    bloodybird.types.tweet.Tweet {
+        id: id.clone(),
+        text: text.clone(),
+        author: bloodybird.types.tweet.Author { username: username.clone(), name: username.clone() },
+    }
+}
+
+pub fn tweet_at(id: str, text: str, username: str, created_at: str) -> bloodybird.types.tweet.Tweet {
+    bloodybird.types.tweet.Tweet {
+        id: id.clone(),
+        text: text.clone(),
+        author: bloodybird.types.tweet.Author { username: username.clone(), name: username.clone() },
+        created_at: .Some(created_at.clone()),
+    }
+}
+
+/// Builds a GraphQL TweetDetail response with the given tweet results in order.
+pub fn tweet_detail_body(results: Vec<str>) -> str {
+    let entries: str = ""
+    for i in 0..results.len() {
+        if i > 0 {
+            entries.push(",")
+        }
+        entries.push(results[i].clone())
+    }
+    "{\"data\":{\"threaded_conversation_with_injections_v2\":{\"instructions\":[{\"type\":\"TimelineAddEntries\",\"entries\":[${entries}]}]}}}"
+}
+
+/// Builds one TweetDetail entry JSON for a tweet result object.
+pub fn detail_entry(tweet_result: str, sort_index: str) -> str {
+    "{\"entryId\":\"tweet-${sort_index}\",\"sortIndex\":\"${sort_index}\",\"content\":{\"entryType\":\"TimelineTimelineItem\",\"itemContent\":{\"itemType\":\"TimelineTweet\",\"tweet_results\":{\"result\":${tweet_result}}}}}"
+}
+
+/// Builds a minimal tweet result JSON object.
+pub fn tweet_result(id: str, text: str, username: str, created_at: str) -> str {
+    "{\"__typename\":\"Tweet\",\"rest_id\":\"${id}\",\"core\":{\"user_results\":{\"result\":{\"legacy\":{\"screen_name\":\"${username}\",\"name\":\"${username}\"}}}},\"legacy\":{\"full_text\":\"${text}\",\"created_at\":\"${created_at}\",\"conversation_id_str\":\"${id}\",\"id_str\":\"${id}\"}}"
+}
+
+/// Builds a TimelineAddEntries instructions payload for timeline/search responses.
+pub fn timeline_body(entries: Vec<str>) -> str {
+    let joined: str = ""
+    for i in 0..entries.len() {
+        if i > 0 {
+            joined.push(",")
+        }
+        joined.push(entries[i].clone())
+    }
+    "{\"data\":{\"search_by_raw_query\":{\"search_timeline\":{\"timeline\":{\"instructions\":[{\"type\":\"TimelineAddEntries\",\"entries\":[${joined}]}]}}}}}"
+}
+
+/// Builds a timeline tweet entry (tweet-<id>) for TimelineAddEntries.
+pub fn timeline_tweet_entry(id: str, text: str, username: str, created_at: str) -> str {
+    "{\"entryId\":\"tweet-${id}\",\"content\":{\"entryType\":\"TimelineTimelineItem\",\"itemContent\":{\"itemType\":\"TimelineTweet\",\"tweet_results\":{\"result\":${tweet_result(id, text, username, created_at)}}}}}"
+}
+
+/// Builds a cursor entry for TimelineAddEntries.
+pub fn timeline_cursor_entry(cursor_type: str, value: str) -> str {
+    "{\"entryId\":\"cursor-top-${value}\",\"content\":{\"entryType\":\"TimelineTimelineCursor\",\"cursorType\":\"${cursor_type}\",\"value\":\"${value}\"}}"
+}
+
+/// Builds a TimelineAddEntries instructions array JSON.
+pub fn instructions_json(entries: Vec<str>) -> str {
+    let joined: str = ""
+    for i in 0..entries.len() {
+        if i > 0 {
+            joined.push(",")
+        }
+        joined.push(entries[i].clone())
+    }
+    "[{\"type\":\"TimelineAddEntries\",\"entries\":[${joined}]}]"
+}
+
+pub fn bookmarks_body(entries: Vec<str>) -> str {
+    "{\"data\":{\"bookmark_timeline_v2\":{\"timeline\":{\"instructions\":${instructions_json(entries)}}}}}"
+}
+
+pub fn folder_body(entries: Vec<str>) -> str {
+    "{\"data\":{\"bookmark_collection_timeline\":{\"timeline\":{\"instructions\":${instructions_json(entries)}}}}}"
+}
+
+pub fn likes_body(entries: Vec<str>) -> str {
+    "{\"data\":{\"user\":{\"result\":{\"timeline\":{\"timeline\":{\"instructions\":${instructions_json(entries)}}}}}}}"
+}
+
+pub fn search_body(entries: Vec<str>) -> str {
+    "{\"data\":{\"search_by_raw_query\":{\"search_timeline\":{\"timeline\":{\"instructions\":${instructions_json(entries)}}}}}}"
+}
+
+pub fn user_tweets_body(entries: Vec<str>) -> str {
+    "{\"data\":{\"user\":{\"result\":{\"timeline\":{\"timeline\":{\"instructions\":${instructions_json(entries)}}}}}}}"
+}
+
+pub fn home_body(entries: Vec<str>) -> str {
+    "{\"data\":{\"home\":{\"home_timeline_urt\":{\"instructions\":${instructions_json(entries)}}}}}"
+}
+
+pub fn list_timeline_body(entries: Vec<str>) -> str {
+    "{\"data\":{\"list\":{\"tweets_timeline\":{\"timeline\":{\"instructions\":${instructions_json(entries)}}}}}}"
+}
+
+pub fn users_body(entries: Vec<str>) -> str {
+    "{\"data\":{\"user\":{\"result\":{\"timeline\":{\"timeline\":{\"instructions\":${instructions_json(entries)}}}}}}}"
+}
+
+pub fn user_entry(id: str, username: str) -> str {
+    "{\"entryId\":\"user-${id}\",\"content\":{\"entryType\":\"TimelineTimelineItem\",\"itemContent\":{\"itemType\":\"TimelineUser\",\"user_results\":{\"result\":{\"__typename\":\"User\",\"rest_id\":\"${id}\",\"legacy\":{\"screen_name\":\"${username}\",\"name\":\"${username}\",\"followers_count\":10,\"friends_count\":5,\"verified\":false}}}}}}"
+}
+
+pub fn bottom_cursor(value: str) -> str {
+    "{\"entryId\":\"cursor-bottom-${value}\",\"content\":{\"entryType\":\"TimelineTimelineCursor\",\"cursorType\":\"Bottom\",\"value\":\"${value}\"}}"
+}
+
+pub fn tweet_result_reply(id: str, text: str, username: str, created_at: str, conversation_id: str, in_reply_to: str) -> str {
+    "{\"__typename\":\"Tweet\",\"rest_id\":\"${id}\",\"core\":{\"user_results\":{\"result\":{\"legacy\":{\"screen_name\":\"${username}\",\"name\":\"${username}\"}}}},\"legacy\":{\"full_text\":\"${text}\",\"created_at\":\"${created_at}\",\"conversation_id_str\":\"${conversation_id}\",\"in_reply_to_status_id_str\":\"${in_reply_to}\",\"id_str\":\"${id}\"}}"
+}
+
+pub fn tweet_result_body(result: str) -> str {
+    "{\"data\":{\"tweetResult\":{\"result\":${result}}}}"
+}
+
+pub fn tweet_result_article(id: str, text: str, username: str, created_at: str, title: str, plain_text: str) -> str {
+    "{\"__typename\":\"Tweet\",\"rest_id\":\"${id}\",\"core\":{\"user_results\":{\"result\":{\"rest_id\":\"77\",\"legacy\":{\"screen_name\":\"${username}\",\"name\":\"${username}\"}}}},\"legacy\":{\"full_text\":\"${text}\",\"created_at\":\"${created_at}\",\"conversation_id_str\":\"${id}\",\"id_str\":\"${id}\"},\"article\":{\"article_results\":{\"result\":{\"title\":\"${title}\",\"plain_text\":\"${plain_text}\"}}}}"
+}
+
+pub fn timeline_entry_result(id: str, result: str) -> str {
+    "{\"entryId\":\"tweet-${id}\",\"content\":{\"entryType\":\"TimelineTimelineItem\",\"itemContent\":{\"itemType\":\"TimelineTweet\",\"tweet_results\":{\"result\":${result}}}}}"
+}
+
+pub fn list_entry(id: str, name: str, mode: str) -> str {
+    "{\"entryId\":\"list-${id}\",\"content\":{\"entryType\":\"TimelineTimelineItem\",\"itemContent\":{\"itemType\":\"TimelineList\",\"list\":{\"id_str\":\"${id}\",\"name\":\"${name}\",\"description\":\"desc\",\"member_count\":3,\"subscriber_count\":4,\"mode\":\"${mode}\",\"created_at\":\"2024-01-01T00:00:00.000Z\",\"user_results\":{\"result\":{\"rest_id\":\"42\",\"legacy\":{\"screen_name\":\"owner\",\"name\":\"Owner\"}}}}}}}"
+}
+
+pub fn news_entry(entry_id: str, item_content: str) -> str {
+    "{\"entryId\":\"${entry_id}\",\"content\":{\"itemContent\":${item_content}}}"
+}
+
+pub fn news_body(entries: Vec<str>) -> str {
+    "{\"data\":{\"timeline\":{\"timeline\":{\"instructions\":${instructions_json(entries)}}}}}"
+}

@@ -1,0 +1,217 @@
+namespace bloodybird.lib.twitter_client_tweet_detail_tests
+
+test "tweet detail: get_tweet reads root tweetResult" {
+    let body = bloodybird.lib.test_support.tweet_result_body(bloodybird.lib.test_support.tweet_result("123", "hello world", "alice", "2024-01-01T00:00:00.000Z"))
+    let st = bloodybird.lib.test_support.fake_state([bloodybird.lib.test_support.ok_reply(200, body)])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = bloodybird.lib.test_support.make_client()
+        let result = bloodybird.lib.twitter_client_tweet_detail.get_tweet(mut client, "123", bloodybird.lib.twitter_client_types.TweetFetchOptions { include_raw: false })
+        assert result.success == true
+        let tweet = result.tweet ?? bloodybird.lib.test_support.tweet("", "")
+        assert tweet.id == "123"
+        assert tweet.text == "hello world"
+        assert tweet.author.username == "alice"
+    }
+    assert bloodybird.lib.test_support.request_count(handle) == 1
+    assert bloodybird.lib.test_support.request_url(handle, 0).contains("/TweetDetail?")
+}
+
+test "tweet detail: get_tweet finds nested tweet in conversation instructions" {
+    let entry = bloodybird.lib.test_support.detail_entry(bloodybird.lib.test_support.tweet_result("123", "nested text", "bob", "2024-01-01T00:00:00.000Z"), "1")
+    let body = bloodybird.lib.test_support.tweet_detail_body([entry])
+    let st = bloodybird.lib.test_support.fake_state([bloodybird.lib.test_support.ok_reply(200, body)])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = bloodybird.lib.test_support.make_client()
+        let result = bloodybird.lib.twitter_client_tweet_detail.get_tweet(mut client, "123", bloodybird.lib.twitter_client_types.TweetFetchOptions { include_raw: false })
+        assert result.success == true
+        let tweet = result.tweet ?? bloodybird.lib.test_support.tweet("", "")
+        assert tweet.text == "nested text"
+    }
+}
+
+test "tweet detail: get_tweet uses article plain text when present" {
+    let result_json = bloodybird.lib.test_support.tweet_result_article("123", "short", "alice", "2024-01-01T00:00:00.000Z", "My Title", "Full article body")
+    let body = bloodybird.lib.test_support.tweet_result_body(result_json)
+    let st = bloodybird.lib.test_support.fake_state([bloodybird.lib.test_support.ok_reply(200, body)])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = bloodybird.lib.test_support.make_client()
+        let result = bloodybird.lib.twitter_client_tweet_detail.get_tweet(mut client, "123", bloodybird.lib.twitter_client_types.TweetFetchOptions { include_raw: false })
+        assert result.success == true
+        let tweet = result.tweet ?? bloodybird.lib.test_support.tweet("", "")
+        assert tweet.text.contains("Full article body")
+    }
+    assert bloodybird.lib.test_support.request_count(handle) == 1
+}
+
+test "tweet detail: get_tweet falls back to UserArticlesTweets for article body" {
+    let result_json = bloodybird.lib.test_support.tweet_result_article("123", "short", "alice", "2024-01-01T00:00:00.000Z", "My Title", "")
+    let body = bloodybird.lib.test_support.tweet_result_body(result_json)
+    let fallback_result = bloodybird.lib.test_support.tweet_result_article("123", "short", "alice", "2024-01-01T00:00:00.000Z", "My Title", "Full article body")
+    let fallback_entry = bloodybird.lib.test_support.timeline_entry_result("123", fallback_result)
+    let fallback_body = bloodybird.lib.test_support.likes_body([fallback_entry])
+    let st = bloodybird.lib.test_support.fake_state([
+        bloodybird.lib.test_support.ok_reply(200, body),
+        bloodybird.lib.test_support.ok_reply(200, fallback_body),
+    ])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = bloodybird.lib.test_support.make_client()
+        let result = bloodybird.lib.twitter_client_tweet_detail.get_tweet(mut client, "123", bloodybird.lib.twitter_client_types.TweetFetchOptions { include_raw: false })
+        assert result.success == true
+        let tweet = result.tweet ?? bloodybird.lib.test_support.tweet("", "")
+        assert tweet.text == "My Title\n\nFull article body"
+    }
+    assert bloodybird.lib.test_support.request_count(handle) == 2
+    assert bloodybird.lib.test_support.request_url(handle, 1).contains("/UserArticlesTweets?")
+}
+
+test "tweet detail: GET 404 falls back to POST for the same query id" {
+    let body = bloodybird.lib.test_support.tweet_result_body(bloodybird.lib.test_support.tweet_result("123", "via post", "alice", "2024-01-01T00:00:00.000Z"))
+    let st = bloodybird.lib.test_support.fake_state([
+        bloodybird.lib.test_support.ok_reply(404, "not found"),
+        bloodybird.lib.test_support.ok_reply(200, body),
+    ])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = bloodybird.lib.test_support.make_client()
+        let result = bloodybird.lib.twitter_client_tweet_detail.get_tweet(mut client, "123", bloodybird.lib.twitter_client_types.TweetFetchOptions { include_raw: false })
+        assert result.success == true
+        let tweet = result.tweet ?? bloodybird.lib.test_support.tweet("", "")
+        assert tweet.text == "via post"
+    }
+    assert bloodybird.lib.test_support.request_count(handle) == 2
+    assert bloodybird.lib.test_support.request_method(handle, 0) == "GET"
+    assert bloodybird.lib.test_support.request_method(handle, 1) == "POST"
+}
+
+test "tweet detail: all 404s refresh query ids and retry once" {
+    let body = bloodybird.lib.test_support.tweet_result_body(bloodybird.lib.test_support.tweet_result("123", "after refresh", "alice", "2024-01-01T00:00:00.000Z"))
+    let replies: Vec<bloodybird.lib.transport.FakeReply> = []
+    for _ in 0..6 {
+        replies.push(bloodybird.lib.test_support.ok_reply(404, "not found"))
+    }
+    for _ in 0..4 {
+        replies.push(bloodybird.lib.test_support.ok_reply(404, "not found"))
+    }
+    replies.push(bloodybird.lib.test_support.ok_reply(200, body))
+    let st = bloodybird.lib.test_support.fake_state(replies)
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = bloodybird.lib.test_support.make_client()
+        let result = bloodybird.lib.twitter_client_tweet_detail.get_tweet(mut client, "123", bloodybird.lib.twitter_client_types.TweetFetchOptions { include_raw: false })
+        assert result.success == true
+        let tweet = result.tweet ?? bloodybird.lib.test_support.tweet("", "")
+        assert tweet.text == "after refresh"
+    }
+    assert bloodybird.lib.test_support.request_count(handle) == 11
+}
+
+test "tweet detail: get_tweet surfaces errors and missing tweets" {
+    let st = bloodybird.lib.test_support.fake_state([
+        bloodybird.lib.test_support.ok_reply(500, "boom"),
+        bloodybird.lib.test_support.ok_reply(200, "{\"data\":{\"tweetResult\":{\"result\":{\"__typename\":\"TweetTombstone\"}}}}"),
+    ])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = bloodybird.lib.test_support.make_client()
+        let first = bloodybird.lib.twitter_client_tweet_detail.get_tweet(mut client, "123", bloodybird.lib.twitter_client_types.TweetFetchOptions { include_raw: false })
+        assert first.success == false
+        assert (first.error ?? "").contains("HTTP 500")
+        let second = bloodybird.lib.twitter_client_tweet_detail.get_tweet(mut client, "123", bloodybird.lib.twitter_client_types.TweetFetchOptions { include_raw: false })
+        assert second.success == false
+        assert second.error == .Some("Tweet not found in response")
+    }
+}
+
+test "tweet detail: get_replies filters direct replies" {
+    let root = bloodybird.lib.test_support.tweet_result_reply("100", "root", "alice", "2024-01-01T00:00:00.000Z", "100", "")
+    let reply = bloodybird.lib.test_support.tweet_result_reply("101", "reply", "bob", "2024-01-01T00:01:00.000Z", "100", "100")
+    let other = bloodybird.lib.test_support.tweet_result_reply("102", "other", "carol", "2024-01-01T00:02:00.000Z", "200", "200")
+    let body = bloodybird.lib.test_support.tweet_detail_body([
+        bloodybird.lib.test_support.detail_entry(root, "1"),
+        bloodybird.lib.test_support.detail_entry(reply, "2"),
+        bloodybird.lib.test_support.detail_entry(other, "3"),
+    ])
+    let st = bloodybird.lib.test_support.fake_state([bloodybird.lib.test_support.ok_reply(200, body)])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = bloodybird.lib.test_support.make_client()
+        let result = bloodybird.lib.twitter_client_tweet_detail.get_replies(mut client, "100", bloodybird.lib.twitter_client_types.TweetFetchOptions { include_raw: false })
+        assert result.success == true
+        assert result.tweets.len() == 1
+        assert result.tweets[0].id == "101"
+    }
+}
+
+test "tweet detail: get_thread filters conversation and sorts by createdAt" {
+    let root = bloodybird.lib.test_support.tweet_result_reply("100", "root", "alice", "2024-01-01T00:00:00.000Z", "100", "")
+    let late = bloodybird.lib.test_support.tweet_result_reply("102", "late", "alice", "2024-01-01T00:03:00.000Z", "100", "101")
+    let early = bloodybird.lib.test_support.tweet_result_reply("101", "early", "alice", "2024-01-01T00:01:00.000Z", "100", "100")
+    let other = bloodybird.lib.test_support.tweet_result_reply("200", "other", "bob", "2024-01-01T00:00:30.000Z", "200", "")
+    let body = bloodybird.lib.test_support.tweet_detail_body([
+        bloodybird.lib.test_support.detail_entry(late, "3"),
+        bloodybird.lib.test_support.detail_entry(root, "1"),
+        bloodybird.lib.test_support.detail_entry(other, "4"),
+        bloodybird.lib.test_support.detail_entry(early, "2"),
+    ])
+    let st = bloodybird.lib.test_support.fake_state([bloodybird.lib.test_support.ok_reply(200, body)])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = bloodybird.lib.test_support.make_client()
+        let result = bloodybird.lib.twitter_client_tweet_detail.get_thread(mut client, "100", bloodybird.lib.twitter_client_types.TweetFetchOptions { include_raw: false })
+        assert result.success == true
+        assert result.tweets.len() == 3
+        assert result.tweets[0].id == "100"
+        assert result.tweets[1].id == "101"
+        assert result.tweets[2].id == "102"
+    }
+}
+
+test "tweet detail: paged replies follow bottom cursor" {
+    let reply1 = bloodybird.lib.test_support.tweet_result_reply("101", "r1", "bob", "2024-01-01T00:01:00.000Z", "100", "100")
+    let reply2 = bloodybird.lib.test_support.tweet_result_reply("102", "r2", "carol", "2024-01-01T00:02:00.000Z", "100", "100")
+    let p1 = bloodybird.lib.test_support.tweet_detail_body([
+        bloodybird.lib.test_support.detail_entry(reply1, "1"),
+        bloodybird.lib.test_support.timeline_cursor_entry("Bottom", "c2"),
+    ])
+    let p2 = bloodybird.lib.test_support.tweet_detail_body([
+        bloodybird.lib.test_support.detail_entry(reply2, "2"),
+    ])
+    let st = bloodybird.lib.test_support.fake_state([
+        bloodybird.lib.test_support.ok_reply(200, p1),
+        bloodybird.lib.test_support.ok_reply(200, p2),
+    ])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = bloodybird.lib.test_support.make_client()
+        let result = bloodybird.lib.twitter_client_tweet_detail.get_replies_paged(mut client, "100", bloodybird.lib.twitter_client_types.TweetDetailPaginationOptions { include_raw: false, max_pages: .None, cursor: .None, page_delay_ms: 0 })
+        assert result.success == true
+        assert result.tweets.len() == 2
+        assert result.tweets[0].id == "101"
+        assert result.tweets[1].id == "102"
+    }
+    assert bloodybird.lib.test_support.request_count(handle) == 2
+}

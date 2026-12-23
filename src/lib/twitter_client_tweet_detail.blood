@@ -1,0 +1,503 @@
+namespace bloodybird.lib.twitter_client_tweet_detail
+
+// Mirrors src/lib/twitter-client-tweet-detail.ts: getTweet, getReplies, getThread and
+// their paged variants over TweetDetail (GET with POST fallback on 404).
+
+@derive(Eq)
+pub struct ArticleFallback {
+    pub title: Option<str> = .None
+    pub plain_text: Option<str> = .None
+}
+
+@derive(Eq)
+pub struct TweetDetailResponse {
+    pub success: bool
+    pub data: Option<std.json.Value> = .None
+    pub error: Option<str> = .None
+}
+
+fn detail_variables(tweet_id: str, cursor: Option<str>) -> str {
+    let cursor_part: str = match cursor {
+        .Some(c) => {
+            if c.len() > 0 { ",\"cursor\":${bloodybird.lib.twitter_client_base.json_string(c)}" } else { "" }
+        },
+        .None => "",
+    }
+    "{\"focalTweetId\":${bloodybird.lib.twitter_client_base.json_string(tweet_id)},\"with_rux_injections\":false,\"rankingMode\":\"Relevance\",\"includePromotedContent\":true,\"withCommunity\":true,\"withQuickPromoteEligibilityTweetFields\":true,\"withBirdwatchNotes\":true,\"withVoice\":true${cursor_part}}"
+}
+
+fn detail_features(client: bloodybird.lib.twitter_client_base.TwitterClient) -> Map<str, bool> {
+    let features: Map<str, bool> = bloodybird.lib.twitter_client_features.build_tweet_detail_features(client.feature_overrides.clone())
+    features.insert("articles_preview_enabled", true)
+    features.insert("articles_rest_api_enabled", true)
+    features.insert("responsive_web_graphql_skip_user_profile_image_extensions_enabled", false)
+    features.insert("creator_subscriptions_tweet_preview_api_enabled", true)
+    features.insert("graphql_is_translatable_rweb_tweet_is_translatable_enabled", true)
+    features.insert("view_counts_everywhere_api_enabled", true)
+    features.insert("longform_notetweets_consumption_enabled", true)
+    features.insert("responsive_web_twitter_article_tweet_consumption_enabled", true)
+    features.insert("freedom_of_speech_not_reach_fetch_enabled", true)
+    features.insert("standardized_nudges_misinfo", true)
+    features.insert("tweet_with_visibility_results_prefer_gql_limited_actions_policy_enabled", true)
+    features.insert("rweb_video_timestamps_enabled", true)
+    features
+}
+
+fn detail_field_toggles() -> Map<str, bool> {
+    let toggles: Map<str, bool> = bloodybird.lib.twitter_client_features.build_article_field_toggles()
+    toggles.insert("withArticleRichContentState", true)
+    toggles
+}
+
+fn has_usable_data(data: std.json.Value) -> bool {
+    match bloodybird.lib.twitter_client_read.json_nested(data.clone(), ["data", "tweetResult", "result"]) {
+        .Some(std.json.Value.Null) => (),
+        .Some(_) => return true,
+        .None => (),
+    }
+    match bloodybird.lib.twitter_client_read.json_nested(data, ["data", "threaded_conversation_with_injections_v2", "instructions"]) {
+        .Some(inner) => match bloodybird.lib.twitter_client_read.json_as_list(inner) {
+            .Some(list) => list.len() > 0,
+            .None => false,
+        },
+        .None => false,
+    }
+}
+
+fn parse_detail_response(outcome: bloodybird.lib.twitter_client_read.HttpOutcome) -> TweetDetailResponse {
+    match outcome {
+        bloodybird.lib.twitter_client_read.HttpOutcome.Err { message } => TweetDetailResponse { success: false, data: .None, error: .Some(message.clone()) },
+        bloodybird.lib.twitter_client_read.HttpOutcome.Ok { status, body, .. } => {
+            if !bloodybird.lib.twitter_client_read.is_ok(status) {
+                return TweetDetailResponse {
+                    success: false,
+                    data: .None,
+                    error: .Some(bloodybird.lib.twitter_client_read.http_error_message(status, body)),
+                }
+            }
+            let data: std.json.Value = match bloodybird.lib.twitter_client_read.parse_json(body) {
+                .Some(v) => v,
+                .None => return TweetDetailResponse { success: false, data: .None, error: .Some("Invalid JSON response") },
+            }
+            match bloodybird.lib.twitter_client_read.json_errors_joined(data.clone(), ", ") {
+                .Some(message) => {
+                    if !has_usable_data(data.clone()) {
+                        return TweetDetailResponse { success: false, data: .None, error: .Some(message.clone()) }
+                    }
+                },
+                .None => (),
+            }
+            let inner: std.json.Value = match bloodybird.lib.twitter_client_read.json_get(data, "data") {
+                .Some(v) => v,
+                .None => std.json.Value.Null,
+            }
+            TweetDetailResponse { success: true, data: .Some(inner), error: .None }
+        },
+    }
+}
+
+fn fetch_tweet_detail_once(
+    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    tweet_id: str,
+    cursor: Option<str>,
+) -> TweetDetailResponse needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    let variables: str = detail_variables(tweet_id, cursor)
+    let features: Map<str, bool> = detail_features(client.clone())
+    let field_toggles: Map<str, bool> = detail_field_toggles()
+    let params: Vec<(str, str)> = [
+        ("variables", variables.clone()),
+        ("features", bloodybird.lib.twitter_client_base.bool_map_to_json(features.clone())),
+        ("fieldToggles", bloodybird.lib.twitter_client_base.bool_map_to_json(field_toggles)),
+    ]
+    let query_ids: Vec<str> = bloodybird.lib.twitter_client_base.get_tweet_detail_query_ids(mut client)
+    let query_suffix: str = bloodybird.lib.twitter_client_read.build_query(params)
+    let features_json: str = bloodybird.lib.twitter_client_base.bool_map_to_json(features)
+    let client_copy: bloodybird.lib.twitter_client_base.TwitterClient = client.clone()
+    let last_error: Option<str> = .None
+    for i in 0..query_ids.len() {
+        let url: str = "${bloodybird.lib.twitter_client_constants.TWITTER_API_BASE}/${query_ids[i]}/TweetDetail?${query_suffix}"
+        let get_outcome: bloodybird.lib.twitter_client_read.HttpOutcome = bloodybird.lib.twitter_client_read.http_get(client_copy, url)
+        match get_outcome {
+            bloodybird.lib.twitter_client_read.HttpOutcome.Err { message } => {
+                return TweetDetailResponse { success: false, data: .None, error: .Some(message.clone()) }
+            },
+            bloodybird.lib.twitter_client_read.HttpOutcome.Ok { status, .. } => {
+                if status != 404 {
+                    return parse_detail_response(get_outcome)
+                }
+            },
+        }
+        let post_url: str = "${bloodybird.lib.twitter_client_constants.TWITTER_API_BASE}/${query_ids[i]}/TweetDetail"
+        let post_body: str = "{\"variables\":${variables},\"features\":${features_json},\"queryId\":${bloodybird.lib.twitter_client_base.json_string(query_ids[i])}}"
+        let post_outcome: bloodybird.lib.twitter_client_read.HttpOutcome = bloodybird.lib.twitter_client_read.http_post_json(client_copy, post_url, post_body, [])
+        match post_outcome {
+            bloodybird.lib.twitter_client_read.HttpOutcome.Err { message } => {
+                return TweetDetailResponse { success: false, data: .None, error: .Some(message.clone()) }
+            },
+            bloodybird.lib.twitter_client_read.HttpOutcome.Ok { status, .. } => {
+                if status != 404 {
+                    return parse_detail_response(post_outcome)
+                }
+            },
+        }
+        last_error = .Some("HTTP 404")
+    }
+    TweetDetailResponse {
+        success: false,
+        data: .None,
+        error: .Some(last_error ?? "Unknown error fetching tweet detail"),
+    }
+}
+
+/// Mirrors `fetchTweetDetail`: GET, POST fallback per query ID, then refresh + retry once on 404.
+pub fn fetch_tweet_detail(
+    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    tweet_id: str,
+    cursor: Option<str>,
+) -> TweetDetailResponse needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    let first: TweetDetailResponse = fetch_tweet_detail_once(mut client, tweet_id.clone(), cursor.clone())
+    if first.success {
+        return first
+    }
+    // A transport error is not a 404; the TS outer catch returns it immediately.
+    let err_text: str = first.error ?? ""
+    if !err_text.starts_with("HTTP 404") && !err_text.contains("Unknown error fetching tweet detail") {
+        return first
+    }
+    let _ = bloodybird.lib.twitter_client_base.refresh_query_ids(mut client)
+    fetch_tweet_detail_once(mut client, tweet_id, cursor)
+}
+
+fn fetch_user_article_plain_text(
+    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    user_id: str,
+    tweet_id: str,
+) -> ArticleFallback needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    let variables: str = "{\"userId\":${bloodybird.lib.twitter_client_base.json_string(user_id)},\"count\":20,\"includePromotedContent\":true,\"withVoice\":true,\"withQuickPromoteEligibilityTweetFields\":true,\"withBirdwatchNotes\":true,\"withCommunity\":true,\"withSafetyModeUserFields\":true,\"withSuperFollowsUserFields\":true,\"withDownvotePerspective\":false,\"withReactionsMetadata\":false,\"withReactionsPerspective\":false,\"withSuperFollowsTweetFields\":true,\"withSuperFollowsReplyCount\":false,\"withClientEventToken\":false}"
+    let features: Map<str, bool> = bloodybird.lib.twitter_client_features.build_article_features(client.feature_overrides.clone())
+    let field_toggles: Map<str, bool> = bloodybird.lib.twitter_client_features.build_article_field_toggles()
+    let params: Vec<(str, str)> = [
+        ("variables", variables),
+        ("features", bloodybird.lib.twitter_client_base.bool_map_to_json(features)),
+        ("fieldToggles", bloodybird.lib.twitter_client_base.bool_map_to_json(field_toggles)),
+    ]
+    let query_id: str = bloodybird.lib.twitter_client_base.get_query_id(mut client, "UserArticlesTweets") ?? ""
+    let url: str = "${bloodybird.lib.twitter_client_constants.TWITTER_API_BASE}/${query_id}/UserArticlesTweets?${bloodybird.lib.twitter_client_read.build_query(params)}"
+    let outcome: bloodybird.lib.twitter_client_read.HttpOutcome = bloodybird.lib.twitter_client_read.http_get(client.clone(), url)
+    match outcome {
+        bloodybird.lib.twitter_client_read.HttpOutcome.Err { .. } => ArticleFallback {},
+        bloodybird.lib.twitter_client_read.HttpOutcome.Ok { status, body, .. } => {
+            if !bloodybird.lib.twitter_client_read.is_ok(status) {
+                return ArticleFallback {}
+            }
+            let data: std.json.Value = match bloodybird.lib.twitter_client_read.parse_json(body) {
+                .Some(v) => v,
+                .None => return ArticleFallback {},
+            }
+            let instructions: Vec<std.json.Value> = match bloodybird.lib.twitter_client_read.json_nested(data, ["data", "user", "result", "timeline", "timeline", "instructions"]) {
+                .Some(inner) => bloodybird.lib.twitter_client_read.json_as_list(inner) ?? [],
+                .None => [],
+            }
+            for i in 0..instructions.len() {
+                let entries: Vec<std.json.Value> = bloodybird.lib.twitter_client_read.json_get_list(instructions[i].clone(), "entries") ?? []
+                for j in 0..entries.len() {
+                    let result: std.json.Value = match bloodybird.lib.twitter_client_read.json_nested(entries[j].clone(), ["content", "itemContent", "tweet_results", "result"]) {
+                        .Some(v) => v,
+                        .None => continue,
+                    }
+                    if bloodybird.lib.twitter_client_read.json_get_str(result.clone(), "rest_id") != .Some(tweet_id.clone()) {
+                        continue
+                    }
+                    let article: std.json.Value = match bloodybird.lib.twitter_client_read.json_get(result.clone(), "article") {
+                        .Some(v) => v,
+                        .None => continue,
+                    }
+                    let article_result: Option<std.json.Value> = bloodybird.lib.twitter_client_read.json_nested(article.clone(), ["article_results", "result"])
+                    let title: Option<str> = bloodybird.lib.twitter_client_utils.first_text([
+                        match article_result.clone() {
+                            .Some(ar) => bloodybird.lib.twitter_client_read.json_get_str(ar, "title"),
+                            .None => .None,
+                        },
+                        bloodybird.lib.twitter_client_read.json_get_str(article.clone(), "title"),
+                    ])
+                    let plain_text: Option<str> = bloodybird.lib.twitter_client_utils.first_text([
+                        match article_result {
+                            .Some(ar) => bloodybird.lib.twitter_client_read.json_get_str(ar, "plain_text"),
+                            .None => .None,
+                        },
+                        bloodybird.lib.twitter_client_read.json_get_str(article, "plain_text"),
+                    ])
+                    return ArticleFallback { title, plain_text }
+                }
+            }
+            ArticleFallback {}
+        },
+    }
+}
+
+fn parse_tweets(instructions: Option<std.json.Value>, quote_depth: i64, include_raw: bool) -> Vec<bloodybird.types.tweet.Tweet> {
+    bloodybird.lib.twitter_client_utils.parse_tweets_from_instructions(instructions, bloodybird.lib.twitter_client_types.ParseTweetsOptions {
+        quote_depth,
+        include_raw,
+    })
+}
+
+fn detail_instructions(data: std.json.Value) -> Option<std.json.Value> {
+    bloodybird.lib.twitter_client_read.json_nested(data, ["threaded_conversation_with_injections_v2", "instructions"])
+}
+
+/// Mirrors `getTweet`.
+pub fn get_tweet(
+    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    tweet_id: str,
+    options: bloodybird.lib.twitter_client_types.TweetFetchOptions,
+) -> bloodybird.lib.twitter_client_types.GetTweetResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    let response: TweetDetailResponse = fetch_tweet_detail(mut client, tweet_id.clone(), .None)
+    if !response.success {
+        return bloodybird.lib.twitter_client_types.GetTweetResult { success: false, tweet: .None, error: response.error }
+    }
+    let data: std.json.Value = match response.data {
+        .Some(v) => v,
+        .None => std.json.Value.Null,
+    }
+    let tweet_result: Option<bloodybird.lib.twitter_client_types.GraphqlTweetResult> = match bloodybird.lib.twitter_client_read.json_nested(data.clone(), ["tweetResult", "result"]) {
+        .Some(v) => .Some(bloodybird.lib.twitter_client_types.GraphqlTweetResult { raw: v }),
+        .None => bloodybird.lib.twitter_client_utils.find_tweet_in_instructions(detail_instructions(data.clone()), tweet_id.clone()),
+    }
+    let mapped: Option<bloodybird.types.tweet.Tweet> = bloodybird.lib.twitter_client_utils.map_tweet_result(tweet_result.clone(), bloodybird.lib.twitter_client_types.MapTweetOptions {
+        quote_depth: client.quote_depth,
+        include_raw: options.include_raw,
+    })
+    match mapped {
+        .Some(mut_tweet) => {
+            let mut_tweet_out: bloodybird.types.tweet.Tweet = mut_tweet
+            match tweet_result.clone() {
+                .Some(tr) => {
+                    match bloodybird.lib.twitter_client_read.json_get(tr.raw.clone(), "article") {
+                        .Some(article) => {
+                            let article_result: Option<std.json.Value> = bloodybird.lib.twitter_client_read.json_nested(article.clone(), ["article_results", "result"])
+                            let title: Option<str> = bloodybird.lib.twitter_client_utils.first_text([
+                                match article_result {
+                                    .Some(ar) => bloodybird.lib.twitter_client_read.json_get_str(ar, "title"),
+                                    .None => .None,
+                                },
+                                bloodybird.lib.twitter_client_read.json_get_str(article, "title"),
+                            ])
+                            let article_text: Option<str> = bloodybird.lib.twitter_client_utils.extract_article_text(.Some(tr.clone()))
+                            let needs_fallback: bool = match title.clone() {
+                                .Some(t) => match article_text {
+                                    .Some(text) => text.trim() == t.trim(),
+                                    .None => true,
+                                },
+                                .None => false,
+                            }
+                            if needs_fallback {
+                                let user_id: Option<str> = bloodybird.lib.twitter_client_read.json_nested_str(tr.raw.clone(), ["core", "user_results", "result", "rest_id"])
+                                match user_id {
+                                    .Some(uid) => {
+                                        let fallback: ArticleFallback = fetch_user_article_plain_text(mut client, uid, tweet_id.clone())
+                                        match fallback.plain_text {
+                                            .Some(plain) => {
+                                                mut_tweet_out.text = match fallback.title {
+                                                    .Some(ft) => "${ft}\n\n${plain}",
+                                                    .None => plain,
+                                                }
+                                            },
+                                            .None => (),
+                                        }
+                                    },
+                                    .None => (),
+                                }
+                            }
+                        },
+                        .None => (),
+                    }
+                },
+                .None => (),
+            }
+            bloodybird.lib.twitter_client_types.GetTweetResult { success: true, tweet: .Some(mut_tweet_out), error: .None }
+        },
+        .None => bloodybird.lib.twitter_client_types.GetTweetResult { success: false, tweet: .None, error: .Some("Tweet not found in response") },
+    }
+}
+
+/// Mirrors `getReplies`.
+pub fn get_replies(
+    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    tweet_id: str,
+    options: bloodybird.lib.twitter_client_types.TweetFetchOptions,
+) -> bloodybird.lib.twitter_client_types.SearchResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    let response: TweetDetailResponse = fetch_tweet_detail(mut client, tweet_id.clone(), .None)
+    if !response.success {
+        return bloodybird.lib.twitter_client_types.SearchResult { success: false, tweets: [], next_cursor: .None, error: response.error }
+    }
+    let data: std.json.Value = match response.data {
+        .Some(v) => v,
+        .None => std.json.Value.Null,
+    }
+    let instructions: Option<std.json.Value> = detail_instructions(data)
+    let tweets: Vec<bloodybird.types.tweet.Tweet> = parse_tweets(instructions, client.quote_depth, options.include_raw)
+    let replies: Vec<bloodybird.types.tweet.Tweet> = []
+    for i in 0..tweets.len() {
+        if tweets[i].in_reply_to_status_id == .Some(tweet_id.clone()) {
+            replies.push(tweets[i].clone())
+        }
+    }
+    bloodybird.lib.twitter_client_types.SearchResult { success: true, tweets: replies, next_cursor: .None, error: .None }
+}
+
+/// Mirrors `getThread`.
+pub fn get_thread(
+    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    tweet_id: str,
+    options: bloodybird.lib.twitter_client_types.TweetFetchOptions,
+) -> bloodybird.lib.twitter_client_types.SearchResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    let response: TweetDetailResponse = fetch_tweet_detail(mut client, tweet_id.clone(), .None)
+    if !response.success {
+        return bloodybird.lib.twitter_client_types.SearchResult { success: false, tweets: [], next_cursor: .None, error: response.error }
+    }
+    let data: std.json.Value = match response.data {
+        .Some(v) => v,
+        .None => std.json.Value.Null,
+    }
+    let instructions: Option<std.json.Value> = detail_instructions(data)
+    let tweets: Vec<bloodybird.types.tweet.Tweet> = parse_tweets(instructions, client.quote_depth, options.include_raw)
+    let root_id: str = find_root_id(tweets.clone(), tweet_id.clone())
+    let thread: Vec<bloodybird.types.tweet.Tweet> = []
+    for i in 0..tweets.len() {
+        if tweets[i].conversation_id == .Some(root_id.clone()) {
+            thread.push(tweets[i].clone())
+        }
+    }
+    let sorted: Vec<bloodybird.types.tweet.Tweet> = bloodybird.lib.twitter_client_read.sort_tweets_by_created_at(thread)
+    bloodybird.lib.twitter_client_types.SearchResult { success: true, tweets: sorted, next_cursor: .None, error: .None }
+}
+
+fn find_root_id(tweets: Vec<bloodybird.types.tweet.Tweet>, tweet_id: str) -> str {
+    for i in 0..tweets.len() {
+        if tweets[i].id == tweet_id {
+            match tweets[i].conversation_id.clone() {
+                .Some(cid) => {
+                    if cid.len() > 0 {
+                        return cid
+                    }
+                },
+                .None => (),
+            }
+            return tweet_id.clone()
+        }
+    }
+    tweet_id.clone()
+}
+
+fn paged_result(
+    move result: bloodybird.lib.paginate_cursor.CursorPaginationResult<bloodybird.types.tweet.Tweet>,
+    sort: bool,
+) -> bloodybird.lib.twitter_client_types.SearchResult {
+    match result {
+        bloodybird.lib.paginate_cursor.CursorPaginationResult.Ok { items, next_cursor } => {
+            let out: Vec<bloodybird.types.tweet.Tweet> = if sort {
+                bloodybird.lib.twitter_client_read.sort_tweets_by_created_at(items)
+            } else {
+                items
+            }
+            bloodybird.lib.twitter_client_types.SearchResult { success: true, tweets: out, next_cursor, error: .None }
+        },
+        bloodybird.lib.paginate_cursor.CursorPaginationResult.Err { error, items, next_cursor } => {
+            let partial: bool = items.len() > 0 || next_cursor is .Some(_)
+            let out: Vec<bloodybird.types.tweet.Tweet> = if sort {
+                bloodybird.lib.twitter_client_read.sort_tweets_by_created_at(items)
+            } else {
+                items
+            }
+            if partial {
+                bloodybird.lib.twitter_client_types.SearchResult { success: false, tweets: out, next_cursor, error: .Some(error.clone()) }
+            } else {
+                bloodybird.lib.twitter_client_types.SearchResult { success: false, tweets: [], next_cursor: .None, error: .Some(error.clone()) }
+            }
+        },
+    }
+}
+
+/// Mirrors `getRepliesPaged`.
+pub fn get_replies_paged(
+    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    tweet_id: str,
+    options: bloodybird.lib.twitter_client_types.TweetDetailPaginationOptions,
+) -> bloodybird.lib.twitter_client_types.SearchResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    let include_raw: bool = options.include_raw
+    let result = bloodybird.lib.paginate_cursor.paginate_cursor<bloodybird.types.tweet.Tweet>(
+        bloodybird.lib.paginate_cursor.PaginateOptions {
+            cursor: options.cursor.clone(),
+            max_pages: options.max_pages,
+            page_delay_ms: options.page_delay_ms,
+        },
+        { tweet: bloodybird.types.tweet.Tweet => tweet.id.clone() },
+        { cursor: Option<str> => {
+            let response: TweetDetailResponse = fetch_tweet_detail(mut client, tweet_id.clone(), cursor)
+            if !response.success {
+                return bloodybird.lib.paginate_cursor.CursorPage.Failed { error: response.error ?? "" }
+            }
+            let data: std.json.Value = match response.data {
+                .Some(v) => v,
+                .None => std.json.Value.Null,
+            }
+            let instructions: Option<std.json.Value> = detail_instructions(data)
+            let tweets: Vec<bloodybird.types.tweet.Tweet> = parse_tweets(instructions.clone(), client.quote_depth, include_raw)
+            let replies: Vec<bloodybird.types.tweet.Tweet> = []
+            for i in 0..tweets.len() {
+                if tweets[i].in_reply_to_status_id == .Some(tweet_id.clone()) {
+                    replies.push(tweets[i].clone())
+                }
+            }
+            let page_cursor: Option<str> = bloodybird.lib.twitter_client_utils.extract_cursor_from_instructions(instructions, "Bottom")
+            bloodybird.lib.paginate_cursor.CursorPage.Page { items: replies, cursor: page_cursor }
+        } },
+        { ms: u64 => std.time.sleep(std.time.millis(ms.to_i64())) },
+    )
+    paged_result(move result, false)
+}
+
+/// Mirrors `getThreadPaged`.
+pub fn get_thread_paged(
+    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    tweet_id: str,
+    options: bloodybird.lib.twitter_client_types.TweetDetailPaginationOptions,
+) -> bloodybird.lib.twitter_client_types.SearchResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    let include_raw: bool = options.include_raw
+    let root_id: Option<str> = .None
+    let result = bloodybird.lib.paginate_cursor.paginate_cursor<bloodybird.types.tweet.Tweet>(
+        bloodybird.lib.paginate_cursor.PaginateOptions {
+            cursor: options.cursor.clone(),
+            max_pages: options.max_pages,
+            page_delay_ms: options.page_delay_ms,
+        },
+        { tweet: bloodybird.types.tweet.Tweet => tweet.id.clone() },
+        { cursor: Option<str> => {
+            let response: TweetDetailResponse = fetch_tweet_detail(mut client, tweet_id.clone(), cursor)
+            if !response.success {
+                return bloodybird.lib.paginate_cursor.CursorPage.Failed { error: response.error ?? "" }
+            }
+            let data: std.json.Value = match response.data {
+                .Some(v) => v,
+                .None => std.json.Value.Null,
+            }
+            let instructions: Option<std.json.Value> = detail_instructions(data)
+            let tweets: Vec<bloodybird.types.tweet.Tweet> = parse_tweets(instructions.clone(), client.quote_depth, include_raw)
+            if root_id is .None {
+                root_id = .Some(find_root_id(tweets.clone(), tweet_id.clone()))
+            }
+            let root: str = root_id ?? tweet_id.clone()
+            let thread_tweets: Vec<bloodybird.types.tweet.Tweet> = []
+            for i in 0..tweets.len() {
+                if tweets[i].conversation_id == .Some(root.clone()) {
+                    thread_tweets.push(tweets[i].clone())
+                }
+            }
+            let page_cursor: Option<str> = bloodybird.lib.twitter_client_utils.extract_cursor_from_instructions(instructions, "Bottom")
+            bloodybird.lib.paginate_cursor.CursorPage.Page { items: thread_tweets, cursor: page_cursor }
+        } },
+        { ms: u64 => std.time.sleep(std.time.millis(ms.to_i64())) },
+    )
+    paged_result(move result, true)
+}

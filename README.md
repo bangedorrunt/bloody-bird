@@ -2,12 +2,17 @@
 
 A Blood port of [bird-tweet-cli](https://github.com/BunsDev/bird-tweet-cli) (`@steipete/bird` v0.8.0, MIT).
 
-**Status: Phase 2** — client core ported: HTTP transport seam, cookie resolution,
-runtime query-ID cache, feature overrides, tweet/GraphQL mapping, base client
-(headers, current user, 404 refresh/retry), and three `pkg/verify` models (cookie
-resolution, query-ID cache, 404-refresh-retry). The binary still handles `--help` /
-`--version` and reports that commands are not wired yet (exit 2). Posting, timelines,
-search, users, lists, bookmarks, engagement, media upload, and command handlers are
+**Status: Phase 3a** — read side ported end to end: the client core from Phase 2 plus
+all read-side client modules (tweet detail/replies/thread, timelines/bookmarks/likes,
+search, home, user tweets, users/following/followers, user lookup/about, lists, news),
+the read-side command handlers (`read`, `replies`, `thread`, `search`, `mentions`,
+`home`, `user-tweets`, `following`, `followers`, `likes`, `whoami`, `about`, `lists`,
+`list-timeline`, `bookmarks`, `news`, `check`, `help`, `query-ids`), rendering and
+JSON output, and six `pkg/verify` models (cookie resolution, query-ID cache,
+404-refresh-retry, read pagination, news tab merge, thread filtering). The binary
+dispatches the read commands; posting commands (`tweet`, `reply`, `unbookmark`,
+`follow`, `unfollow`) remain stubbed (exit 2) until Phase 3b. Posting, media upload,
+follow/unfollow modules, Chrome/Firefox cookie extraction, and live network tests are
 out of scope for this phase; the seams for them are listed below.
 
 ## Requirements
@@ -22,8 +27,8 @@ out of scope for this phase; the seams for them are listed below.
 export PATH="$HOME/.blood/bin:$PATH"
 
 blood check          # type/ownership/effect check
-blood test           # 332 tests (unit, property, model conformance, mutation)
-blood lint src       # 0 findings for this package
+blood test           # 469 tests (unit, property, model conformance, mutation)
+blood lint src       # 0 warnings (advice only)
 blood lint           # includes pkg/verify advice (does not fail the exit code)
 blood build          # builds ./bloodybird
 ```
@@ -43,7 +48,7 @@ test fixtures are ported from this snapshot; do not invent new behavior.
 
 | Path | Contents |
 | --- | --- |
-| `src/main.blood` | Phase 1 entry stub: `--help`, `--version`, stub error for commands. |
+| `src/main.blood` | Phase 3a entry: `--help`, `--version`, config/env setup, dispatch for read-side commands; posting commands stubbed (exit 2). |
 | `src/lib/ascii.blood` | ASCII helpers used by extractors and formatting. |
 | `src/lib/extract_tweet_id.blood` | Tweet ID extraction from IDs/URLs (mirrors `looksLikeTweetInput` quirks). |
 | `src/lib/extract_list_id.blood` | List ID extraction from IDs/URLs. |
@@ -76,11 +81,41 @@ test fixtures are ported from this snapshot; do not invent new behavior.
 | `src/lib/twitter_client_utils.blood` | Article/media/note-tweet extraction, Draft.js content-state renderer, tweet/user/instruction mapping. |
 | `src/lib/twitter_client_base.blood` | `TwitterClient` state, constructor, headers, query-ID methods, `get_current_user`, GraphQL POST with 404 refresh/retry. |
 | `src/lib/twitter_client.blood` | Facade over the client core (`create_client`, wrappers, JSON helpers). |
+| `src/lib/twitter_client_read.blood` | Shared read helpers: JSON navigation, URL/form encoding, HTTP over `Transport`, retry, query-ID fallback, pure `paginate_tweets_with_sleep` + `paginate_tweets`, stable created-at sort. |
+| `src/lib/twitter_client_tweet_detail.blood` | `TweetDetail` GET/POST fallback, 404 refresh/retry, `get_tweet`, `get_replies`, `get_thread`, paged variants. |
+| `src/lib/twitter_client_timelines.blood` | Bookmarks, likes, and bookmark-folder timelines (single page + paged). |
+| `src/lib/twitter_client_search.blood` | `SearchTimeline` POST with query-ID fallback, validation refresh, `search`, `get_all_search_results`. |
+| `src/lib/twitter_client_home.blood` | `HomeTimeline` / `HomeLatestTimeline` single page + paged. |
+| `src/lib/twitter_client_user_tweets.blood` | `UserTweets` timeline with a 10-page hard cap. |
+| `src/lib/twitter_client_users.blood` | Following/followers GraphQL + REST fallback, paged. |
+| `src/lib/twitter_client_user_lookup.blood` | Screen-name lookup, user ID lookup, `AboutAccountQuery`. |
+| `src/lib/twitter_client_lists.blood` | Owned lists, memberships, list timeline (single + paged). |
+| `src/lib/twitter_client_bookmarks.blood` | `DeleteBookmark` mutation (`unbookmark`) for Phase 3b wiring. |
+| `src/lib/twitter_client_engagement.blood` | Like/unlike, retweet/unretweet, bookmark mutations for Phase 3b wiring. |
+| `src/lib/twitter_client_news.blood` | Explore tab timelines, news item parsing, pure `merge_news_tabs`, optional related-tweet enrichment. |
+| `src/lib/json_out.blood` | camelCase JSON serializers for tweets, users, lists, news, and about profiles. |
+| `src/lib/test_support.blood` | Shared fixtures for Phase 3a tests (fake transport, GraphQL bodies, env/cache helpers). |
+| `src/cli/render.blood` | Tweet/user/list/news/about rendering, post-count formatting, thread metadata output. |
+| `src/commands/read.blood` | `read`, `replies`, `thread` handlers. |
+| `src/commands/search.blood` | `search`, `mentions` handlers. |
+| `src/commands/home.blood` | `home` handler. |
+| `src/commands/user_tweets.blood` | `user-tweets` handler. |
+| `src/commands/users.blood` | `following`, `followers`, `likes`, `whoami`, `about` handlers. |
+| `src/commands/lists.blood` | `lists`, `list-timeline` handlers. |
+| `src/commands/bookmarks.blood` | `bookmarks` handler (thread expansion, filters, metadata, chronological sort). |
+| `src/commands/news.blood` | `news` handler. |
+| `src/commands/check.blood` | `check` handler. |
+| `src/commands/help.blood` | `help` handler. |
+| `src/commands/query_ids.blood` | `query-ids` handler. |
+| `src/commands/commands_tests.blood` | End-to-end command tests over the fake transport. |
 | `src/verify/pagination_model.blood` | `pkg/verify` model, SUT adapter, broken SUTs, invariants. |
 | `src/verify/pagination_model_tests.blood` | Exhaustive exploration, conformance, mutation checks. |
 | `src/verify/cookie_model.blood` | Cookie resolution model + SUT over `resolve_credentials_with`; planted bugs: env skip, browser skip, missing warnings. |
 | `src/verify/query_id_cache_model.blood` | Query-ID cache store model + SUT over pure `store_*` functions; planted bugs: stale-as-fresh, no cache write, clear keeps snapshot, force ignored. |
 | `src/verify/retry_404_model.blood` | 404-refresh-retry model + SUT over `retry_on_404_pure` / `retry_404_finish`; planted bugs: retry non-404, no refresh, no retry, refresh-failure abort, retry after success. |
+| `src/verify/read_pagination_model.blood` | Shared tweet pagination model + SUT over `paginate_tweets_with_sleep`; planted bugs: skip dedup, maxPages off-by-one, ignore delay, ignore limit. |
+| `src/verify/news_merge_model.blood` | Explore-tab news merge model + SUT over `merge_news_tabs`; planted bugs: skip dedup, skip truncation, skip early stop. |
+| `src/verify/thread_filter_model.blood` | Thread filter model + SUT over `filter_full_chain`, `filter_author_chain`, `filter_author_only`, `add_thread_metadata`; planted bugs: ignore ancestor branches, include other authors, wrong metadata, missing descendants. |
 
 Every module has a sibling `*_tests.blood` with unit tests, fixtures ported from the
 TS tests, and `verify.property` properties where the input space is large.
@@ -101,10 +136,12 @@ TS tests, and `verify.property` properties where the input space is large.
   `*_in` / `*_with_fs` entry points so tests can run without the host effect.
 - **Tests** live next to the module in `*_tests.blood`; names are
   `"<area>: <behavior>"` or `"<fn> property: <invariant>"`. Tests omit `fails`.
-- **Lint**: `blood-lint.json` currently allows `unwired_export` because Phase 1
-  public APIs are not yet called from `main`. Remove that allowance once command
-  handlers wire the modules into `main` (or keep only if a deliberate public API
-  remains unwired).
+- **Lint**: `blood-lint.json` currently allows `unwired_export` because some Phase 3a
+  public APIs (notably the engagement/bookmark mutations and helper exports) are not
+  yet called from `main`. Remove that allowance in Phase 3b once the posting/follow
+  commands wire the remaining modules into `main` (or keep only if a deliberate public
+  API remains unwired). `blood lint src` has 0 warnings; the remaining findings are
+  advice-only.
 - **Mirrored TS quirks** (do not "fix" without checking the reference):
   - `KNOWN_COMMANDS` has 24 names including `trending` and excluding `about`;
     the registry has 24 commands including `about` and a `trending` alias for `news`.
@@ -137,7 +174,7 @@ fixed 4-page script plus a self-looping cursor:
    `pages` invariants) and for the broken SUTs.
 3. An honest-proof `Survives` check so the mutation gate is not vacuous.
 
-Three more models cover the client core:
+Five more models cover the client core and read side:
 
 - `cookie_model.blood` — credential resolution precedence (CLI > env > browser),
   cookie-header construction, and missing-credential warnings.
@@ -145,6 +182,14 @@ Three more models cover the client core:
   the pure `store_*` functions, including disk modes (none, fresh, stale).
 - `retry_404_model.blood` — first attempt, refresh, second attempt protocol with
   refresh-failure tolerance.
+- `read_pagination_model.blood` — shared tweet pagination over a fixed 4-page script
+  plus a self-looping cursor: cursor accumulation, dedup, limit, max-pages, delay
+  sleeps, and failure propagation.
+- `news_merge_model.blood` — Explore-tab news merge over a fixed 3-tab script:
+  cross-tab headline dedup, count truncation, and early stop.
+- `thread_filter_model.blood` — thread filtering over a fixed 8-tweet graph:
+  full-chain ancestors/descendants/ancestor branches, author chain, author-only,
+  chronological ordering, and thread metadata positions.
 
 Each has a `*_model_tests.blood` with exhaustive exploration, conformance against the
 real pure functions, `verify.breaks` checks for every planted bug, a broken-SUT
@@ -166,21 +211,28 @@ Run the pagination checks with:
 blood test -k "pagination model"
 ```
 
-## Seams for later threads
+## Seams for Phase 3b
 
-- **Command wiring**: replace the stub branch in `src/main.blood` with dispatch on
-  `ParsedCommand.command`. `bloodybird.cli.program.parse_invocation`,
+- **Posting/media/follow modules**: `twitter_client_bookmarks.unbookmark` and
+  `twitter_client_engagement` (`like`, `unlike`, `retweet`, `unretweet`, `bookmark`)
+  are ported and tested. Still to port: tweet/reply creation, media upload, and
+  follow/unfollow modules. They should call `graphql_post_with_404_retry` /
+  `twitter_client_read.http_post_json` and the feature builders, mirroring the TS
+  `twitter-client.ts` mixins.
+- **Commands to wire**: `tweet`, `reply`, `unbookmark`, `follow`, `unfollow` handlers
+  and their `main.blood` dispatch branches. `src/main.blood` currently dispatches the
+  read-side commands and returns exit 2 for the remaining names.
+- **Command wiring pattern**: `bloodybird.cli.program.parse_invocation` /
   `parse_args_with_defaults`, `ParsedCommand` getters, `commands()`,
-  `known_commands()`, and `render_help_for` are ready. `bloodybird.cli.validate`
-  and `bloodybird.cli.shared` cover option/media validation.
+  `known_commands()`, and `render_help_for` are ready. `bloodybird.cli.validate`,
+  `bloodybird.cli.shared`, `bloodybird.cli.pagination`, and `bloodybird.cli.render`
+  cover option/media validation, context/client construction, pagination flags, and
+  output rendering.
 - **Client core**: `bloodybird.lib.twitter_client.create_client` builds a
   `TwitterClient` from `TwitterClientOptions` plus the default query-ID store and
   feature overrides. `twitter_client_base` exposes headers, `get_current_user`,
   `ensure_client_user_id`, `get_tweet_detail_query_ids`,
-  `get_search_timeline_query_ids`, and `graphql_post_with_404_retry`. Operation
-  modules (posting, timelines, search, users, lists, bookmarks, engagement, media
-  upload) are not ported yet; they should call `graphql_post_with_404_retry` and
-  the feature builders.
+  `get_search_timeline_query_ids`, and `graphql_post_with_404_retry`.
 - **Cookie extraction gaps**: Safari binarycookies parsing is implemented;
   Chrome/Firefox SQLite stores and keychain decryption are documented gaps in
   `BrowserCookieProvider.Live` (it returns warnings instead of credentials).
@@ -189,16 +241,20 @@ blood test -k "pagination model"
   `pkg/http` (`http.Client`) with per-request timeouts and multipart bodies.
 - **Pagination**: `bloodybird.lib.paginate_cursor.Paginator<T>`,
   `paginate_cursor`, `CursorPage`, and `CursorPaginationResult` are transport
-  agnostic; the client supplies page fetches. `bloodybird.cli.pagination` parses
-  the flags.
-- **Output/rendering**: `bloodybird.lib.output` and `bloodybird.cli.colors` cover
-  formatting primitives; tweet rendering and media upload are not ported.
-- **Data/types**: `bloodybird.data.query_ids`, `bloodybird.data.features`, and
-  `bloodybird.types.tweet` are ready for GraphQL request construction and
-  response mapping.
+  agnostic; `twitter_client_read.paginate_tweets_with_sleep` is the pure shared
+  tweet paginator (with an injected sleep callback) used by timelines/search/home/
+  user-tweets/lists. `bloodybird.cli.pagination` parses the flags.
+- **Output/rendering**: `bloodybird.lib.output`, `bloodybird.cli.colors`,
+  `bloodybird.cli.render`, and `bloodybird.lib.json_out` cover formatting, ANSI
+  prefixes, tweet/user/list/news/about rendering, and camelCase JSON output.
+- **Data/types**: `bloodybird.data.query_ids`, `bloodybird.data.features`,
+  `bloodybird.types.tweet`, and `bloodybird.lib.twitter_client_types` are ready for
+  GraphQL request construction and response mapping.
 - **Version**: `bloodybird.lib.version.get_cli_version` and
   `cli_version_with_fs` handle `BIRD_VERSION` / `BIRD_GIT_SHA` and package/git
   fallbacks.
+- **Gaps**: Chrome/Firefox cookie extraction, live network tests, posting/media/
+  follow modules, and the `unwired_export` lint allowance remain for Phase 3b.
 
 ## License
 

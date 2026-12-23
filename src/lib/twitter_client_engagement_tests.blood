@@ -1,0 +1,91 @@
+namespace bloodybird.lib.twitter_client_engagement_tests
+
+fn client_with_user() -> bloodybird.lib.twitter_client_base.TwitterClient {
+    let client = bloodybird.lib.test_support.make_client()
+    client.client_user_id = .Some("42")
+    client
+}
+
+test "engagement: like posts FavoriteTweet with tweet_id" {
+    let st = bloodybird.lib.test_support.fake_state([bloodybird.lib.test_support.ok_reply(200, "{\"data\":{\"favorite_tweet\":\"Done\"}}")])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = client_with_user()
+        let result = bloodybird.lib.twitter_client_engagement.like(mut client, "123")
+        assert result is bloodybird.lib.twitter_client_types.BookmarkMutationResult.Success
+    }
+    assert bloodybird.lib.test_support.request_count(handle) == 1
+    assert bloodybird.lib.test_support.request_url(handle, 0).contains("/FavoriteTweet")
+    assert bloodybird.lib.test_support.request_body(handle, 0).contains("\"tweet_id\":\"123\"")
+}
+
+test "engagement: unlike, retweet, unretweet and bookmark hit their operations" {
+    let st = bloodybird.lib.test_support.fake_state([
+        bloodybird.lib.test_support.ok_reply(200, "{\"data\":{}}"),
+        bloodybird.lib.test_support.ok_reply(200, "{\"data\":{}}"),
+        bloodybird.lib.test_support.ok_reply(200, "{\"data\":{}}"),
+        bloodybird.lib.test_support.ok_reply(200, "{\"data\":{}}"),
+    ])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = client_with_user()
+        assert bloodybird.lib.twitter_client_engagement.unlike(mut client, "1") is bloodybird.lib.twitter_client_types.BookmarkMutationResult.Success
+        assert bloodybird.lib.twitter_client_engagement.retweet(mut client, "2") is bloodybird.lib.twitter_client_types.BookmarkMutationResult.Success
+        assert bloodybird.lib.twitter_client_engagement.unretweet(mut client, "3") is bloodybird.lib.twitter_client_types.BookmarkMutationResult.Success
+        assert bloodybird.lib.twitter_client_engagement.bookmark(mut client, "4") is bloodybird.lib.twitter_client_types.BookmarkMutationResult.Success
+    }
+    assert bloodybird.lib.test_support.request_count(handle) == 4
+    assert bloodybird.lib.test_support.request_url(handle, 0).contains("/UnfavoriteTweet")
+    assert bloodybird.lib.test_support.request_url(handle, 1).contains("/CreateRetweet")
+    assert bloodybird.lib.test_support.request_url(handle, 2).contains("/DeleteRetweet")
+    assert bloodybird.lib.test_support.request_url(handle, 3).contains("/CreateBookmark")
+    let unretweet_body = bloodybird.lib.test_support.request_body(handle, 2)
+    assert unretweet_body.contains("\"source_tweet_id\":\"3\"")
+    assert unretweet_body.contains("\"tweet_id\":\"3\"")
+}
+
+test "engagement: like 404 refreshes query ids and retries" {
+    let replies: Vec<bloodybird.lib.transport.FakeReply> = []
+    replies.push(bloodybird.lib.test_support.ok_reply(404, "not found"))
+    for _ in 0..4 {
+        replies.push(bloodybird.lib.test_support.ok_reply(404, "not found"))
+    }
+    replies.push(bloodybird.lib.test_support.ok_reply(200, "{\"data\":{}}"))
+    let st = bloodybird.lib.test_support.fake_state(replies)
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = client_with_user()
+        let result = bloodybird.lib.twitter_client_engagement.like(mut client, "123")
+        assert result is bloodybird.lib.twitter_client_types.BookmarkMutationResult.Success
+    }
+    assert bloodybird.lib.test_support.request_count(handle) == 6
+}
+
+test "engagement: GraphQL and network errors become failures" {
+    let st = bloodybird.lib.test_support.fake_state([
+        bloodybird.lib.test_support.ok_reply(200, "{\"errors\":[{\"message\":\"rate limited\"}]}"),
+        bloodybird.lib.test_support.err_reply("offline"),
+    ])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = client_with_user()
+        let first = bloodybird.lib.twitter_client_engagement.like(mut client, "123")
+        match first {
+            bloodybird.lib.twitter_client_types.BookmarkMutationResult.Failure { error } => assert error == "rate limited",
+            _ => assert false,
+        }
+        let second = bloodybird.lib.twitter_client_engagement.like(mut client, "123")
+        match second {
+            bloodybird.lib.twitter_client_types.BookmarkMutationResult.Failure { error } => assert error == "offline",
+            _ => assert false,
+        }
+    }
+}

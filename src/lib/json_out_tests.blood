@@ -1,0 +1,144 @@
+namespace bloodybird.lib.json_out_tests
+
+fn parse(s: str) -> std.json.Value {
+    bloodybird.lib.twitter_client_read.parse_json(s) ?? std.json.Value.Null
+}
+
+test "json_out: pretty formats compact json" {
+    let out = bloodybird.lib.json_out.pretty("{\"a\":1,\"b\":[1,2]}")
+    assert out.contains("\n")
+    assert out.contains("\"a\": 1")
+    assert bloodybird.lib.json_out.pretty("not json") == "not json"
+}
+
+test "json_out: tweet_json includes camelCase fields, quoted tweet, media, article and raw" {
+    let quoted = bloodybird.lib.test_support.tweet("2", "quoted")
+    let raw = bloodybird.lib.twitter_client_read.parse_json("{\"legacy\":{\"id_str\":\"1\"}}") ?? std.json.Value.Null
+    let tweet = bloodybird.types.tweet.Tweet {
+        id: "1",
+        text: "hello",
+        author: bloodybird.types.tweet.Author { username: "alice", name: "Alice" },
+        author_id: .Some("42"),
+        created_at: .Some("2024-01-01T00:00:00.000Z"),
+        reply_count: .Some(1),
+        retweet_count: .Some(2),
+        like_count: .Some(3),
+        conversation_id: .Some("1"),
+        in_reply_to_status_id: .Some("0"),
+        quoted_tweet: .Some(std.Box.new(quoted)),
+        media: [bloodybird.types.tweet.TweetMedia { kind: bloodybird.types.tweet.MediaKind.Photo, url: "https://img/1.jpg", width: .Some(10), height: .Some(20) }],
+        article: .Some(bloodybird.types.tweet.Article { title: "Title", preview_text: .Some("Preview") }),
+        raw: .Some(raw),
+    }
+    let v = parse(bloodybird.lib.json_out.tweet_json(tweet))
+    assert bloodybird.lib.twitter_client_read.json_get_str(v.clone(), "id") == .Some("1")
+    assert bloodybird.lib.twitter_client_read.json_get_str(v.clone(), "text") == .Some("hello")
+    assert bloodybird.lib.twitter_client_read.json_get_str(v.clone(), "authorId") == .Some("42")
+    assert bloodybird.lib.twitter_client_read.json_get_u64(v.clone(), "likeCount") == .Some(3)
+    assert bloodybird.lib.twitter_client_read.json_get_str(v.clone(), "inReplyToStatusId") == .Some("0")
+    assert bloodybird.lib.twitter_client_read.json_nested_str(v.clone(), ["quotedTweet", "id"]) == .Some("2")
+    let media = bloodybird.lib.twitter_client_read.json_get_list(v.clone(), "media") ?? []
+    assert media.len() == 1
+    assert bloodybird.lib.twitter_client_read.json_get_str(media[0].clone(), "type") == .Some("photo")
+    assert bloodybird.lib.twitter_client_read.json_nested_str(v.clone(), ["article", "title"]) == .Some("Title")
+    assert bloodybird.lib.twitter_client_read.json_get(v.clone(), "_raw") is .Some(_)
+}
+
+test "json_out: tweet_out_json merges thread metadata" {
+    let tweet = bloodybird.lib.test_support.tweet("1", "root")
+    let meta = bloodybird.types.tweet.TweetWithMeta {
+        tweet: tweet.clone(),
+        is_thread: true,
+        thread_position: bloodybird.types.tweet.ThreadPosition.Root,
+        has_self_replies: true,
+        thread_root_id: .Some("1"),
+    }
+    let out = bloodybird.lib.json_out.TweetOut { tweet: tweet.clone(), meta: .Some(meta) }
+    let v = parse(bloodybird.lib.json_out.tweet_out_json(out))
+    assert bloodybird.lib.twitter_client_read.json_get_bool(v.clone(), "isThread") == .Some(true)
+    assert bloodybird.lib.twitter_client_read.json_get_str(v.clone(), "threadPosition") == .Some("root")
+    assert bloodybird.lib.twitter_client_read.json_get_bool(v.clone(), "hasSelfReplies") == .Some(true)
+    assert bloodybird.lib.twitter_client_read.json_get_str(v.clone(), "threadRootId") == .Some("1")
+    let plain = bloodybird.lib.json_out.TweetOut.plain(tweet)
+    let pv = parse(bloodybird.lib.json_out.tweet_out_json(plain))
+    assert bloodybird.lib.twitter_client_read.json_get(pv, "isThread") is .None
+}
+
+test "json_out: users and lists serialize camelCase fields" {
+    let user = bloodybird.lib.twitter_client_types.TwitterUser {
+        id: "1",
+        username: "alice",
+        name: "Alice",
+        description: .Some("bio"),
+        followers_count: .Some(10),
+        following_count: .Some(5),
+        is_blue_verified: .Some(true),
+        profile_image_url: .Some("https://img/a.jpg"),
+        created_at: .Some("2024-01-01T00:00:00.000Z"),
+    }
+    let uv = parse(bloodybird.lib.json_out.user_json(user.clone()))
+    assert bloodybird.lib.twitter_client_read.json_get_str(uv.clone(), "username") == .Some("alice")
+    assert bloodybird.lib.twitter_client_read.json_get_u64(uv.clone(), "followersCount") == .Some(10)
+    assert bloodybird.lib.twitter_client_read.json_get_bool(uv.clone(), "isBlueVerified") == .Some(true)
+    let users = bloodybird.lib.json_out.users_json([user])
+    assert users.starts_with("[") && users.ends_with("]")
+    let list = bloodybird.lib.twitter_client_types.TwitterList {
+        id: "99",
+        name: "Tech",
+        description: .Some("d"),
+        member_count: .Some(3),
+        subscriber_count: .Some(4),
+        is_private: .Some(false),
+        created_at: .Some("2024-01-01T00:00:00.000Z"),
+        owner: .Some(bloodybird.lib.twitter_client_types.CurrentUser { id: "42", username: "owner", name: "Owner" }),
+    }
+    let lv = parse(bloodybird.lib.json_out.list_json(list))
+    assert bloodybird.lib.twitter_client_read.json_get_str(lv.clone(), "id") == .Some("99")
+    assert bloodybird.lib.twitter_client_read.json_get_u64(lv.clone(), "memberCount") == .Some(3)
+    assert bloodybird.lib.twitter_client_read.json_get_bool(lv.clone(), "isPrivate") == .Some(false)
+    assert bloodybird.lib.twitter_client_read.json_nested_str(lv, ["owner", "username"]) == .Some("owner")
+}
+
+test "json_out: about profile and news item serializers" {
+    let profile = bloodybird.lib.twitter_client_types.AboutAccountProfile {
+        account_based_in: .Some("US"),
+        source: .Some("app"),
+        created_country_accurate: .Some(true),
+        location_accurate: .Some(false),
+        learn_more_url: .Some("https://x.com/about"),
+    }
+    let pv = parse(bloodybird.lib.json_out.about_profile_json(profile))
+    assert bloodybird.lib.twitter_client_read.json_get_str(pv.clone(), "accountBasedIn") == .Some("US")
+    assert bloodybird.lib.twitter_client_read.json_get_bool(pv.clone(), "createdCountryAccurate") == .Some(true)
+    assert bloodybird.lib.twitter_client_read.json_get_bool(pv.clone(), "locationAccurate") == .Some(false)
+    assert bloodybird.lib.twitter_client_read.json_get_str(pv, "learnMoreUrl") == .Some("https://x.com/about")
+    let raw = bloodybird.lib.twitter_client_read.parse_json("{\"name\":\"H\"}") ?? std.json.Value.Null
+    let item = bloodybird.lib.twitter_client_types.NewsItem {
+        id: "id1",
+        headline: "Headline",
+        category: .Some("News"),
+        time_ago: .Some("1 hour ago"),
+        post_count: .Some(100),
+        description: .Some("desc"),
+        url: .Some("https://x.com/1"),
+        tweets: [bloodybird.lib.test_support.tweet("1", "t")],
+        raw: .Some(raw),
+    }
+    let nv = parse(bloodybird.lib.json_out.news_item_json(item))
+    assert bloodybird.lib.twitter_client_read.json_get_str(nv.clone(), "headline") == .Some("Headline")
+    assert bloodybird.lib.twitter_client_read.json_get_u64(nv.clone(), "postCount") == .Some(100)
+    assert bloodybird.lib.twitter_client_read.json_get_str(nv.clone(), "timeAgo") == .Some("1 hour ago")
+    assert bloodybird.lib.twitter_client_read.json_get_list(nv.clone(), "tweets") is .Some(_)
+    assert bloodybird.lib.twitter_client_read.json_get(nv, "_raw") is .Some(_)
+}
+
+test "json_out: string map and array helpers" {
+    let m: Map<str, str> = Map.new()
+    m.insert("a", "1")
+    m.insert("b", "x\"y")
+    let mv = parse(bloodybird.lib.json_out.string_map_json(m))
+    assert bloodybird.lib.twitter_client_read.json_get_str(mv, "b") == .Some("x\"y")
+    let av = parse(bloodybird.lib.json_out.string_array_json(["a", "b"]))
+    let items = bloodybird.lib.twitter_client_read.json_as_list(av) ?? []
+    assert items.len() == 2
+}

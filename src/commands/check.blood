@@ -1,0 +1,67 @@
+namespace bloodybird.commands.check
+
+// Mirrors src/commands/check.ts.
+
+pub fn run_check(
+    parsed: bloodybird.cli.program.ParsedCommand,
+    ctx: bloodybird.cli.shared.CliContext,
+    mut sink: bloodybird.cli.shared.CliSink,
+) -> u8 needs { std.sys.Env, bloodybird.lib.cookies.BrowserCookieProvider } {
+    let opts: bloodybird.lib.config.CredentialsOptions = bloodybird.cli.shared.credentials_options_from_parsed(parsed)
+    let resolved: Result<bloodybird.lib.cookies.CookieExtractionResult, str> = ctx.resolve_credentials_from_options(opts)
+    let cookies: bloodybird.lib.cookies.TwitterCookies = match resolved.clone() {
+        .Ok(r) => r.cookies,
+        .Err(_) => bloodybird.lib.cookies.build_empty(),
+    }
+    let warnings: Vec<str> = match resolved {
+        .Ok(r) => r.warnings,
+        .Err(e) => {
+            let list: Vec<str> = []
+            list.push(e)
+            list
+        },
+    }
+    sink.out_line("${ctx.p(bloodybird.lib.output.StatusKind.Info)}Credential check")
+    sink.out_line("────────────────────────────────────────")
+    match cookies.auth_token.clone() {
+        .Some(token) => {
+            let prefix: str = if token.len() > 10 { token[0..10].clone() } else { token.clone() }
+            sink.out_line("${ctx.p(bloodybird.lib.output.StatusKind.Ok)}auth_token: ${prefix}...")
+        },
+        .None => sink.out_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}auth_token: not found"),
+    }
+    match cookies.ct0.clone() {
+        .Some(token) => {
+            let prefix: str = if token.len() > 10 { token[0..10].clone() } else { token.clone() }
+            sink.out_line("${ctx.p(bloodybird.lib.output.StatusKind.Ok)}ct0: ${prefix}...")
+        },
+        .None => sink.out_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}ct0: not found"),
+    }
+    match cookies.source.clone() {
+        .Some(source) => {
+            if source.len() > 0 {
+                sink.out_line("${ctx.l(bloodybird.lib.output.LabelKind.Source)}${source}")
+            }
+        },
+        .None => (),
+    }
+    if warnings.len() > 0 {
+        sink.out_line("")
+        sink.out_line("${ctx.p(bloodybird.lib.output.StatusKind.Warn)}Warnings:")
+        for i in 0..warnings.len() {
+            sink.out_line("   - ${warnings[i]}")
+        }
+    }
+    if bloodybird.cli.shared.cookies_complete(cookies.clone()) {
+        sink.out_line("")
+        sink.out_line("${ctx.p(bloodybird.lib.output.StatusKind.Ok)}Ready to tweet!")
+        0
+    } else {
+        sink.out_line("")
+        sink.out_line("${ctx.p(bloodybird.lib.output.StatusKind.Err)}Missing credentials. Options:")
+        sink.out_line("   1. Login to x.com in Safari/Chrome/Firefox")
+        sink.out_line("   2. Set AUTH_TOKEN and CT0 environment variables")
+        sink.out_line("   3. Use --auth-token and --ct0 flags")
+        1
+    }
+}

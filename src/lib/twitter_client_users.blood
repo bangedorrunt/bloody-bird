@@ -1,0 +1,293 @@
+namespace bloodybird.lib.twitter_client_users
+
+// Mirrors src/lib/twitter-client-users.ts: Following/Followers GraphQL with REST fallback.
+
+@derive(Eq)
+pub struct UsersPageResult {
+    pub success: bool
+    pub users: Vec<bloodybird.lib.twitter_client_types.TwitterUser> = []
+    pub next_cursor: Option<str> = .None
+    pub error: Option<str> = .None
+    pub had404: bool = false
+}
+
+fn following_query_ids(mut client: bloodybird.lib.twitter_client_base.TwitterClient) -> Vec<str> needs { std.sys.Fs, std.sys.Clock } {
+    bloodybird.lib.twitter_client_read.get_query_ids(mut client, "Following", ["BEkNpEt5pNETESoqMsTEGA"])
+}
+
+fn followers_query_ids(mut client: bloodybird.lib.twitter_client_base.TwitterClient) -> Vec<str> needs { std.sys.Fs, std.sys.Clock } {
+    bloodybird.lib.twitter_client_read.get_query_ids(mut client, "Followers", ["kuFUYP9eV1FPoEy4N-pi7w"])
+}
+
+fn parse_users_from_rest_response(users: Option<Vec<std.json.Value>>) -> Vec<bloodybird.lib.twitter_client_types.TwitterUser> {
+    let out: Vec<bloodybird.lib.twitter_client_types.TwitterUser> = []
+    let list: Vec<std.json.Value> = match users {
+        .Some(v) => v,
+        .None => return out,
+    }
+    for i in 0..list.len() {
+        let u: std.json.Value = list[i].clone()
+        let id: Option<str> = match bloodybird.lib.twitter_client_read.json_get_str(u.clone(), "id_str") {
+            .Some(v) => {
+                if v.len() > 0 { .Some(v) } else { .None }
+            },
+            .None => match bloodybird.lib.twitter_client_read.json_get(u.clone(), "id") {
+                .Some(std.json.Value.Number { value }) => .Some(value.text.clone()),
+                _ => .None,
+            },
+        }
+        let username: Option<str> = match bloodybird.lib.twitter_client_read.json_get_str(u.clone(), "screen_name") {
+            .Some(v) => {
+                if v.len() > 0 { .Some(v) } else { .None }
+            },
+            .None => .None,
+        }
+        match (id, username) {
+            (.Some(uid), .Some(uname)) => {
+                let name: str = match bloodybird.lib.twitter_client_read.json_get_str(u.clone(), "name") {
+                    .Some(n) => {
+                        if n.len() > 0 { n } else { uname.clone() }
+                    },
+                    .None => uname.clone(),
+                }
+                let description: Option<str> = bloodybird.lib.twitter_client_read.json_get_str(u.clone(), "description")
+                let followers: Option<u64> = bloodybird.lib.twitter_client_read.json_get_u64(u.clone(), "followers_count")
+                let following: Option<u64> = bloodybird.lib.twitter_client_read.json_get_u64(u.clone(), "friends_count")
+                let is_blue: Option<bool> = bloodybird.lib.twitter_client_read.json_get_bool(u.clone(), "verified")
+                let profile_image: Option<str> = bloodybird.lib.twitter_client_read.json_get_str(u.clone(), "profile_image_url_https")
+                let created_at: Option<str> = bloodybird.lib.twitter_client_read.json_get_str(u, "created_at")
+                out.push(bloodybird.lib.twitter_client_types.TwitterUser {
+                    id: uid,
+                    username: uname,
+                    name,
+                    description,
+                    followers_count: followers,
+                    following_count: following,
+                    is_blue_verified: is_blue,
+                    profile_image_url: profile_image,
+                    created_at,
+                })
+            },
+            _ => (),
+        }
+    }
+    out
+}
+
+fn rest_params(user_id: str, count: u64, cursor: Option<str>) -> Vec<(str, str)> {
+    let params: Vec<(str, str)> = [
+        ("user_id", user_id.clone()),
+        ("count", "${count}"),
+        ("skip_status", "true"),
+        ("include_user_entities", "false"),
+    ]
+    match cursor {
+        .Some(c) => {
+            if c.len() > 0 {
+                params.push(("cursor", c.clone()))
+            }
+        },
+        .None => (),
+    }
+    params
+}
+
+fn get_via_rest(
+    client: bloodybird.lib.twitter_client_base.TwitterClient,
+    user_id: str,
+    count: u64,
+    cursor: Option<str>,
+    endpoint: str,
+    unknown_error: str,
+) -> bloodybird.lib.twitter_client_types.FollowingResult needs { bloodybird.lib.transport.Transport, std.sys.Random } {
+    let query: str = bloodybird.lib.twitter_client_read.build_query(rest_params(user_id, count, cursor))
+    let urls: Vec<str> = [
+        "https://x.com/i/api/1.1/${endpoint}?${query}",
+        "https://api.twitter.com/1.1/${endpoint}?${query}",
+    ]
+    let last_error: Option<str> = .None
+    let client_copy: bloodybird.lib.twitter_client_base.TwitterClient = client.clone()
+    for i in 0..urls.len() {
+        let outcome: bloodybird.lib.twitter_client_read.HttpOutcome = bloodybird.lib.twitter_client_read.http_get(client_copy, urls[i])
+        match outcome {
+            bloodybird.lib.twitter_client_read.HttpOutcome.Err { message } => {
+                last_error = .Some(message)
+            },
+            bloodybird.lib.twitter_client_read.HttpOutcome.Ok { status, body, .. } => {
+                if !bloodybird.lib.twitter_client_read.is_ok(status) {
+                    last_error = .Some(bloodybird.lib.twitter_client_read.http_error_message(status, body))
+                    continue
+                }
+                let data: std.json.Value = match bloodybird.lib.twitter_client_read.parse_json(body) {
+                    .Some(v) => v,
+                    .None => {
+                        last_error = .Some("Invalid JSON response")
+                        continue
+                    },
+                }
+                let users_raw: Option<Vec<std.json.Value>> = bloodybird.lib.twitter_client_read.json_get_list(data.clone(), "users")
+                let users: Vec<bloodybird.lib.twitter_client_types.TwitterUser> = parse_users_from_rest_response(users_raw)
+                let next_cursor: Option<str> = match bloodybird.lib.twitter_client_read.json_get_str(data, "next_cursor_str") {
+                    .Some(c) => {
+                        if c.len() > 0 && c != "0" { .Some(c) } else { .None }
+                    },
+                    .None => .None,
+                }
+                return bloodybird.lib.twitter_client_types.FollowingResult { success: true, users, error: .None, next_cursor }
+            },
+        }
+    }
+    bloodybird.lib.twitter_client_types.FollowingResult {
+        success: false,
+        users: [],
+        error: .Some(last_error ?? unknown_error),
+        next_cursor: .None,
+    }
+}
+
+fn following_variables(user_id: str, count: u64, cursor: Option<str>) -> str {
+    let cursor_part: str = match cursor {
+        .Some(c) => {
+            if c.len() > 0 { ",\"cursor\":${bloodybird.lib.twitter_client_base.json_string(c)}" } else { "" }
+        },
+        .None => "",
+    }
+    "{\"userId\":${bloodybird.lib.twitter_client_base.json_string(user_id)},\"count\":${count},\"includePromotedContent\":false${cursor_part}}"
+}
+
+fn fetch_users_once(
+    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    operation: str,
+    user_id: str,
+    count: u64,
+    cursor: Option<str>,
+) -> UsersPageResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    let features: Map<str, bool> = bloodybird.lib.twitter_client_features.build_following_features(client.feature_overrides.clone())
+    let params: Vec<(str, str)> = [
+        ("variables", following_variables(user_id, count, cursor)),
+        ("features", bloodybird.lib.twitter_client_base.bool_map_to_json(features)),
+    ]
+    let query_ids: Vec<str> = if operation == "Following" {
+        following_query_ids(mut client)
+    } else {
+        followers_query_ids(mut client)
+    }
+    let query_suffix: str = bloodybird.lib.twitter_client_read.build_query(params)
+    let client_copy: bloodybird.lib.twitter_client_base.TwitterClient = client.clone()
+    let last_error: Option<str> = .None
+    let had404: bool = false
+    for i in 0..query_ids.len() {
+        let url: str = "${bloodybird.lib.twitter_client_constants.TWITTER_API_BASE}/${query_ids[i]}/${operation}?${query_suffix}"
+        let outcome: bloodybird.lib.twitter_client_read.HttpOutcome = bloodybird.lib.twitter_client_read.http_get(client_copy, url)
+        match outcome {
+            bloodybird.lib.twitter_client_read.HttpOutcome.Err { message } => {
+                last_error = .Some(message)
+            },
+            bloodybird.lib.twitter_client_read.HttpOutcome.Ok { status, body, .. } => {
+                if status == 404 {
+                    had404 = true
+                    last_error = .Some("HTTP 404")
+                    continue
+                }
+                if !bloodybird.lib.twitter_client_read.is_ok(status) {
+                    return UsersPageResult {
+                        success: false,
+                        users: [],
+                        next_cursor: .None,
+                        error: .Some(bloodybird.lib.twitter_client_read.http_error_message(status, body)),
+                        had404,
+                    }
+                }
+                let data: std.json.Value = match bloodybird.lib.twitter_client_read.parse_json(body) {
+                    .Some(v) => v,
+                    .None => {
+                        last_error = .Some("Invalid JSON response")
+                        continue
+                    },
+                }
+                match bloodybird.lib.twitter_client_read.json_errors_joined(data.clone(), ", ") {
+                    .Some(message) => {
+                        return UsersPageResult { success: false, users: [], next_cursor: .None, error: .Some(message), had404 }
+                    },
+                    .None => (),
+                }
+                let instructions: Option<std.json.Value> = bloodybird.lib.twitter_client_read.json_nested(data, ["data", "user", "result", "timeline", "timeline", "instructions"])
+                let users: Vec<bloodybird.lib.twitter_client_types.TwitterUser> = bloodybird.lib.twitter_client_utils.parse_users_from_instructions(instructions.clone())
+                let next_cursor: Option<str> = bloodybird.lib.twitter_client_utils.extract_cursor_from_instructions(instructions, "Bottom")
+                return UsersPageResult { success: true, users, next_cursor, error: .None, had404 }
+            },
+        }
+    }
+    UsersPageResult {
+        success: false,
+        users: [],
+        next_cursor: .None,
+        error: .Some(last_error ?? "Unknown error fetching ${operation}"),
+        had404,
+    }
+}
+
+fn get_users(
+    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    operation: str,
+    user_id: str,
+    count: u64,
+    cursor: Option<str>,
+) -> bloodybird.lib.twitter_client_types.FollowingResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    let first: UsersPageResult = fetch_users_once(mut client, operation.clone(), user_id.clone(), count, cursor.clone())
+    let result: UsersPageResult = first
+    let refreshed: bool = false
+    if !result.success && result.had404 {
+        let _ = bloodybird.lib.twitter_client_base.refresh_query_ids(mut client)
+        result = fetch_users_once(mut client, operation.clone(), user_id.clone(), count, cursor.clone())
+        refreshed = true
+    }
+    if result.success {
+        return bloodybird.lib.twitter_client_types.FollowingResult {
+            success: true,
+            users: result.users,
+            error: .None,
+            next_cursor: result.next_cursor,
+        }
+    }
+    if refreshed {
+        let endpoint: str = if operation == "Following" { "friends/list.json" } else { "followers/list.json" }
+        let rest_attempt: bloodybird.lib.twitter_client_types.FollowingResult = get_via_rest(
+            client.clone(),
+            user_id,
+            count,
+            cursor,
+            endpoint,
+            "Unknown error fetching ${operation}",
+        )
+        if rest_attempt.success {
+            return rest_attempt
+        }
+    }
+    bloodybird.lib.twitter_client_types.FollowingResult {
+        success: false,
+        users: [],
+        error: result.error,
+        next_cursor: .None,
+    }
+}
+
+/// Mirrors `getFollowing`.
+pub fn get_following(
+    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    user_id: str,
+    count: u64,
+    cursor: Option<str>,
+) -> bloodybird.lib.twitter_client_types.FollowingResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    get_users(mut client, "Following", user_id, count, cursor)
+}
+
+/// Mirrors `getFollowers`.
+pub fn get_followers(
+    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    user_id: str,
+    count: u64,
+    cursor: Option<str>,
+) -> bloodybird.lib.twitter_client_types.FollowingResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    get_users(mut client, "Followers", user_id, count, cursor)
+}

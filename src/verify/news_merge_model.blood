@@ -1,0 +1,302 @@
+namespace bloodybird.verify.news_merge_model
+
+/// Abstract state of the Explore-tab news merge (`merge_news_tabs` in
+/// `lib/twitter_client_news.blood`) over a fixed three-tab script:
+/// tab 0 = [a, b], tab 1 = [b, c, d], tab 2 = [d, e].
+@derive(Eq, Ord, Hash, Copy)
+pub struct NewsMergeState {
+    pub tab_count: u8
+    pub count: u8
+    pub ran: bool
+    pub tabs_fetched: u8
+    pub result_mask: u8
+    pub result_len: u8
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum NewsMergeAct {
+    SetTabCount { value: u8 }
+    SetCount { value: u8 }
+    Run
+}
+
+/// `bug` 0 honest; 1 skips headline dedup; 2 skips count truncation; 3 skips the early stop.
+@derive(Copy)
+pub struct NewsMergeModel {
+    pub bug: u8
+}
+
+fn key_bit(key: str) -> u8 {
+    if key == "a" {
+        1
+    } else if key == "b" {
+        2
+    } else if key == "c" {
+        4
+    } else if key == "d" {
+        8
+    } else if key == "e" {
+        16
+    } else {
+        0
+    }
+}
+
+fn popcount(mask: u8) -> u8 {
+    let n: u8 = 0
+    for i in 0..8u8 {
+        if ((mask >> i) & 1u8) == 1u8 {
+            n += 1
+        }
+    }
+    n
+}
+
+fn tab_headlines(tab: u8) -> Vec<str> {
+    let out: Vec<str> = []
+    match tab {
+        0 => {
+            out.push("a")
+            out.push("b")
+        },
+        1 => {
+            out.push("b")
+            out.push("c")
+            out.push("d")
+        },
+        _ => {
+            out.push("d")
+            out.push("e")
+        },
+    }
+    out
+}
+
+pub fn news_item(headline: str) -> bloodybird.lib.twitter_client_types.NewsItem {
+    bloodybird.lib.twitter_client_types.NewsItem {
+        id: headline.clone(),
+        headline: headline.clone(),
+    }
+}
+
+pub fn tab_news_items(tab: u8) -> Vec<bloodybird.lib.twitter_client_types.NewsItem> {
+    let headlines: Vec<str> = tab_headlines(tab)
+    let out: Vec<bloodybird.lib.twitter_client_types.NewsItem> = []
+    for i in 0..headlines.len() {
+        out.push(news_item(headlines[i].clone()))
+    }
+    out
+}
+
+pub fn news_action_name(a: NewsMergeAct) -> str {
+    match a {
+        NewsMergeAct.SetTabCount { value } => "set-tab-count ${value}",
+        NewsMergeAct.SetCount { value } => "set-count ${value}",
+        NewsMergeAct.Run => "run",
+    }
+}
+
+impl verify.Named<NewsMergeAct> for NewsMergeModel {
+    fn action_name(_m: Self, a: NewsMergeAct) -> str { news_action_name(a) }
+}
+
+fn model_step(m: NewsMergeModel, s: NewsMergeState, a: NewsMergeAct) -> Option<NewsMergeState> {
+    match a {
+        NewsMergeAct.SetTabCount { value } => {
+            if s.ran { return .None }
+            .Some(NewsMergeState { tab_count: value, ..s })
+        },
+        NewsMergeAct.SetCount { value } => {
+            if s.ran { return .None }
+            .Some(NewsMergeState { count: value, ..s })
+        },
+        NewsMergeAct.Run => {
+            if s.ran { return .None }
+            let all_items: Vec<str> = []
+            let seen_mask: u8 = 0
+            let tabs_fetched: u8 = 0
+            let i: u8 = 0
+            while i < s.tab_count {
+                tabs_fetched += 1
+                let items: Vec<str> = tab_headlines(i)
+                for j in 0..items.len() {
+                    let bit: u8 = key_bit(items[j])
+                    if m.bug == 1 {
+                        seen_mask = seen_mask | bit
+                        all_items.push(items[j].clone())
+                    } else if (seen_mask & bit) == 0 {
+                        seen_mask = seen_mask | bit
+                        all_items.push(items[j].clone())
+                    }
+                }
+                if m.bug != 3 && all_items.len() >= s.count.to_u64() {
+                    break
+                }
+                i += 1
+            }
+            let result_len: u8 = if m.bug == 2 {
+                all_items.len().to_u8()
+            } else {
+                let lim: u64 = if s.count.to_u64() < all_items.len() { s.count.to_u64() } else { all_items.len() }
+                lim.to_u8()
+            }
+            let result_mask: u8 = 0
+            for k in 0..result_len {
+                result_mask = result_mask | key_bit(all_items[k.to_u64()])
+            }
+            .Some(NewsMergeState {
+                ran: true,
+                tabs_fetched,
+                result_mask,
+                result_len,
+                ..s
+            })
+        },
+    }
+}
+
+fn model_check(s: NewsMergeState, mut broken: Vec<verify.FailureId>) {
+    if s.result_len != popcount(s.result_mask) {
+        broken.push(verify.FailureId.invariant("dedup", verify.FailureKind.Custom("duplicate-headline")))
+    }
+    if s.result_len > s.count {
+        broken.push(verify.FailureId.invariant("count", verify.FailureKind.Custom("count-exceeded")))
+    }
+    if s.tabs_fetched > s.tab_count {
+        broken.push(verify.FailureId.invariant("tabs", verify.FailureKind.Custom("too-many-tabs")))
+    }
+    if s.ran && s.result_len == s.count {
+        if s.count <= 2 && s.tabs_fetched != 1 {
+            broken.push(verify.FailureId.invariant("early-stop", verify.FailureKind.Custom("fetched-past-enough")))
+        }
+        if s.count > 2 && s.count <= 4 && s.tabs_fetched != 2 {
+            broken.push(verify.FailureId.invariant("early-stop", verify.FailureKind.Custom("fetched-past-enough")))
+        }
+        if s.count == 5 && s.tabs_fetched != 3 {
+            broken.push(verify.FailureId.invariant("early-stop", verify.FailureKind.Custom("fetched-past-enough")))
+        }
+    }
+    if s.ran && s.tab_count > 0 && s.count > 0 && s.result_len == 0 {
+        broken.push(verify.FailureId.invariant("nonempty", verify.FailureKind.Custom("empty-result")))
+    }
+}
+
+pub fn initial_state() -> NewsMergeState {
+    NewsMergeState {
+        tab_count: 1,
+        count: 1,
+        ran: false,
+        tabs_fetched: 0,
+        result_mask: 0,
+        result_len: 0,
+    }
+}
+
+impl verify.Model<NewsMergeState, NewsMergeAct> for NewsMergeModel {
+    fn init(_m: Self, mut out: Vec<NewsMergeState>) {
+        out.push(initial_state())
+    }
+
+    fn actions(_m: Self, s: NewsMergeState, mut out: Vec<NewsMergeAct>) {
+        if !s.ran {
+            for v in 1..=3u8 {
+                out.push(NewsMergeAct.SetTabCount { value: v })
+            }
+            for v in 1..=5u8 {
+                out.push(NewsMergeAct.SetCount { value: v })
+            }
+            out.push(NewsMergeAct.Run)
+        }
+    }
+
+    fn step(m: Self, s: NewsMergeState, a: NewsMergeAct) -> Option<NewsMergeState> {
+        model_step(m, s, a)
+    }
+
+    fn check(_m: Self, s: NewsMergeState, mut broken: Vec<verify.FailureId>) {
+        model_check(s, mut broken)
+    }
+}
+
+/// Honest SUT wrapping the real pure `merge_news_tabs` function.
+pub struct NewsMergeSut {
+    pub state: NewsMergeState,
+}
+
+pub fn new_sut() -> NewsMergeSut {
+    NewsMergeSut { state: initial_state() }
+}
+
+impl verify.Sut<NewsMergeState, NewsMergeAct> for NewsMergeSut {
+    fn reset(mut sut: Self) {
+        sut.state = initial_state()
+    }
+
+    fn apply(mut sut: Self, a: NewsMergeAct) fails { verify.Refused } {
+        match a {
+            NewsMergeAct.SetTabCount { value } => {
+                if sut.state.ran { fail verify.Refused {} }
+                sut.state.tab_count = value
+            },
+            NewsMergeAct.SetCount { value } => {
+                if sut.state.ran { fail verify.Refused {} }
+                sut.state.count = value
+            },
+            NewsMergeAct.Run => {
+                if sut.state.ran { fail verify.Refused {} }
+                let tab_count: u8 = sut.state.tab_count
+                let count: u8 = sut.state.count
+                let tabs_fetched: u64 = 0
+                let items = bloodybird.lib.twitter_client_news.merge_news_tabs(
+                    tab_count.to_u64(),
+                    count.to_u64(),
+                    { idx: u64 => {
+                        tabs_fetched += 1
+                        tab_news_items(idx.to_u8())
+                    } },
+                )
+                let mask: u8 = 0
+                for i in 0..items.len() {
+                    mask = mask | key_bit(items[i].headline.clone())
+                }
+                sut.state = NewsMergeState {
+                    tab_count,
+                    count,
+                    ran: true,
+                    tabs_fetched: tabs_fetched.to_u8(),
+                    result_mask: mask,
+                    result_len: items.len().to_u8(),
+                }
+            },
+        }
+    }
+
+    fn observe(sut: Self) -> NewsMergeState {
+        sut.state
+    }
+}
+
+/// Deliberately broken SUT driven by the model's bug switch.
+@derive(Copy)
+pub struct BrokenNewsMergeSut {
+    pub state: NewsMergeState,
+    pub bug: u8,
+}
+
+impl verify.Sut<NewsMergeState, NewsMergeAct> for BrokenNewsMergeSut {
+    fn reset(mut sut: Self) {
+        sut.state = initial_state()
+    }
+
+    fn apply(mut sut: Self, a: NewsMergeAct) fails { verify.Refused } {
+        let model = NewsMergeModel { bug: sut.bug }
+        match model_step(model, sut.state, a) {
+            .Some(next) => sut.state = next,
+            .None => fail verify.Refused {},
+        }
+    }
+
+    fn observe(sut: Self) -> NewsMergeState {
+        sut.state
+    }
+}

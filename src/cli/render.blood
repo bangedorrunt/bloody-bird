@@ -1,0 +1,426 @@
+namespace bloodybird.cli.render
+
+// Mirrors the rendering helpers in src/cli/shared.ts and src/commands/{users,lists,news}.ts.
+
+pub fn repeat_str(s: str, n: u64) -> str {
+    let out: std.bytes.Bytes = std.bytes.Bytes.new()
+    for _ in 0..n {
+        out.push_str(s)
+    }
+    out.to_str() ?? ""
+}
+
+fn separator() -> str {
+    repeat_str("─", 50)
+}
+
+fn list_separator() -> str {
+    repeat_str("─", 50)
+}
+
+fn check_separator() -> str {
+    repeat_str("─", 40)
+}
+
+pub fn format_thousands(n: u64) -> str {
+    let digits: str = "${n}"
+    let out: str = ""
+    let len: u64 = digits.len()
+    for i in 0..len {
+        if i > 0 && (len - i) % 3 == 0 {
+            out.push(",")
+        }
+        out.push(digits[i..i + 1].clone())
+    }
+    out
+}
+
+/// Mirrors JS `(value / divisor).toFixed(1)` for exact `.x5` ties: the double nearest the
+/// decimal decides the direction (e.g. 1.15 -> 1.1, 1.25 -> 1.3).
+fn tie_rounds_up(value: u64, divisor: u64) -> bool {
+    let q: u64 = value / divisor
+    let r: u64 = value % divisor
+    let n_floor: u64 = q * 10 + (r * 10) / divisor
+    let exact_num: u64 = n_floor * 2 + 1
+    let x: f64 = value.to_f64() / divisor.to_f64()
+    let bits: u64 = std.f64.to_bits(x)
+    let exp_bits: u64 = (bits >> 52) & 0x7ff
+    let frac: u64 = bits & 0xfffffffffffff
+    let m: u64 = if exp_bits == 0 { frac } else { frac | (1u64 << 52) }
+    let e: i64 = if exp_bits == 0 { -1074 } else { exp_bits.to_i64() - 1075 }
+    let left: u64 = if e >= 0 { (m * 20) << e.to_u64() } else { m * 20 }
+    let right: u64 = if e >= 0 { exact_num } else { exact_num << (-e).to_u64() }
+    left >= right
+}
+
+fn format_one_decimal(value: u64, divisor: u64) -> str {
+    let q: u64 = value / divisor
+    let r: u64 = value % divisor
+    let tenths: u64 = (r * 10) / divisor
+    let rem: u64 = (r * 10) % divisor
+    let half: u64 = divisor / 2
+    let mut_n: u64 = q * 10 + tenths
+    if rem > half {
+        mut_n += 1
+    } else if rem == half {
+        if tie_rounds_up(value, divisor) {
+            mut_n += 1
+        }
+    }
+    let whole: u64 = mut_n / 10
+    let frac: u64 = mut_n % 10
+    "${whole}.${frac}"
+}
+
+/// Mirrors `formatPostCount` from src/commands/news.ts.
+pub fn format_post_count(count: u64) -> str {
+    if count >= 1_000_000 {
+        "${format_one_decimal(count, 1_000_000)}M"
+    } else if count >= 1_000 {
+        "${format_one_decimal(count, 1_000)}K"
+    } else {
+        "${count}"
+    }
+}
+
+@derive(Eq)
+pub struct PrintTweetsOptions {
+    pub json: bool = false
+    pub empty_message: Option<str> = .None
+    pub show_separator: bool = true
+}
+
+fn media_label(kind: bloodybird.types.tweet.MediaKind, use_emoji: bool) -> str {
+    if use_emoji {
+        match kind {
+            bloodybird.types.tweet.MediaKind.Video => "🎬",
+            bloodybird.types.tweet.MediaKind.AnimatedGif => "🔄",
+            bloodybird.types.tweet.MediaKind.Photo => "🖼️",
+        }
+    } else {
+        match kind {
+            bloodybird.types.tweet.MediaKind.Video => "VIDEO:",
+            bloodybird.types.tweet.MediaKind.AnimatedGif => "GIF:",
+            bloodybird.types.tweet.MediaKind.Photo => "PHOTO:",
+        }
+    }
+}
+
+/// Mirrors `printTweets` from src/cli/shared.ts.
+pub fn print_tweets(
+    mut sink: bloodybird.cli.shared.CliSink,
+    tweets: Vec<bloodybird.lib.json_out.TweetOut>,
+    ctx: bloodybird.cli.shared.CliContext,
+    opts: PrintTweetsOptions,
+) {
+    if opts.json {
+        sink.out_line(bloodybird.lib.json_out.pretty(bloodybird.lib.json_out.tweet_outs_json(tweets)))
+        return
+    }
+    if tweets.len() == 0 {
+        sink.out_line(opts.empty_message ?? "No tweets found.")
+        return
+    }
+    let use_emoji: bool = ctx.output.emoji && !ctx.output.plain
+    let article_label: str = if use_emoji { "📰" } else { "Article:" }
+    let quote_top: str = if use_emoji { "┌─" } else { "> " }
+    let quote_mid: str = if use_emoji { "│ " } else { "> " }
+    let quote_bot: str = if use_emoji { "└─" } else { "> " }
+    for i in 0..tweets.len() {
+        let tweet: bloodybird.types.tweet.Tweet = tweets[i].tweet.clone()
+        sink.out_line("\n@${tweet.author.username} (${tweet.author.name}):")
+        match tweet.article.clone() {
+            .Some(article) => {
+                let has_full_body: bool = tweet.text.starts_with(article.title.clone())
+                if has_full_body {
+                    sink.out_line("${article_label} ${tweet.text}")
+                } else {
+                    sink.out_line("${article_label} ${article.title}")
+                    match article.preview_text {
+                        .Some(preview) => {
+                            if preview.len() > 0 {
+                                sink.out_line("   ${preview}")
+                            }
+                        },
+                        .None => (),
+                    }
+                }
+            },
+            .None => sink.out_line(tweet.text.clone()),
+        }
+        if tweet.media.len() > 0 {
+            for m in 0..tweet.media.len() {
+                let media: bloodybird.types.tweet.TweetMedia = tweet.media[m].clone()
+                sink.out_line("${media_label(media.kind, use_emoji)} ${media.url}")
+            }
+        }
+        match tweet.quoted_tweet {
+            .Some(qt) => {
+                let qv: bloodybird.types.tweet.Tweet = std.Box.get(qt)
+                sink.out_line("${quote_top} QT @${qv.author.username}:")
+                let qt_text: str = match qv.article.clone() {
+                    .Some(a) => "${article_label} ${a.title}",
+                    .None => qv.text.clone(),
+                }
+                let truncated: str = if qt_text.len() > 280 {
+                    "${qt_text[0..qt_text.floor_char_boundary(280)]}..."
+                } else {
+                    qt_text
+                }
+                let lines: Vec<str> = truncated.split("\n")
+                let line_limit: u64 = if lines.len() < 4 { lines.len() } else { 4 }
+                for l in 0..line_limit {
+                    sink.out_line("${quote_mid}${lines[l]}")
+                }
+                if qv.media.len() > 0 {
+                    for m in 0..qv.media.len() {
+                        let media: bloodybird.types.tweet.TweetMedia = qv.media[m].clone()
+                        sink.out_line("${quote_mid}${media_label(media.kind, use_emoji)} ${media.url}")
+                    }
+                }
+                sink.out_line("${quote_bot} https://x.com/${qv.author.username}/status/${qv.id}")
+            },
+            .None => (),
+        }
+        match tweet.created_at {
+            .Some(created) => {
+                if created.len() > 0 {
+                    sink.out_line("${ctx.l(bloodybird.lib.output.LabelKind.Date)}${created}")
+                }
+            },
+            .None => (),
+        }
+        let tweet_url: str = "https://x.com/${tweet.author.username}/status/${tweet.id}"
+        sink.out_line("${ctx.l(bloodybird.lib.output.LabelKind.Url)}${bloodybird.lib.output.hyperlink(tweet_url.clone(), .Some(tweet_url), .Some(ctx.output))}")
+        if opts.show_separator {
+            sink.out_line(separator())
+        }
+    }
+}
+
+@derive(Eq)
+pub struct PrintTweetsResultOptions {
+    pub json: bool = false
+    pub use_pagination: bool = false
+    pub empty_message: str = "No tweets found."
+}
+
+/// Mirrors `printTweetsResult` with pre-built tweet outputs (used by bookmarks metadata).
+pub fn print_tweet_outs_result(
+    mut sink: bloodybird.cli.shared.CliSink,
+    tweets: Vec<bloodybird.lib.json_out.TweetOut>,
+    next_cursor: Option<str>,
+    ctx: bloodybird.cli.shared.CliContext,
+    opts: PrintTweetsResultOptions,
+) {
+    if opts.json && opts.use_pagination {
+        let next: str = match next_cursor {
+            .Some(c) => bloodybird.lib.twitter_client_base.json_string(c),
+            .None => "null",
+        }
+        let payload: str = "{\"tweets\":${bloodybird.lib.json_out.tweet_outs_json(tweets.clone())},\"nextCursor\":${next}}"
+        sink.out_line(bloodybird.lib.json_out.pretty(payload))
+        return
+    }
+    print_tweets(mut sink, tweets, ctx, PrintTweetsOptions {
+        json: opts.json,
+        empty_message: .Some(opts.empty_message.clone()),
+        show_separator: true,
+    })
+}
+
+/// Mirrors `printTweetsResult` from src/cli/shared.ts.
+pub fn print_tweets_result(
+    mut sink: bloodybird.cli.shared.CliSink,
+    result: bloodybird.lib.twitter_client_types.SearchResult,
+    ctx: bloodybird.cli.shared.CliContext,
+    opts: PrintTweetsResultOptions,
+) {
+    let tweets: Vec<bloodybird.lib.json_out.TweetOut> = bloodybird.lib.json_out.from_tweets(result.tweets.clone())
+    print_tweet_outs_result(mut sink, tweets, result.next_cursor, ctx, opts)
+}
+
+/// Mirrors `printUsers` from src/commands/users.ts.
+pub fn print_users(
+    mut sink: bloodybird.cli.shared.CliSink,
+    users: Vec<bloodybird.lib.twitter_client_types.TwitterUser>,
+    ctx: bloodybird.cli.shared.CliContext,
+) {
+    for i in 0..users.len() {
+        let user: bloodybird.lib.twitter_client_types.TwitterUser = users[i].clone()
+        sink.out_line("@${user.username} (${user.name})")
+        match user.description {
+            .Some(desc) => {
+                if desc.len() > 0 {
+                    let truncated: str = if desc.len() > 100 {
+                        "${desc[0..desc.floor_char_boundary(100)]}..."
+                    } else {
+                        desc
+                    }
+                    sink.out_line("  ${truncated}")
+                }
+            },
+            .None => (),
+        }
+        match user.followers_count {
+            .Some(count) => sink.out_line("  ${ctx.p(bloodybird.lib.output.StatusKind.Info)}${format_thousands(count)} followers"),
+            .None => (),
+        }
+        sink.out_line(list_separator())
+    }
+}
+
+/// Mirrors `printLists` from src/commands/lists.ts.
+pub fn print_lists(
+    mut sink: bloodybird.cli.shared.CliSink,
+    lists: Vec<bloodybird.lib.twitter_client_types.TwitterList>,
+    ctx: bloodybird.cli.shared.CliContext,
+) {
+    if lists.len() == 0 {
+        sink.out_line("No lists found.")
+        return
+    }
+    for i in 0..lists.len() {
+        let list: bloodybird.lib.twitter_client_types.TwitterList = lists[i].clone()
+        let visibility: str = if list.is_private == .Some(true) { "[private]" } else { "[public]" }
+        sink.out_line("${list.name} ${ctx.colors.muted(visibility)}")
+        match list.description {
+            .Some(desc) => {
+                if desc.len() > 0 {
+                    let truncated: str = if desc.len() > 100 {
+                        "${desc[0..desc.floor_char_boundary(100)]}..."
+                    } else {
+                        desc
+                    }
+                    sink.out_line("  ${truncated}")
+                }
+            },
+            .None => (),
+        }
+        sink.out_line("  ${ctx.p(bloodybird.lib.output.StatusKind.Info)}${format_thousands(list.member_count ?? 0)} members")
+        match list.owner {
+            .Some(owner) => sink.out_line("  ${ctx.colors.muted("Owner: @${owner.username}")}"),
+            .None => (),
+        }
+        let list_url: str = "https://x.com/i/lists/${list.id}"
+        sink.out_line("  ${ctx.colors.accent(bloodybird.lib.output.hyperlink(list_url.clone(), .Some(list_url), .Some(ctx.output)))}")
+        sink.out_line(list_separator())
+    }
+}
+
+@derive(Eq)
+pub struct PrintNewsOptions {
+    pub json: bool = false
+    pub empty_message: Option<str> = .None
+    pub tweet_limit: Option<u64> = .None
+}
+
+/// Mirrors `printNewsItems` from src/commands/news.ts.
+pub fn print_news_items(
+    mut sink: bloodybird.cli.shared.CliSink,
+    items: Vec<bloodybird.lib.twitter_client_types.NewsItem>,
+    ctx: bloodybird.cli.shared.CliContext,
+    opts: PrintNewsOptions,
+) {
+    if opts.json {
+        sink.out_line(bloodybird.lib.json_out.pretty(bloodybird.lib.json_out.news_items_json(items)))
+        return
+    }
+    if items.len() == 0 {
+        sink.out_line(opts.empty_message ?? "No news items found.")
+        return
+    }
+    for i in 0..items.len() {
+        let item: bloodybird.lib.twitter_client_types.NewsItem = items[i].clone()
+        let category_label: str = match item.category {
+            .Some(c) => if c.len() > 0 { "[${c}]" } else { "" },
+            .None => "",
+        }
+        sink.out_line("\n${ctx.colors.accent(category_label)} ${ctx.colors.command(item.headline)}")
+        match item.description {
+            .Some(desc) => {
+                if desc.len() > 0 {
+                    sink.out_line("  ${ctx.colors.muted(desc)}")
+                }
+            },
+            .None => (),
+        }
+        let meta: Vec<str> = []
+        match item.time_ago {
+            .Some(t) => {
+                if t.len() > 0 {
+                    meta.push(t)
+                }
+            },
+            .None => (),
+        }
+        match item.post_count {
+            .Some(n) => {
+                if n > 0 {
+                    meta.push("${format_post_count(n)} posts")
+                }
+            },
+            .None => (),
+        }
+        if meta.len() > 0 {
+            sink.out_line("  ${ctx.colors.muted(std.text.join(meta, " | "))}")
+        }
+        match item.url {
+            .Some(u) => {
+                if u.len() > 0 {
+                    sink.out_line("  ${ctx.l(bloodybird.lib.output.LabelKind.Url)}${u}")
+                }
+            },
+            .None => (),
+        }
+        if item.tweets.len() > 0 {
+            sink.out_line("  ${ctx.colors.section("Related tweets:")}")
+            let tweet_limit: u64 = opts.tweet_limit ?? item.tweets.len()
+            let count: u64 = if tweet_limit < item.tweets.len() { tweet_limit } else { item.tweets.len() }
+            for t in 0..count {
+                let tweet: bloodybird.types.tweet.Tweet = item.tweets[t].clone()
+                let text: str = if tweet.text.len() > 100 {
+                    "${tweet.text[0..tweet.text.floor_char_boundary(100)]}..."
+                } else {
+                    tweet.text
+                }
+                sink.out_line("    @${tweet.author.username}: ${text}")
+            }
+        }
+        sink.out_line(ctx.colors.muted(separator()))
+    }
+}
+
+/// Mirrors `formatAboutProfile` from src/commands/users.ts.
+pub fn format_about_profile(
+    profile: bloodybird.lib.twitter_client_types.AboutAccountProfile,
+    ctx: bloodybird.cli.shared.CliContext,
+    handle: str,
+) -> Vec<str> {
+    let lines: Vec<str> = ["${ctx.p(bloodybird.lib.output.StatusKind.Info)}Account information for @${handle}:"]
+    match profile.account_based_in {
+        .Some(v) => lines.push("  Account based in: ${v}"),
+        .None => (),
+    }
+    match profile.created_country_accurate {
+        .Some(v) => lines.push("  Creation country accurate: ${if v { "Yes" } else { "No" }}"),
+        .None => (),
+    }
+    match profile.location_accurate {
+        .Some(v) => lines.push("  Location accurate: ${if v { "Yes" } else { "No" }}"),
+        .None => (),
+    }
+    match profile.source {
+        .Some(v) => lines.push("${ctx.l(bloodybird.lib.output.LabelKind.Source)}${v}"),
+        .None => (),
+    }
+    match profile.learn_more_url {
+        .Some(v) => lines.push("  Learn more: ${v}"),
+        .None => (),
+    }
+    lines
+}
+
+pub fn check_rule() -> str {
+    check_separator()
+}

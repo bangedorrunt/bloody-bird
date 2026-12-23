@@ -1,0 +1,633 @@
+namespace bloodybird.verify.thread_filter_model
+
+/// Abstract state of the thread filters (`filter_full_chain`, `filter_author_chain`,
+/// `filter_author_only`, `add_thread_metadata` in `lib/thread_filters.blood`) over a fixed
+/// eight-tweet graph:
+///   1 alice root; 2 alice -> 1; 3 alice -> 2 (bookmark); 4 alice -> 3; 5 alice -> 2;
+///   6 bob -> 3; 7 alice -> 6; 8 alice root.
+/// Script order is [5, 7, 1, 8, 3, 4, 2, 6]; created_at order is ascending id.
+@derive(Eq, Ord, Hash, Copy)
+pub struct ThreadFilterState {
+    pub mode: u8
+    pub include_branches: bool
+    pub target: u8
+    pub ran: bool
+    pub result_mask: u8
+    pub order_code: u64
+    pub result_len: u8
+    pub meta_position: u8
+    pub meta_is_thread: bool
+    pub meta_has_self: bool
+    pub meta_root_id: u8
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum ThreadFilterAct {
+    SetMode { value: u8 }
+    SetIncludeBranches { value: bool }
+    SetTarget { value: u8 }
+    Run
+}
+
+/// `bug` 0 honest; 1 full chain ignores ancestor branches; 2 author chain includes other
+/// authors; 3 author only includes other authors; 4 metadata always says end; 5 full chain
+/// misses descendants.
+@derive(Copy)
+pub struct ThreadFilterModel {
+    pub bug: u8
+}
+
+pub fn script_ids() -> Vec<u8> {
+    [5u8, 7u8, 1u8, 8u8, 3u8, 4u8, 2u8, 6u8]
+}
+
+pub fn author_of(id: u8) -> u8 {
+    if id == 6u8 { 1u8 } else { 0u8 }
+}
+
+pub fn parent_of(id: u8) -> u8 {
+    match id {
+        1 => 0,
+        2 => 1,
+        3 => 2,
+        4 => 3,
+        5 => 2,
+        6 => 3,
+        7 => 6,
+        8 => 0,
+        _ => 0,
+    }
+}
+
+fn id_bit(id: u8) -> u8 {
+    if id >= 1u8 && id <= 8u8 { 1u8 << (id - 1u8) } else { 0u8 }
+}
+
+fn popcount(mask: u8) -> u8 {
+    let n: u8 = 0
+    for i in 0..8u8 {
+        if ((mask >> i) & 1u8) == 1u8 {
+            n += 1
+        }
+    }
+    n
+}
+
+fn mask_for_ids(ids: Vec<u8>) -> u8 {
+    let mask: u8 = 0
+    for i in 0..ids.len() {
+        mask = mask | id_bit(ids[i])
+    }
+    mask
+}
+
+fn order_code_for(ids: Vec<u8>) -> u64 {
+    let code: u64 = 0
+    for i in 0..ids.len() {
+        code = (code << 4) | ids[i].to_u64()
+    }
+    code
+}
+
+fn order_mask(code: u64, len: u8) -> u8 {
+    let mask: u8 = 0
+    for i in 0..len {
+        let shift: u64 = (len - 1u8 - i).to_u64() * 4u64
+        let id: u8 = ((code >> shift) & 0x0fu64).to_u8()
+        mask = mask | id_bit(id)
+    }
+    mask
+}
+
+fn is_ascending_order(code: u64, len: u8) -> bool {
+    let prev: u8 = 0
+    for i in 0..len {
+        let shift: u64 = (len - 1u8 - i).to_u64() * 4u64
+        let id: u8 = ((code >> shift) & 0x0fu64).to_u8()
+        if id <= prev {
+            return false
+        }
+        prev = id
+    }
+    true
+}
+
+fn is_script_order(code: u64, len: u8) -> bool {
+    let ids: Vec<u8> = script_ids()
+    let pos: u64 = 0
+    for i in 0..len {
+        let shift: u64 = (len - 1u8 - i).to_u64() * 4u64
+        let id: u8 = ((code >> shift) & 0x0fu64).to_u8()
+        let found: bool = false
+        while pos < ids.len() {
+            let candidate: u8 = ids[pos]
+            pos += 1
+            if candidate == id {
+                found = true
+                break
+            }
+        }
+        if !found {
+            return false
+        }
+    }
+    true
+}
+
+fn sorted_ids_from_mask(mask: u8) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for id in 1..=8u8 {
+        if (mask & id_bit(id)) != 0 {
+            out.push(id)
+        }
+    }
+    out
+}
+
+fn full_chain_ids(target: u8, include_branches: bool, bug: u8) -> Vec<u8> {
+    let chain_mask: u8 = 0
+    let ancestors: Vec<u8> = []
+    chain_mask = chain_mask | id_bit(target)
+    let current: u8 = target
+    while parent_of(current) != 0 {
+        let p: u8 = parent_of(current)
+        if (chain_mask & id_bit(p)) != 0 {
+            break
+        }
+        chain_mask = chain_mask | id_bit(p)
+        ancestors.push(p)
+        current = p
+    }
+    if bug != 5 {
+        let queue: Vec<u8> = []
+        queue.push(target)
+        let head: u64 = 0
+        while head < queue.len() {
+            let cur: u8 = queue[head]
+            head += 1
+            for id in 1..=8u8 {
+                if parent_of(id) == cur {
+                    if (chain_mask & id_bit(id)) == 0 {
+                        chain_mask = chain_mask | id_bit(id)
+                        queue.push(id)
+                    }
+                }
+            }
+        }
+    }
+    if include_branches && bug != 1 {
+        for a in 0..ancestors.len() {
+            let queue: Vec<u8> = []
+            queue.push(ancestors[a])
+            let head: u64 = 0
+            while head < queue.len() {
+                let cur: u8 = queue[head]
+                head += 1
+                for id in 1..=8u8 {
+                    if parent_of(id) == cur {
+                        if (chain_mask & id_bit(id)) == 0 {
+                            chain_mask = chain_mask | id_bit(id)
+                            queue.push(id)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    sorted_ids_from_mask(chain_mask)
+}
+
+fn author_chain_ids(target: u8, bug: u8) -> Vec<u8> {
+    let author: u8 = author_of(target)
+    let chain_mask: u8 = 0
+    let current: u8 = target
+    while author_of(current) == author {
+        chain_mask = chain_mask | id_bit(current)
+        let p: u8 = parent_of(current)
+        if p == 0 {
+            break
+        }
+        if author_of(p) != author {
+            break
+        }
+        current = p
+    }
+    let changed: bool = true
+    while changed {
+        changed = false
+        let ids: Vec<u8> = script_ids()
+        for i in 0..ids.len() {
+            let id: u8 = ids[i]
+            if author_of(id) != author {
+                continue
+            }
+            if (chain_mask & id_bit(id)) != 0 {
+                continue
+            }
+            let p: u8 = parent_of(id)
+            if p != 0 && (chain_mask & id_bit(p)) != 0 {
+                chain_mask = chain_mask | id_bit(id)
+                changed = true
+            }
+        }
+    }
+    if bug == 2 {
+        let changed2: bool = true
+        while changed2 {
+            changed2 = false
+            for id in 1..=8u8 {
+                if (chain_mask & id_bit(id)) != 0 {
+                    continue
+                }
+                let p: u8 = parent_of(id)
+                if p != 0 && (chain_mask & id_bit(p)) != 0 {
+                    chain_mask = chain_mask | id_bit(id)
+                    changed2 = true
+                }
+            }
+        }
+    }
+    sorted_ids_from_mask(chain_mask)
+}
+
+fn author_only_ids(target: u8, bug: u8) -> Vec<u8> {
+    let author: u8 = author_of(target)
+    let ids: Vec<u8> = script_ids()
+    let out: Vec<u8> = []
+    for i in 0..ids.len() {
+        let id: u8 = ids[i]
+        if author_of(id) == author || (bug == 3 && id == 6u8) {
+            out.push(id)
+        }
+    }
+    out
+}
+
+fn metadata_for(target: u8, bug: u8) -> (u8, bool, bool, u8) {
+    let author: u8 = author_of(target)
+    let has_self: bool = false
+    for id in 1..=8u8 {
+        if parent_of(id) == target && author_of(id) == author {
+            has_self = true
+        }
+    }
+    let is_root: bool = parent_of(target) == 0
+    let position: u8 = if bug == 4 {
+        3
+    } else if is_root && !has_self {
+        0
+    } else if is_root && has_self {
+        1
+    } else if !is_root && has_self {
+        2
+    } else {
+        3
+    }
+    let is_thread: bool = has_self || !is_root
+    (position, is_thread, has_self, 1)
+}
+
+pub fn thread_action_name(a: ThreadFilterAct) -> str {
+    match a {
+        ThreadFilterAct.SetMode { value } => "set-mode ${value}",
+        ThreadFilterAct.SetIncludeBranches { value } => "set-include-branches ${value}",
+        ThreadFilterAct.SetTarget { value } => "set-target ${value}",
+        ThreadFilterAct.Run => "run",
+    }
+}
+
+impl verify.Named<ThreadFilterAct> for ThreadFilterModel {
+    fn action_name(_m: Self, a: ThreadFilterAct) -> str { thread_action_name(a) }
+}
+
+fn model_step(m: ThreadFilterModel, s: ThreadFilterState, a: ThreadFilterAct) -> Option<ThreadFilterState> {
+    match a {
+        ThreadFilterAct.SetMode { value } => {
+            if s.ran { return .None }
+            .Some(ThreadFilterState { mode: value, ..s })
+        },
+        ThreadFilterAct.SetIncludeBranches { value } => {
+            if s.ran { return .None }
+            .Some(ThreadFilterState { include_branches: value, ..s })
+        },
+        ThreadFilterAct.SetTarget { value } => {
+            if s.ran { return .None }
+            .Some(ThreadFilterState { target: value, ..s })
+        },
+        ThreadFilterAct.Run => {
+            if s.ran { return .None }
+            if s.mode == 3 {
+                let (position, is_thread, has_self, root_id) = metadata_for(s.target, m.bug)
+                return .Some(ThreadFilterState {
+                    ran: true,
+                    result_mask: 0,
+                    order_code: 0,
+                    result_len: 0,
+                    meta_position: position,
+                    meta_is_thread: is_thread,
+                    meta_has_self: has_self,
+                    meta_root_id: root_id,
+                    ..s
+                })
+            }
+            let ids: Vec<u8> = if s.mode == 0 {
+                full_chain_ids(s.target, s.include_branches, m.bug)
+            } else if s.mode == 1 {
+                author_chain_ids(s.target, m.bug)
+            } else {
+                author_only_ids(s.target, m.bug)
+            }
+            let mask: u8 = mask_for_ids(ids)
+            let order: u64 = order_code_for(ids)
+            let len: u8 = ids.len().to_u8()
+            .Some(ThreadFilterState {
+                ran: true,
+                result_mask: mask,
+                order_code: order,
+                result_len: len,
+                meta_position: 0,
+                meta_is_thread: false,
+                meta_has_self: false,
+                meta_root_id: 0,
+                ..s
+            })
+        },
+    }
+}
+
+fn model_check(s: ThreadFilterState, mut broken: Vec<verify.FailureId>) {
+    if s.result_len != popcount(s.result_mask) {
+        broken.push(verify.FailureId.invariant("result", verify.FailureKind.Custom("result-len-mismatch")))
+    }
+    if order_mask(s.order_code, s.result_len) != s.result_mask {
+        broken.push(verify.FailureId.invariant("order", verify.FailureKind.Custom("order-mask-mismatch")))
+    }
+    if s.mode == 0 || s.mode == 1 {
+        if !is_ascending_order(s.order_code, s.result_len) {
+            broken.push(verify.FailureId.invariant("order", verify.FailureKind.Custom("not-sorted")))
+        }
+    }
+    if s.mode == 2 {
+        if !is_script_order(s.order_code, s.result_len) {
+            broken.push(verify.FailureId.invariant("order", verify.FailureKind.Custom("not-script-order")))
+        }
+    }
+    if s.ran && s.mode == 0 && s.target == 3u8 {
+        let descendants: u8 = id_bit(4u8) | id_bit(6u8) | id_bit(7u8)
+        if (s.result_mask & descendants) != descendants {
+            broken.push(verify.FailureId.invariant("full-chain-descendants", verify.FailureKind.Custom("missing-descendant")))
+        }
+        if s.include_branches && (s.result_mask & id_bit(5u8)) == 0 {
+            broken.push(verify.FailureId.invariant("ancestor-branches", verify.FailureKind.Custom("missing-ancestor-branch")))
+        }
+    }
+    if s.ran && s.mode == 1 && s.target != 6u8 && (s.result_mask & id_bit(6u8)) != 0 {
+        broken.push(verify.FailureId.invariant("author-chain-author", verify.FailureKind.Custom("other-author-included")))
+    }
+    if s.ran && s.mode == 2 {
+        if s.target != 6u8 && (s.result_mask & id_bit(6u8)) != 0 {
+            broken.push(verify.FailureId.invariant("author-only-author", verify.FailureKind.Custom("other-author-included")))
+        }
+        if s.target == 6u8 && s.result_mask != id_bit(6u8) {
+            broken.push(verify.FailureId.invariant("author-only-author", verify.FailureKind.Custom("other-author-included")))
+        }
+    }
+    if s.ran && s.mode == 3 {
+        if s.result_len != 0 || s.result_mask != 0 || s.order_code != 0 {
+            broken.push(verify.FailureId.invariant("metadata-empty", verify.FailureKind.Custom("metadata-has-results")))
+        }
+        if s.meta_root_id != 1u8 {
+            broken.push(verify.FailureId.invariant("metadata-root-id", verify.FailureKind.Custom("wrong-root-id")))
+        }
+        if s.target == 1u8 && (s.meta_position != 1u8 || !s.meta_has_self || !s.meta_is_thread) {
+            broken.push(verify.FailureId.invariant("metadata-root", verify.FailureKind.Custom("wrong-root-metadata")))
+        }
+        if s.target == 8u8 && (s.meta_position != 0u8 || s.meta_has_self || s.meta_is_thread) {
+            broken.push(verify.FailureId.invariant("metadata-standalone", verify.FailureKind.Custom("wrong-standalone-metadata")))
+        }
+        if s.target == 3u8 && (s.meta_position != 2u8 || !s.meta_has_self || !s.meta_is_thread) {
+            broken.push(verify.FailureId.invariant("metadata-middle", verify.FailureKind.Custom("wrong-middle-metadata")))
+        }
+        if s.target == 4u8 && (s.meta_position != 3u8 || s.meta_has_self || !s.meta_is_thread) {
+            broken.push(verify.FailureId.invariant("metadata-end", verify.FailureKind.Custom("wrong-end-metadata")))
+        }
+    }
+}
+
+pub fn initial_state() -> ThreadFilterState {
+    ThreadFilterState {
+        mode: 0,
+        include_branches: false,
+        target: 3,
+        ran: false,
+        result_mask: 0,
+        order_code: 0,
+        result_len: 0,
+        meta_position: 0,
+        meta_is_thread: false,
+        meta_has_self: false,
+        meta_root_id: 0,
+    }
+}
+
+impl verify.Model<ThreadFilterState, ThreadFilterAct> for ThreadFilterModel {
+    fn init(_m: Self, mut out: Vec<ThreadFilterState>) {
+        out.push(initial_state())
+    }
+
+    fn actions(_m: Self, s: ThreadFilterState, mut out: Vec<ThreadFilterAct>) {
+        if !s.ran {
+            for v in 0..=3u8 {
+                out.push(ThreadFilterAct.SetMode { value: v })
+            }
+            out.push(ThreadFilterAct.SetIncludeBranches { value: false })
+            out.push(ThreadFilterAct.SetIncludeBranches { value: true })
+            for v in 1..=8u8 {
+                out.push(ThreadFilterAct.SetTarget { value: v })
+            }
+            out.push(ThreadFilterAct.Run)
+        }
+    }
+
+    fn step(m: Self, s: ThreadFilterState, a: ThreadFilterAct) -> Option<ThreadFilterState> {
+        model_step(m, s, a)
+    }
+
+    fn check(_m: Self, s: ThreadFilterState, mut broken: Vec<verify.FailureId>) {
+        model_check(s, mut broken)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// SUT wrapping the real pure thread filter functions
+// ---------------------------------------------------------------------------
+
+pub fn tweet_for(id: u8) -> bloodybird.types.tweet.Tweet {
+    let author: str = if author_of(id) == 1u8 { "bob" } else { "alice" }
+    let parent: u8 = parent_of(id)
+    let created: str = match id {
+        1 => "2020-01-01T00:00:00Z",
+        2 => "2020-01-02T00:00:00Z",
+        3 => "2020-01-03T00:00:00Z",
+        4 => "2020-01-04T00:00:00Z",
+        5 => "2020-01-05T00:00:00Z",
+        6 => "2020-01-06T00:00:00Z",
+        7 => "2020-01-07T00:00:00Z",
+        _ => "2020-01-08T00:00:00Z",
+    }
+    let parent_opt: Option<str> = if parent == 0u8 { .None } else { .Some("${parent}") }
+    bloodybird.types.tweet.Tweet {
+        id: "${id}",
+        text: "${id}",
+        author: bloodybird.types.tweet.Author { username: author.clone(), name: author.clone() },
+        created_at: .Some(created.clone()),
+        in_reply_to_status_id: parent_opt,
+        conversation_id: .Some("1"),
+    }
+}
+
+pub fn script_tweets() -> Vec<bloodybird.types.tweet.Tweet> {
+    let ids: Vec<u8> = script_ids()
+    let out: Vec<bloodybird.types.tweet.Tweet> = []
+    for i in 0..ids.len() {
+        out.push(tweet_for(ids[i]))
+    }
+    out
+}
+
+fn find_tweet(tweets: Vec<bloodybird.types.tweet.Tweet>, id: u8) -> bloodybird.types.tweet.Tweet {
+    let want: str = "${id}"
+    for i in 0..tweets.len() {
+        if tweets[i].id == want {
+            return tweets[i].clone()
+        }
+    }
+    tweet_for(id)
+}
+
+fn position_code(pos: bloodybird.types.tweet.ThreadPosition) -> u8 {
+    match pos {
+        bloodybird.types.tweet.ThreadPosition.Standalone => 0,
+        bloodybird.types.tweet.ThreadPosition.Root => 1,
+        bloodybird.types.tweet.ThreadPosition.Middle => 2,
+        bloodybird.types.tweet.ThreadPosition.End => 3,
+    }
+}
+
+fn parse_id(s: Option<str>) -> u8 {
+    match s {
+        .Some(v) => match bloodybird.lib.jsnum.parse_int_prefix(v) {
+            .Some(n) => {
+                if n >= 0 && n <= 8 { n.to_u8() } else { 0 }
+            },
+            .None => 0,
+        },
+        .None => 0,
+    }
+}
+
+pub struct ThreadFilterSut {
+    pub state: ThreadFilterState,
+}
+
+pub fn new_sut() -> ThreadFilterSut {
+    ThreadFilterSut { state: initial_state() }
+}
+
+impl verify.Sut<ThreadFilterState, ThreadFilterAct> for ThreadFilterSut {
+    fn reset(mut sut: Self) {
+        sut.state = initial_state()
+    }
+
+    fn apply(mut sut: Self, a: ThreadFilterAct) fails { verify.Refused } {
+        match a {
+            ThreadFilterAct.SetMode { value } => {
+                if sut.state.ran { fail verify.Refused {} }
+                sut.state.mode = value
+            },
+            ThreadFilterAct.SetIncludeBranches { value } => {
+                if sut.state.ran { fail verify.Refused {} }
+                sut.state.include_branches = value
+            },
+            ThreadFilterAct.SetTarget { value } => {
+                if sut.state.ran { fail verify.Refused {} }
+                sut.state.target = value
+            },
+            ThreadFilterAct.Run => {
+                if sut.state.ran { fail verify.Refused {} }
+                let tweets: Vec<bloodybird.types.tweet.Tweet> = script_tweets()
+                let target: u8 = sut.state.target
+                let bookmarked: bloodybird.types.tweet.Tweet = find_tweet(tweets.clone(), target)
+                if sut.state.mode == 3 {
+                    let meta: bloodybird.types.tweet.TweetWithMeta = bloodybird.lib.thread_filters.add_thread_metadata(bookmarked, tweets)
+                    sut.state = ThreadFilterState {
+                        ran: true,
+                        result_mask: 0,
+                        order_code: 0,
+                        result_len: 0,
+                        meta_position: position_code(meta.thread_position),
+                        meta_is_thread: meta.is_thread,
+                        meta_has_self: meta.has_self_replies,
+                        meta_root_id: parse_id(meta.thread_root_id),
+                        ..sut.state
+                    }
+                    return
+                }
+                let result: Vec<bloodybird.types.tweet.Tweet> = if sut.state.mode == 0 {
+                    bloodybird.lib.thread_filters.filter_full_chain(tweets, bookmarked, bloodybird.lib.thread_filters.FullChainOptions { include_ancestor_branches: sut.state.include_branches })
+                } else if sut.state.mode == 1 {
+                    bloodybird.lib.thread_filters.filter_author_chain(tweets, bookmarked)
+                } else {
+                    bloodybird.lib.thread_filters.filter_author_only(tweets, bookmarked)
+                }
+                let mask: u8 = 0
+                let order: u64 = 0
+                for i in 0..result.len() {
+                    let id: u8 = parse_id(.Some(result[i].id.clone()))
+                    mask = mask | id_bit(id)
+                    order = (order << 4) | id.to_u64()
+                }
+                sut.state = ThreadFilterState {
+                    ran: true,
+                    result_mask: mask,
+                    order_code: order,
+                    result_len: result.len().to_u8(),
+                    meta_position: 0,
+                    meta_is_thread: false,
+                    meta_has_self: false,
+                    meta_root_id: 0,
+                    ..sut.state
+                }
+            },
+        }
+    }
+
+    fn observe(sut: Self) -> ThreadFilterState {
+        sut.state
+    }
+}
+
+/// Deliberately broken SUT driven by the model's bug switch.
+@derive(Copy)
+pub struct BrokenThreadFilterSut {
+    pub state: ThreadFilterState,
+    pub bug: u8,
+}
+
+impl verify.Sut<ThreadFilterState, ThreadFilterAct> for BrokenThreadFilterSut {
+    fn reset(mut sut: Self) {
+        sut.state = initial_state()
+    }
+
+    fn apply(mut sut: Self, a: ThreadFilterAct) fails { verify.Refused } {
+        let model = ThreadFilterModel { bug: sut.bug }
+        match model_step(model, sut.state, a) {
+            .Some(next) => sut.state = next,
+            .None => fail verify.Refused {},
+        }
+    }
+
+    fn observe(sut: Self) -> ThreadFilterState {
+        sut.state
+    }
+}

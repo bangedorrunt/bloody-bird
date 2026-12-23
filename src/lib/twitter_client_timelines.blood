@@ -1,0 +1,555 @@
+namespace bloodybird.lib.twitter_client_timelines
+
+// Mirrors src/lib/twitter-client-timelines.ts: bookmarks, likes, and bookmark folder timelines.
+
+fn bookmarks_query_ids(mut client: bloodybird.lib.twitter_client_base.TwitterClient) -> Vec<str> needs { std.sys.Fs, std.sys.Clock } {
+    bloodybird.lib.twitter_client_read.get_query_ids(mut client, "Bookmarks", ["RV1g3b8n_SGOHwkqKYSCFw", "tmd4ifV8RHltzn8ymGg1aw"])
+}
+
+fn bookmark_folder_query_ids(mut client: bloodybird.lib.twitter_client_base.TwitterClient) -> Vec<str> needs { std.sys.Fs, std.sys.Clock } {
+    bloodybird.lib.twitter_client_read.get_query_ids(mut client, "BookmarkFolderTimeline", ["KJIQpsvxrTfRIlbaRIySHQ"])
+}
+
+fn likes_query_ids(mut client: bloodybird.lib.twitter_client_base.TwitterClient) -> Vec<str> needs { std.sys.Fs, std.sys.Clock } {
+    bloodybird.lib.twitter_client_read.get_query_ids(mut client, "Likes", ["JR2gceKucIKcVNB_9JkhsA"])
+}
+
+fn bookmarks_variables(page_count: u64, page_cursor: Option<str>) -> str {
+    let cursor_part: str = match page_cursor {
+        .Some(c) => {
+            if c.len() > 0 { ",\"cursor\":${bloodybird.lib.twitter_client_base.json_string(c)}" } else { "" }
+        },
+        .None => "",
+    }
+    "{\"count\":${page_count},\"includePromotedContent\":false,\"withDownvotePerspective\":false,\"withReactionsMetadata\":false,\"withReactionsPerspective\":false${cursor_part}}"
+}
+
+fn likes_variables(user_id: str, page_count: u64, page_cursor: Option<str>) -> str {
+    let cursor_part: str = match page_cursor {
+        .Some(c) => {
+            if c.len() > 0 { ",\"cursor\":${bloodybird.lib.twitter_client_base.json_string(c)}" } else { "" }
+        },
+        .None => "",
+    }
+    "{\"userId\":${bloodybird.lib.twitter_client_base.json_string(user_id)},\"count\":${page_count},\"includePromotedContent\":false,\"withClientEventToken\":false,\"withBirdwatchNotes\":false,\"withVoice\":true${cursor_part}}"
+}
+
+fn folder_variables(folder_id: str, page_count: u64, page_cursor: Option<str>, include_count: bool) -> str {
+    let count_part: str = if include_count { ",\"count\":${page_count}" } else { "" }
+    let cursor_part: str = match page_cursor {
+        .Some(c) => {
+            if c.len() > 0 { ",\"cursor\":${bloodybird.lib.twitter_client_base.json_string(c)}" } else { "" }
+        },
+        .None => "",
+    }
+    "{\"bookmark_collection_id\":${bloodybird.lib.twitter_client_base.json_string(folder_id)},\"includePromotedContent\":true${count_part}${cursor_part}}"
+}
+
+fn parse_instructions(data: std.json.Value, path: Vec<str>) -> Option<std.json.Value> {
+    bloodybird.lib.twitter_client_read.json_nested(data, path)
+}
+
+fn parse_tweets(instructions: Option<std.json.Value>, quote_depth: i64, include_raw: bool) -> Vec<bloodybird.types.tweet.Tweet> {
+    bloodybird.lib.twitter_client_utils.parse_tweets_from_instructions(instructions, bloodybird.lib.twitter_client_types.ParseTweetsOptions {
+        quote_depth,
+        include_raw,
+    })
+}
+
+fn cursor_of(instructions: Option<std.json.Value>) -> Option<str> {
+    bloodybird.lib.twitter_client_utils.extract_cursor_from_instructions(instructions, "Bottom")
+}
+
+// ---------------------------------------------------------------------------
+// Bookmarks
+// ---------------------------------------------------------------------------
+
+fn fetch_bookmarks_page(
+    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    page_count: u64,
+    page_cursor: Option<str>,
+    include_raw: bool,
+) -> FetchPageResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    let features: Map<str, bool> = bloodybird.lib.twitter_client_features.build_bookmarks_features(client.feature_overrides.clone())
+    let params: Vec<(str, str)> = [
+        ("variables", bookmarks_variables(page_count, page_cursor.clone())),
+        ("features", bloodybird.lib.twitter_client_base.bool_map_to_json(features)),
+    ]
+    let query_ids: Vec<str> = bookmarks_query_ids(mut client)
+    let query_suffix: str = bloodybird.lib.twitter_client_read.build_query(params)
+    let client_copy: bloodybird.lib.twitter_client_base.TwitterClient = client.clone()
+    let last_error: Option<str> = .None
+    let had404: bool = false
+    for i in 0..query_ids.len() {
+        let url: str = "${bloodybird.lib.twitter_client_constants.TWITTER_API_BASE}/${query_ids[i]}/Bookmarks?${query_suffix}"
+        let req: bloodybird.lib.transport.TransportRequest = bloodybird.lib.transport.TransportRequest {
+            method: "GET",
+            url,
+            headers: bloodybird.lib.twitter_client_base.get_headers(client_copy),
+            body: bloodybird.lib.transport.TransportBody.Empty,
+            timeout_ms: .None,
+        }
+        let outcome: bloodybird.lib.twitter_client_read.HttpOutcome = bloodybird.lib.twitter_client_read.fetch_with_retry(client_copy, req)
+        match outcome {
+            bloodybird.lib.twitter_client_read.HttpOutcome.Err { message } => {
+                last_error = .Some(message)
+            },
+            bloodybird.lib.twitter_client_read.HttpOutcome.Ok { status, body, .. } => {
+                if status == 404 {
+                    had404 = true
+                    last_error = .Some("HTTP 404")
+                    continue
+                }
+                if !bloodybird.lib.twitter_client_read.is_ok(status) {
+                    return FetchPageResult {
+                        success: false,
+                        tweets: [],
+                        cursor: .None,
+                        error: .Some(bloodybird.lib.twitter_client_read.http_error_message(status, body)),
+                        had404,
+                    }
+                }
+                let data: std.json.Value = match bloodybird.lib.twitter_client_read.parse_json(body) {
+                    .Some(v) => v,
+                    .None => {
+                        last_error = .Some("Invalid JSON response")
+                        continue
+                    },
+                }
+                let instructions: Option<std.json.Value> = parse_instructions(data.clone(), ["data", "bookmark_timeline_v2", "timeline", "instructions"])
+                let page_tweets: Vec<bloodybird.types.tweet.Tweet> = parse_tweets(instructions.clone(), client.quote_depth, include_raw)
+                let next_cursor: Option<str> = cursor_of(instructions.clone())
+                match bloodybird.lib.twitter_client_read.json_errors_joined(data, ", ") {
+                    .Some(message) => {
+                        if instructions is .None {
+                            last_error = .Some(message)
+                            continue
+                        }
+                    },
+                    .None => (),
+                }
+                return FetchPageResult { success: true, tweets: page_tweets, cursor: next_cursor, error: .None, had404 }
+            },
+        }
+    }
+    FetchPageResult {
+        success: false,
+        tweets: [],
+        cursor: .None,
+        error: .Some(last_error ?? "Unknown error fetching bookmarks"),
+        had404,
+    }
+}
+
+@derive(Eq)
+pub struct FetchPageResult {
+    pub success: bool
+    pub tweets: Vec<bloodybird.types.tweet.Tweet> = []
+    pub cursor: Option<str> = .None
+    pub error: Option<str> = .None
+    pub had404: bool = false
+}
+
+fn fetch_bookmarks_with_refresh(
+    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    page_count: u64,
+    page_cursor: Option<str>,
+    include_raw: bool,
+) -> FetchPageResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    let first: FetchPageResult = fetch_bookmarks_page(mut client, page_count, page_cursor.clone(), include_raw)
+    if first.success {
+        return first
+    }
+    if first.had404 {
+        let _ = bloodybird.lib.twitter_client_base.refresh_query_ids(mut client)
+        let second: FetchPageResult = fetch_bookmarks_page(mut client, page_count, page_cursor, include_raw)
+        if second.success {
+            return second
+        }
+        return FetchPageResult { success: false, tweets: [], cursor: .None, error: second.error, had404: second.had404 }
+    }
+    FetchPageResult { success: false, tweets: [], cursor: .None, error: first.error, had404: first.had404 }
+}
+
+fn bookmarks_paged(
+    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    limit: Option<u64>,
+    options: bloodybird.lib.twitter_client_types.TimelinePaginationOptions,
+) -> bloodybird.lib.twitter_client_types.SearchResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    let include_raw: bool = options.include_raw
+    bloodybird.lib.twitter_client_read.paginate_tweets(
+        limit,
+        options.max_pages,
+        options.cursor.clone(),
+        0,
+        { page_count: u64, page_cursor: Option<str> => {
+            let page: FetchPageResult = fetch_bookmarks_with_refresh(mut client, page_count, page_cursor, include_raw)
+            if page.success {
+                bloodybird.lib.twitter_client_read.page_ok(page.tweets, page.cursor)
+            } else {
+                bloodybird.lib.twitter_client_read.page_err(page.error ?? "Unknown error fetching bookmarks")
+            }
+        } },
+    )
+}
+
+/// Mirrors `getBookmarks`.
+pub fn get_bookmarks(
+    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    count: u64,
+    options: bloodybird.lib.twitter_client_types.TimelineFetchOptions,
+) -> bloodybird.lib.twitter_client_types.SearchResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    bookmarks_paged(mut client, .Some(count), bloodybird.lib.twitter_client_types.TimelinePaginationOptions {
+        include_raw: options.include_raw,
+        max_pages: .None,
+        cursor: .None,
+    })
+}
+
+/// Mirrors `getAllBookmarks`.
+pub fn get_all_bookmarks(
+    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    options: bloodybird.lib.twitter_client_types.TimelinePaginationOptions,
+) -> bloodybird.lib.twitter_client_types.SearchResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    bookmarks_paged(mut client, .None, options)
+}
+
+// ---------------------------------------------------------------------------
+// Likes
+// ---------------------------------------------------------------------------
+
+fn fetch_likes_page(
+    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    user_id: str,
+    page_count: u64,
+    page_cursor: Option<str>,
+    include_raw: bool,
+) -> FetchPageResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    let features: Map<str, bool> = bloodybird.lib.twitter_client_features.build_likes_features(client.feature_overrides.clone())
+    let params: Vec<(str, str)> = [
+        ("variables", likes_variables(user_id, page_count, page_cursor.clone())),
+        ("features", bloodybird.lib.twitter_client_base.bool_map_to_json(features)),
+    ]
+    let query_ids: Vec<str> = likes_query_ids(mut client)
+    let query_suffix: str = bloodybird.lib.twitter_client_read.build_query(params)
+    let client_copy: bloodybird.lib.twitter_client_base.TwitterClient = client.clone()
+    let last_error: Option<str> = .None
+    let had404: bool = false
+    for i in 0..query_ids.len() {
+        let url: str = "${bloodybird.lib.twitter_client_constants.TWITTER_API_BASE}/${query_ids[i]}/Likes?${query_suffix}"
+        let outcome: bloodybird.lib.twitter_client_read.HttpOutcome = bloodybird.lib.twitter_client_read.http_get(client_copy, url)
+        match outcome {
+            bloodybird.lib.twitter_client_read.HttpOutcome.Err { message } => {
+                last_error = .Some(message)
+            },
+            bloodybird.lib.twitter_client_read.HttpOutcome.Ok { status, body, .. } => {
+                if status == 404 {
+                    had404 = true
+                    last_error = .Some("HTTP 404")
+                    continue
+                }
+                if !bloodybird.lib.twitter_client_read.is_ok(status) {
+                    return FetchPageResult {
+                        success: false,
+                        tweets: [],
+                        cursor: .None,
+                        error: .Some(bloodybird.lib.twitter_client_read.http_error_message(status, body)),
+                        had404,
+                    }
+                }
+                let data: std.json.Value = match bloodybird.lib.twitter_client_read.parse_json(body) {
+                    .Some(v) => v,
+                    .None => {
+                        last_error = .Some("Invalid JSON response")
+                        continue
+                    },
+                }
+                let instructions: Option<std.json.Value> = parse_instructions(data.clone(), ["data", "user", "result", "timeline", "timeline", "instructions"])
+                match bloodybird.lib.twitter_client_read.json_errors_joined(data, ", ") {
+                    .Some(message) => {
+                        if instructions is .None {
+                            if message.contains("Query: Unspecified") {
+                                last_error = .Some(message)
+                                continue
+                            }
+                            return FetchPageResult { success: false, tweets: [], cursor: .None, error: .Some(message), had404 }
+                        }
+                    },
+                    .None => (),
+                }
+                let page_tweets: Vec<bloodybird.types.tweet.Tweet> = parse_tweets(instructions.clone(), client.quote_depth, include_raw)
+                let next_cursor: Option<str> = cursor_of(instructions)
+                return FetchPageResult { success: true, tweets: page_tweets, cursor: next_cursor, error: .None, had404 }
+            },
+        }
+    }
+    FetchPageResult {
+        success: false,
+        tweets: [],
+        cursor: .None,
+        error: .Some(last_error ?? "Unknown error fetching likes"),
+        had404,
+    }
+}
+
+fn fetch_likes_with_refresh(
+    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    user_id: str,
+    page_count: u64,
+    page_cursor: Option<str>,
+    include_raw: bool,
+) -> FetchPageResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    let first: FetchPageResult = fetch_likes_page(mut client, user_id, page_count, page_cursor.clone(), include_raw)
+    if first.success {
+        return first
+    }
+    let err_text: str = first.error ?? ""
+    let should_refresh: bool = first.had404 || err_text.contains("Query: Unspecified")
+    if should_refresh {
+        let _ = bloodybird.lib.twitter_client_base.refresh_query_ids(mut client)
+        let second: FetchPageResult = fetch_likes_page(mut client, user_id, page_count, page_cursor, include_raw)
+        if second.success {
+            return second
+        }
+        return FetchPageResult { success: false, tweets: [], cursor: .None, error: second.error, had404: second.had404 }
+    }
+    FetchPageResult { success: false, tweets: [], cursor: .None, error: first.error, had404: first.had404 }
+}
+
+fn likes_paged(
+    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    limit: Option<u64>,
+    options: bloodybird.lib.twitter_client_types.TimelinePaginationOptions,
+) -> bloodybird.lib.twitter_client_types.SearchResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    let user_result: bloodybird.lib.twitter_client_types.CurrentUserResult = bloodybird.lib.twitter_client_base.get_current_user(mut client)
+    if !user_result.success || user_result.user is .None {
+        return bloodybird.lib.twitter_client_types.SearchResult {
+            success: false,
+            tweets: [],
+            next_cursor: .None,
+            error: .Some(user_result.error ?? "Could not determine current user"),
+        }
+    }
+    let user: bloodybird.lib.twitter_client_types.CurrentUser = match user_result.user {
+        .Some(u) => u,
+        .None => return bloodybird.lib.twitter_client_types.SearchResult { success: false, tweets: [], next_cursor: .None, error: .Some("Could not determine current user") },
+    }
+    let user_id: str = user.id.clone()
+    let include_raw: bool = options.include_raw
+    bloodybird.lib.twitter_client_read.paginate_tweets(
+        limit,
+        options.max_pages,
+        options.cursor.clone(),
+        0,
+        { page_count: u64, page_cursor: Option<str> => {
+            let page: FetchPageResult = fetch_likes_with_refresh(mut client, user_id.clone(), page_count, page_cursor, include_raw)
+            if page.success {
+                bloodybird.lib.twitter_client_read.page_ok(page.tweets, page.cursor)
+            } else {
+                bloodybird.lib.twitter_client_read.page_err(page.error ?? "Unknown error fetching likes")
+            }
+        } },
+    )
+}
+
+/// Mirrors `getLikes`.
+pub fn get_likes(
+    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    count: u64,
+    options: bloodybird.lib.twitter_client_types.TimelineFetchOptions,
+) -> bloodybird.lib.twitter_client_types.SearchResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    likes_paged(mut client, .Some(count), bloodybird.lib.twitter_client_types.TimelinePaginationOptions {
+        include_raw: options.include_raw,
+        max_pages: .None,
+        cursor: .None,
+    })
+}
+
+/// Mirrors `getAllLikes`.
+pub fn get_all_likes(
+    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    options: bloodybird.lib.twitter_client_types.TimelinePaginationOptions,
+) -> bloodybird.lib.twitter_client_types.SearchResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    likes_paged(mut client, .None, options)
+}
+
+// ---------------------------------------------------------------------------
+// Bookmark folder timeline
+// ---------------------------------------------------------------------------
+
+fn fetch_folder_once(
+    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    folder_id: str,
+    page_count: u64,
+    page_cursor: Option<str>,
+    include_count: bool,
+    include_raw: bool,
+) -> FetchPageResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    let features: Map<str, bool> = bloodybird.lib.twitter_client_features.build_bookmarks_features(client.feature_overrides.clone())
+    let params: Vec<(str, str)> = [
+        ("variables", folder_variables(folder_id, page_count, page_cursor.clone(), include_count)),
+        ("features", bloodybird.lib.twitter_client_base.bool_map_to_json(features)),
+    ]
+    let query_ids: Vec<str> = bookmark_folder_query_ids(mut client)
+    let query_suffix: str = bloodybird.lib.twitter_client_read.build_query(params)
+    let client_copy: bloodybird.lib.twitter_client_base.TwitterClient = client.clone()
+    let last_error: Option<str> = .None
+    let had404: bool = false
+    for i in 0..query_ids.len() {
+        let url: str = "${bloodybird.lib.twitter_client_constants.TWITTER_API_BASE}/${query_ids[i]}/BookmarkFolderTimeline?${query_suffix}"
+        let req: bloodybird.lib.transport.TransportRequest = bloodybird.lib.transport.TransportRequest {
+            method: "GET",
+            url,
+            headers: bloodybird.lib.twitter_client_base.get_headers(client_copy),
+            body: bloodybird.lib.transport.TransportBody.Empty,
+            timeout_ms: .None,
+        }
+        let outcome: bloodybird.lib.twitter_client_read.HttpOutcome = bloodybird.lib.twitter_client_read.fetch_with_retry(client_copy, req)
+        match outcome {
+            bloodybird.lib.twitter_client_read.HttpOutcome.Err { message } => {
+                last_error = .Some(message)
+            },
+            bloodybird.lib.twitter_client_read.HttpOutcome.Ok { status, body, .. } => {
+                if status == 404 {
+                    had404 = true
+                    last_error = .Some("HTTP 404")
+                    continue
+                }
+                if !bloodybird.lib.twitter_client_read.is_ok(status) {
+                    return FetchPageResult {
+                        success: false,
+                        tweets: [],
+                        cursor: .None,
+                        error: .Some(bloodybird.lib.twitter_client_read.http_error_message(status, body)),
+                        had404,
+                    }
+                }
+                let data: std.json.Value = match bloodybird.lib.twitter_client_read.parse_json(body) {
+                    .Some(v) => v,
+                    .None => {
+                        last_error = .Some("Invalid JSON response")
+                        continue
+                    },
+                }
+                let instructions: Option<std.json.Value> = parse_instructions(data.clone(), ["data", "bookmark_collection_timeline", "timeline", "instructions"])
+                let page_tweets: Vec<bloodybird.types.tweet.Tweet> = parse_tweets(instructions.clone(), client.quote_depth, include_raw)
+                let next_cursor: Option<str> = cursor_of(instructions.clone())
+                match bloodybird.lib.twitter_client_read.json_errors_joined(data, ", ") {
+                    .Some(message) => {
+                        if instructions is .None {
+                            last_error = .Some(message)
+                            continue
+                        }
+                    },
+                    .None => (),
+                }
+                return FetchPageResult { success: true, tweets: page_tweets, cursor: next_cursor, error: .None, had404 }
+            },
+        }
+    }
+    FetchPageResult {
+        success: false,
+        tweets: [],
+        cursor: .None,
+        error: .Some(last_error ?? "Unknown error fetching bookmark folder"),
+        had404,
+    }
+}
+
+fn fetch_folder_page(
+    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    folder_id: str,
+    page_count: u64,
+    page_cursor: Option<str>,
+    include_raw: bool,
+) -> FetchPageResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    let attempt: FetchPageResult = fetch_folder_once(mut client, folder_id.clone(), page_count, page_cursor.clone(), true, include_raw)
+    let mut_attempt: FetchPageResult = attempt
+    if !mut_attempt.success {
+        let err_text: str = mut_attempt.error ?? ""
+        if err_text.contains("Variable \"$$count\"") {
+            mut_attempt = fetch_folder_once(mut client, folder_id.clone(), page_count, page_cursor.clone(), false, include_raw)
+        }
+    }
+    if !mut_attempt.success {
+        let err_text: str = mut_attempt.error ?? ""
+        if err_text.contains("Variable \"$$cursor\"") && page_cursor is .Some(_) {
+            return FetchPageResult {
+                success: false,
+                tweets: [],
+                cursor: .None,
+                error: .Some("Bookmark folder pagination rejected the cursor parameter"),
+                had404: mut_attempt.had404,
+            }
+        }
+    }
+    mut_attempt
+}
+
+fn fetch_folder_with_refresh(
+    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    folder_id: str,
+    page_count: u64,
+    page_cursor: Option<str>,
+    include_raw: bool,
+) -> FetchPageResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    let first: FetchPageResult = fetch_folder_page(mut client, folder_id.clone(), page_count, page_cursor.clone(), include_raw)
+    if first.success {
+        return first
+    }
+    if first.had404 {
+        let _ = bloodybird.lib.twitter_client_base.refresh_query_ids(mut client)
+        let second: FetchPageResult = fetch_folder_page(mut client, folder_id, page_count, page_cursor, include_raw)
+        if second.success {
+            return second
+        }
+        return FetchPageResult { success: false, tweets: [], cursor: .None, error: second.error, had404: second.had404 }
+    }
+    FetchPageResult { success: false, tweets: [], cursor: .None, error: first.error, had404: first.had404 }
+}
+
+fn folder_paged(
+    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    folder_id: str,
+    limit: Option<u64>,
+    options: bloodybird.lib.twitter_client_types.TimelinePaginationOptions,
+) -> bloodybird.lib.twitter_client_types.SearchResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    let include_raw: bool = options.include_raw
+    bloodybird.lib.twitter_client_read.paginate_tweets(
+        limit,
+        options.max_pages,
+        options.cursor.clone(),
+        0,
+        { page_count: u64, page_cursor: Option<str> => {
+            let page: FetchPageResult = fetch_folder_with_refresh(mut client, folder_id.clone(), page_count, page_cursor, include_raw)
+            if page.success {
+                bloodybird.lib.twitter_client_read.page_ok(page.tweets, page.cursor)
+            } else {
+                bloodybird.lib.twitter_client_read.page_err(page.error ?? "Unknown error fetching bookmark folder")
+            }
+        } },
+    )
+}
+
+/// Mirrors `getBookmarkFolderTimeline`.
+pub fn get_bookmark_folder_timeline(
+    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    folder_id: str,
+    count: u64,
+    options: bloodybird.lib.twitter_client_types.TimelineFetchOptions,
+) -> bloodybird.lib.twitter_client_types.SearchResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    folder_paged(mut client, folder_id, .Some(count), bloodybird.lib.twitter_client_types.TimelinePaginationOptions {
+        include_raw: options.include_raw,
+        max_pages: .None,
+        cursor: .None,
+    })
+}
+
+/// Mirrors `getAllBookmarkFolderTimeline`.
+pub fn get_all_bookmark_folder_timeline(
+    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    folder_id: str,
+    options: bloodybird.lib.twitter_client_types.TimelinePaginationOptions,
+) -> bloodybird.lib.twitter_client_types.SearchResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    folder_paged(mut client, folder_id, .None, options)
+}

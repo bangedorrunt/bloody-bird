@@ -1,0 +1,105 @@
+namespace bloodybird.lib.twitter_client_users_tests
+
+test "users: get_following parses GraphQL users and cursor" {
+    let body = bloodybird.lib.test_support.users_body([
+        bloodybird.lib.test_support.user_entry("1", "alice"),
+        bloodybird.lib.test_support.user_entry("2", "bob"),
+        bloodybird.lib.test_support.bottom_cursor("c2"),
+    ])
+    let st = bloodybird.lib.test_support.fake_state([bloodybird.lib.test_support.ok_reply(200, body)])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = bloodybird.lib.test_support.make_client()
+        let result = bloodybird.lib.twitter_client_users.get_following(mut client, "42", 20, .None)
+        assert result.success == true
+        assert result.users.len() == 2
+        assert result.users[0].id == "1"
+        assert result.users[0].username == "alice"
+        assert result.users[1].username == "bob"
+        assert result.next_cursor == .Some("c2")
+    }
+    assert bloodybird.lib.test_support.request_count(handle) == 1
+    assert bloodybird.lib.test_support.request_url(handle, 0).contains("/Following?")
+}
+
+test "users: get_followers parses GraphQL users" {
+    let body = bloodybird.lib.test_support.users_body([
+        bloodybird.lib.test_support.user_entry("3", "carol"),
+    ])
+    let st = bloodybird.lib.test_support.fake_state([bloodybird.lib.test_support.ok_reply(200, body)])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = bloodybird.lib.test_support.make_client()
+        let result = bloodybird.lib.twitter_client_users.get_followers(mut client, "42", 20, .None)
+        assert result.success == true
+        assert result.users.len() == 1
+        assert result.users[0].username == "carol"
+    }
+    assert bloodybird.lib.test_support.request_url(handle, 0).contains("/Followers?")
+}
+
+test "users: 404 refresh then REST fallback for following" {
+    let rest = "{\"users\":[{\"id_str\":\"1\",\"screen_name\":\"alice\",\"name\":\"Alice\",\"followers_count\":10,\"friends_count\":5,\"verified\":true}],\"next_cursor_str\":\"c2\"}"
+    let replies: Vec<bloodybird.lib.transport.FakeReply> = []
+    replies.push(bloodybird.lib.test_support.ok_reply(404, "not found"))
+    for _ in 0..4 {
+        replies.push(bloodybird.lib.test_support.ok_reply(404, "not found"))
+    }
+    replies.push(bloodybird.lib.test_support.ok_reply(404, "not found"))
+    replies.push(bloodybird.lib.test_support.ok_reply(200, rest))
+    let st = bloodybird.lib.test_support.fake_state(replies)
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = bloodybird.lib.test_support.make_client()
+        let result = bloodybird.lib.twitter_client_users.get_following(mut client, "42", 20, .None)
+        assert result.success == true
+        assert result.users.len() == 1
+        assert result.users[0].username == "alice"
+        assert result.users[0].is_blue_verified == .Some(true)
+        assert result.next_cursor == .Some("c2")
+    }
+    assert bloodybird.lib.test_support.request_count(handle) == 7
+    assert bloodybird.lib.test_support.request_url(handle, 6).contains("friends/list.json")
+}
+
+test "users: REST fallback failure keeps GraphQL error" {
+    let replies: Vec<bloodybird.lib.transport.FakeReply> = []
+    replies.push(bloodybird.lib.test_support.ok_reply(404, "not found"))
+    for _ in 0..4 {
+        replies.push(bloodybird.lib.test_support.ok_reply(404, "not found"))
+    }
+    replies.push(bloodybird.lib.test_support.ok_reply(404, "not found"))
+    replies.push(bloodybird.lib.test_support.ok_reply(500, "rest boom"))
+    replies.push(bloodybird.lib.test_support.ok_reply(500, "rest boom"))
+    let st = bloodybird.lib.test_support.fake_state(replies)
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = bloodybird.lib.test_support.make_client()
+        let result = bloodybird.lib.twitter_client_users.get_followers(mut client, "42", 20, .None)
+        assert result.success == false
+        assert result.error == .Some("HTTP 404")
+    }
+    assert bloodybird.lib.test_support.request_count(handle) == 8
+}
+
+test "users: GraphQL errors are surfaced" {
+    let body = "{\"errors\":[{\"message\":\"User not found\"}]}"
+    let st = bloodybird.lib.test_support.fake_state([bloodybird.lib.test_support.ok_reply(200, body)])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        bloodybird.lib.test_support.seed_cache()
+        let client = bloodybird.lib.test_support.make_client()
+        let result = bloodybird.lib.twitter_client_users.get_following(mut client, "42", 20, .None)
+        assert result.success == false
+        assert result.error == .Some("User not found")
+    }
+}

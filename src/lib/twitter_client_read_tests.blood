@@ -1,0 +1,223 @@
+namespace bloodybird.lib.twitter_client_read_tests
+
+pub struct PageScript {
+    pub pages: Vec<bloodybird.lib.twitter_client_read.PageFetch>,
+    pub index: u64,
+    pub calls: Vec<Option<str>>,
+    pub counts: Vec<u64>,
+}
+
+fn page_script(move pages: Vec<bloodybird.lib.twitter_client_read.PageFetch>) -> std.sync.Shared<std.sync.Mutex<PageScript>> {
+    std.sync.Shared.new_mutex<PageScript>(PageScript { pages, index: 0, calls: [], counts: [] })
+}
+
+fn fetch_next(
+    handle: std.sync.Shared<std.sync.Mutex<PageScript>>,
+    count: u64,
+    cursor: Option<str>,
+) -> bloodybird.lib.twitter_client_read.PageFetch {
+    std.sync.Shared.with_mutex<PageScript, bloodybird.lib.twitter_client_read.PageFetch>(handle, |mut s: PageScript| -> bloodybird.lib.twitter_client_read.PageFetch {
+        s.calls.push(cursor.clone())
+        s.counts.push(count)
+        if s.index >= s.pages.len() {
+            return bloodybird.lib.twitter_client_read.page_err("no more pages")
+        }
+        let page: bloodybird.lib.twitter_client_read.PageFetch = s.pages[s.index].clone()
+        s.index += 1
+        page
+    })
+}
+
+fn run_pages(
+    handle: std.sync.Shared<std.sync.Mutex<PageScript>>,
+    limit: Option<u64>,
+    max_pages: Option<u64>,
+    start_cursor: Option<str>,
+) -> bloodybird.lib.twitter_client_types.SearchResult needs { std.sys.Clock } {
+    bloodybird.lib.twitter_client_read.paginate_tweets(limit, max_pages, start_cursor, 0, { count, cursor => fetch_next(handle, count, cursor) })
+}
+
+test "read: json navigation and error helpers" {
+    let v = bloodybird.lib.twitter_client_read.parse_json("{\"a\":\"x\",\"n\":42,\"f\":1.5,\"b\":true,\"list\":[1,2],\"nested\":{\"deep\":\"yes\"},\"errors\":[{\"message\":\"bad\",\"extensions\":{\"code\":\"GRAPHQL_VALIDATION_FAILED\"}},{\"message\":\"rawQuery must be defined\"}]}") ?? std.json.Value.Null
+    assert bloodybird.lib.twitter_client_read.json_get_str(v.clone(), "a") == .Some("x")
+    assert bloodybird.lib.twitter_client_read.json_get_u64(v.clone(), "n") == .Some(42)
+    assert bloodybird.lib.twitter_client_read.json_get_f64(v.clone(), "f") == .Some(1.5)
+    assert bloodybird.lib.twitter_client_read.json_get_bool(v.clone(), "b") == .Some(true)
+    assert (bloodybird.lib.twitter_client_read.json_get_list(v.clone(), "list") ?? []).len() == 2
+    assert bloodybird.lib.twitter_client_read.json_nested_str(v.clone(), ["nested", "deep"]) == .Some("yes")
+    assert bloodybird.lib.twitter_client_read.json_errors_joined(v.clone(), "; ") == .Some("bad; rawQuery must be defined")
+    assert bloodybird.lib.twitter_client_read.json_errors_any_code(v.clone(), "GRAPHQL_VALIDATION_FAILED") == true
+    assert bloodybird.lib.twitter_client_read.json_errors_any_message_contains(v.clone(), "must be defined") == true
+    assert bloodybird.lib.twitter_client_read.parse_json("not json") is .None
+    assert bloodybird.lib.twitter_client_read.contains_query_unspecified("query: unspecified") == true
+    assert bloodybird.lib.twitter_client_read.contains_must_be_defined("rawQuery must be defined") == true
+}
+
+test "read: url encoding and query building" {
+    assert bloodybird.lib.twitter_client_read.encode_uri_component("a b/c?d=e&f") == "a%20b%2Fc%3Fd%3De%26f"
+    assert bloodybird.lib.twitter_client_read.form_encode("a b+c") == "a+b%2Bc"
+    assert bloodybird.lib.twitter_client_read.build_query([("a", "1"), ("b", "x y")]) == "a=1&b=x+y"
+}
+
+test "read: fetch_with_retry retries 429 with Retry-After then succeeds" {
+    let st = bloodybird.lib.test_support.fake_state([bloodybird.lib.test_support.ok_reply_headers(429, "slow down", [("retry-after", "1")]), bloodybird.lib.test_support.ok_reply(200, "ok")])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.Random.Fixed, std.sys.Clock.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        let client = bloodybird.lib.test_support.make_client()
+        let req = bloodybird.lib.transport.TransportRequest { method: "GET", url: "https://example.test/", headers: [], body: bloodybird.lib.transport.TransportBody.Empty, timeout_ms: .None }
+        let outcome = bloodybird.lib.twitter_client_read.fetch_with_retry(client, req)
+        match outcome {
+            bloodybird.lib.twitter_client_read.HttpOutcome.Ok { status, body, .. } => {
+                assert status == 200
+                assert body == "ok"
+            },
+            _ => assert false,
+        }
+    }
+    assert bloodybird.lib.test_support.request_count(handle) == 2
+}
+
+test "read: fetch_with_retry gives up after two retries on 500" {
+    let st = bloodybird.lib.test_support.fake_state([bloodybird.lib.test_support.ok_reply(500, "e1"), bloodybird.lib.test_support.ok_reply(502, "e2"), bloodybird.lib.test_support.ok_reply(503, "e3"), bloodybird.lib.test_support.ok_reply(200, "never")])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.Random.Fixed, std.sys.Clock.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        let client = bloodybird.lib.test_support.make_client()
+        let req = bloodybird.lib.transport.TransportRequest { method: "GET", url: "https://example.test/", headers: [], body: bloodybird.lib.transport.TransportBody.Empty, timeout_ms: .None }
+        let outcome = bloodybird.lib.twitter_client_read.fetch_with_retry(client, req)
+        match outcome {
+            bloodybird.lib.twitter_client_read.HttpOutcome.Ok { status, .. } => assert status == 503,
+            _ => assert false,
+        }
+    }
+    assert bloodybird.lib.test_support.request_count(handle) == 3
+}
+
+test "read: fetch_with_retry does not retry 404 or network errors" {
+    let st = bloodybird.lib.test_support.fake_state([bloodybird.lib.test_support.ok_reply(404, "missing"), bloodybird.lib.test_support.err_reply("boom")])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.Random.Fixed, std.sys.Clock.Fixed, bloodybird.lib.transport.Transport.Fake(st) } {
+        let client = bloodybird.lib.test_support.make_client()
+        let req = bloodybird.lib.transport.TransportRequest { method: "GET", url: "https://example.test/", headers: [], body: bloodybird.lib.transport.TransportBody.Empty, timeout_ms: .None }
+        let first = bloodybird.lib.twitter_client_read.fetch_with_retry(client.clone(), req.clone())
+        match first {
+            bloodybird.lib.twitter_client_read.HttpOutcome.Ok { status, .. } => assert status == 404,
+            _ => assert false,
+        }
+        let second = bloodybird.lib.twitter_client_read.fetch_with_retry(client, req)
+        match second {
+            bloodybird.lib.twitter_client_read.HttpOutcome.Err { message } => assert message == "boom",
+            _ => assert false,
+        }
+    }
+    assert bloodybird.lib.test_support.request_count(handle) == 2
+}
+
+test "read: paginate_tweets follows cursors, dedups and reports next cursor" {
+    let p1 = bloodybird.lib.twitter_client_read.page_ok([bloodybird.lib.test_support.tweet("1", "a"), bloodybird.lib.test_support.tweet("2", "b")], .Some("c2"))
+    let p2 = bloodybird.lib.twitter_client_read.page_ok([bloodybird.lib.test_support.tweet("2", "b"), bloodybird.lib.test_support.tweet("3", "c")], .Some("c3"))
+    let p3 = bloodybird.lib.twitter_client_read.page_ok([bloodybird.lib.test_support.tweet("4", "d")], .None)
+    let script = page_script([p1, p2, p3])
+    let handle = std.sync.Shared.share(script)
+    std.sync.Shared.release_mutex(script)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.Clock.Fixed } {
+        let result = run_pages(handle, .None, .None, .None)
+        assert result.success == true
+        assert result.tweets.len() == 4
+        assert result.tweets[0].id == "1"
+        assert result.tweets[3].id == "4"
+        assert result.next_cursor == .None
+    }
+    let calls = std.sync.Shared.with_mutex<PageScript, Vec<Option<str>>>(handle, |mut s: PageScript| -> Vec<Option<str>> { s.calls.clone() })
+    assert calls.len() == 3
+    assert calls[0] == .None
+    assert calls[1] == .Some("c2")
+    assert calls[2] == .Some("c3")
+}
+
+test "read: paginate_tweets stops at max_pages and returns the page cursor" {
+    let p1 = bloodybird.lib.twitter_client_read.page_ok([bloodybird.lib.test_support.tweet("1", "a")], .Some("c2"))
+    let p2 = bloodybird.lib.twitter_client_read.page_ok([bloodybird.lib.test_support.tweet("2", "b")], .Some("c3"))
+    let script = page_script([p1, p2])
+    let handle = std.sync.Shared.share(script)
+    std.sync.Shared.release_mutex(script)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.Clock.Fixed } {
+        let result = run_pages(handle, .None, .Some(1), .None)
+        assert result.success == true
+        assert result.tweets.len() == 1
+        assert result.next_cursor == .Some("c2")
+    }
+    let calls = std.sync.Shared.with_mutex<PageScript, Vec<Option<str>>>(handle, |mut s: PageScript| -> Vec<Option<str>> { s.calls.clone() })
+    assert calls.len() == 1
+}
+
+test "read: paginate_tweets respects limit and page size" {
+    let p1 = bloodybird.lib.twitter_client_read.page_ok([bloodybird.lib.test_support.tweet("1", "a"), bloodybird.lib.test_support.tweet("2", "b"), bloodybird.lib.test_support.tweet("3", "c")], .Some("c2"))
+    let script = page_script([p1])
+    let handle = std.sync.Shared.share(script)
+    std.sync.Shared.release_mutex(script)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.Clock.Fixed } {
+        let result = run_pages(handle, .Some(2), .None, .None)
+        assert result.success == true
+        assert result.tweets.len() == 2
+        assert result.next_cursor == .Some("c2")
+    }
+    let counts = std.sync.Shared.with_mutex<PageScript, Vec<u64>>(handle, |mut s: PageScript| -> Vec<u64> { s.counts.clone() })
+    assert counts[0] == 2
+}
+
+test "read: paginate_tweets stops on repeated cursor, empty page and errors" {
+    let loop_page = bloodybird.lib.twitter_client_read.page_ok([bloodybird.lib.test_support.tweet("1", "a")], .Some("same"))
+    let script = page_script([loop_page])
+    let handle = std.sync.Shared.share(script)
+    std.sync.Shared.release_mutex(script)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.Clock.Fixed } {
+        let result = run_pages(handle, .None, .None, .Some("same"))
+        assert result.success == true
+        assert result.tweets.len() == 1
+        assert result.next_cursor == .None
+    }
+    let calls = std.sync.Shared.with_mutex<PageScript, Vec<Option<str>>>(handle, |mut s: PageScript| -> Vec<Option<str>> { s.calls.clone() })
+    assert calls.len() == 1
+
+    let empty = bloodybird.lib.twitter_client_read.page_ok([], .Some("c2"))
+    let script2 = page_script([empty])
+    let handle2 = std.sync.Shared.share(script2)
+    std.sync.Shared.release_mutex(script2)
+    defer std.sync.Shared.release_mutex(handle2)
+    provide { std.sys.Clock.Fixed } {
+        let result = run_pages(handle2, .None, .None, .None)
+        assert result.success == true
+        assert result.tweets.len() == 0
+        assert result.next_cursor == .None
+    }
+
+    let script3 = page_script([bloodybird.lib.twitter_client_read.page_err("HTTP 500")])
+    let handle3 = std.sync.Shared.share(script3)
+    std.sync.Shared.release_mutex(script3)
+    defer std.sync.Shared.release_mutex(handle3)
+    provide { std.sys.Clock.Fixed } {
+        let result = run_pages(handle3, .None, .None, .None)
+        assert result.success == false
+        assert result.error == .Some("HTTP 500")
+    }
+}
+
+test "read: sort_tweets_by_created_at is stable and ascending" {
+    let t1 = bloodybird.lib.test_support.tweet_at("1", "a", "u", "2024-01-03T00:00:00.000Z")
+    let t2 = bloodybird.lib.test_support.tweet_at("2", "b", "u", "2024-01-01T00:00:00.000Z")
+    let t3 = bloodybird.lib.test_support.tweet_at("3", "c", "u", "2024-01-02T00:00:00.000Z")
+    let t4 = bloodybird.lib.test_support.tweet_at("4", "d", "u", "2024-01-02T00:00:00.000Z")
+    let sorted = bloodybird.lib.twitter_client_read.sort_tweets_by_created_at([t1, t2, t3, t4])
+    assert sorted.len() == 4
+    assert sorted[0].id == "2"
+    assert sorted[1].id == "3"
+    assert sorted[2].id == "4"
+    assert sorted[3].id == "1"
+}

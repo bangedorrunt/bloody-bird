@@ -1,0 +1,621 @@
+namespace bloodybird.lib.twitter_client_read
+
+// Shared read-side helpers for the GraphQL GET/POST operation modules: JSON navigation,
+// URL encoding, HTTP over the Transport seam, 404-refresh retry, and cursor pagination.
+
+// ---------------------------------------------------------------------------
+// JSON navigation
+// ---------------------------------------------------------------------------
+
+pub fn json_get(v: std.json.Value, key: str) -> Option<std.json.Value> {
+    try {
+        .Some(std.json.Value.get(v, key)?)
+    } catch {
+        NotFound { .. } => .None,
+    }
+}
+
+pub fn json_get_str(v: std.json.Value, key: str) -> Option<str> {
+    match json_get(v, key) {
+        .Some(std.json.Value.Str { value }) => .Some(value.clone()),
+        _ => .None,
+    }
+}
+
+pub fn json_get_f64(v: std.json.Value, key: str) -> Option<f64> {
+    match json_get(v, key) {
+        .Some(std.json.Value.Number { value }) => try {
+            .Some(std.num.parse_f64(value.text)?)
+        } catch {
+            std.Malformed { .. } => .None,
+        },
+        _ => .None,
+    }
+}
+
+pub fn json_get_u64(v: std.json.Value, key: str) -> Option<u64> {
+    match json_get_f64(v, key) {
+        .Some(n) => {
+            if std.f64.is_finite(n) && n >= 0.0 {
+                .Some(n.to_u64())
+            } else {
+                .None
+            }
+        },
+        .None => .None,
+    }
+}
+
+pub fn json_get_bool(v: std.json.Value, key: str) -> Option<bool> {
+    match json_get(v, key) {
+        .Some(std.json.Value.Bool { value }) => .Some(value),
+        _ => .None,
+    }
+}
+
+pub fn json_as_list(v: std.json.Value) -> Option<Vec<std.json.Value>> {
+    match v {
+        std.json.Value.List { items } => {
+            let xs: [std.json.Value] = std.buf.view_of(items)
+            let out: Vec<std.json.Value> = []
+            for i in 0..xs.len() {
+                out.push(xs[i].clone())
+            }
+            .Some(out)
+        },
+        _ => .None,
+    }
+}
+
+pub fn json_get_list(v: std.json.Value, key: str) -> Option<Vec<std.json.Value>> {
+    match json_get(v, key) {
+        .Some(inner) => json_as_list(inner),
+        .None => .None,
+    }
+}
+
+pub fn json_nested(v: std.json.Value, path: Vec<str>) -> Option<std.json.Value> {
+    let cur: std.json.Value = v.clone()
+    for i in 0..path.len() {
+        match json_get(cur.clone(), path[i]) {
+            .Some(next) => cur = next,
+            .None => return .None,
+        }
+    }
+    .Some(cur)
+}
+
+pub fn json_nested_str(v: std.json.Value, path: Vec<str>) -> Option<str> {
+    match json_nested(v, path) {
+        .Some(std.json.Value.Str { value }) => .Some(value.clone()),
+        _ => .None,
+    }
+}
+
+pub fn parse_json(body: str) -> Option<std.json.Value> {
+    try {
+        .Some(std.json.Value.parse(body)?)
+    } catch {
+        std.json.Bad { .. } => .None,
+    }
+}
+
+fn error_items(v: std.json.Value) -> Vec<std.json.Value> {
+    match json_get(v, "errors") {
+        .Some(inner) => json_as_list(inner) ?? [],
+        .None => [],
+    }
+}
+
+/// Mirrors `data.errors.map((e) => e.message).join(', ')`; `None` when there are no errors.
+pub fn json_errors_joined(v: std.json.Value, sep: str) -> Option<str> {
+    let items: Vec<std.json.Value> = error_items(v)
+    if items.len() == 0 {
+        return .None
+    }
+    let messages: Vec<str> = []
+    for i in 0..items.len() {
+        let msg: str = json_get_str(items[i].clone(), "message") ?? ""
+        messages.push(msg)
+    }
+    .Some(std.text.join(messages, sep))
+}
+
+pub fn json_errors_any_code(v: std.json.Value, code: str) -> bool {
+    let items: Vec<std.json.Value> = error_items(v)
+    for i in 0..items.len() {
+        match json_nested_str(items[i].clone(), ["extensions", "code"]) {
+            .Some(c) => {
+                if c == code {
+                    return true
+                }
+            },
+            .None => (),
+        }
+    }
+    false
+}
+
+pub fn json_errors_any_message_contains(v: std.json.Value, needle: str) -> bool {
+    let items: Vec<std.json.Value> = error_items(v)
+    for i in 0..items.len() {
+        match json_get_str(items[i].clone(), "message") {
+            .Some(m) => {
+                if m.contains(needle) {
+                    return true
+                }
+            },
+            .None => (),
+        }
+    }
+    false
+}
+
+fn lower_ascii(s: str) -> str {
+    let out: std.bytes.Bytes = std.bytes.Bytes.new()
+    for i in 0..s.len() {
+        let b: u8 = s.byte(i)
+        let lb: u8 = if b >= 'A' && b <= 'Z' { b + 32u8 } else { b }
+        out.push_byte(lb)
+    }
+    try {
+        out.to_str()?
+    } catch {
+        std.Malformed { .. } => s.clone(),
+    }
+}
+
+/// Mirrors `/query:\s*unspecified/i`.
+pub fn contains_query_unspecified(s: str) -> bool {
+    let lower: str = lower_ascii(s)
+    let needle: str = "query:"
+    let pos: u64 = try {
+        lower.find(needle)?
+    } catch {
+        NotFound { .. } => return false,
+    }
+    let mut_i: u64 = pos + needle.len()
+    while mut_i < lower.len() {
+        let b: u8 = lower.byte(mut_i)
+        if b == ' ' || b == '\t' || b == '\n' || b == '\r' {
+            mut_i += 1
+        } else {
+            break
+        }
+    }
+    let rest: view str = lower[mut_i..]
+    rest.starts_with("unspecified")
+}
+
+/// Mirrors `/must be defined/i`.
+pub fn contains_must_be_defined(s: str) -> bool {
+    lower_ascii(s).contains("must be defined")
+}
+
+// ---------------------------------------------------------------------------
+// URL encoding
+// ---------------------------------------------------------------------------
+
+fn is_alpha_num(b: u8) -> bool {
+    (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9')
+}
+
+fn push_percent(mut out: std.bytes.Bytes, b: u8) {
+    out.push_byte('%')
+    out.push_byte(std.enc.hex_digit_upper((b >> 4).to_u64()))
+    out.push_byte(std.enc.hex_digit_upper((b & 0x0fu8).to_u64()))
+}
+
+/// Mirrors `encodeURIComponent`: leaves `A-Za-z0-9-_.!~*'()` unescaped.
+pub fn encode_uri_component(s: str) -> str {
+    let out: std.bytes.Bytes = std.bytes.Bytes.new()
+    for i in 0..s.len() {
+        let b: u8 = s.byte(i)
+        let keep: bool = is_alpha_num(b) || b == '-' || b == '_' || b == '.' || b == '!' || b == '~' || b == '*' || b == '\'' || b == '(' || b == ')'
+        if keep {
+            out.push_byte(b)
+        } else {
+            push_percent(mut out, b)
+        }
+    }
+    try {
+        out.to_str()?
+    } catch {
+        std.Malformed { .. } => s.clone(),
+    }
+}
+
+/// Mirrors `URLSearchParams` serialization: space becomes `+`, `A-Za-z0-9*-._` stay literal.
+pub fn form_encode(s: str) -> str {
+    let out: std.bytes.Bytes = std.bytes.Bytes.new()
+    for i in 0..s.len() {
+        let b: u8 = s.byte(i)
+        if b == ' ' {
+            out.push_byte('+')
+        } else if is_alpha_num(b) || b == '*' || b == '-' || b == '.' || b == '_' {
+            out.push_byte(b)
+        } else {
+            push_percent(mut out, b)
+        }
+    }
+    try {
+        out.to_str()?
+    } catch {
+        std.Malformed { .. } => s.clone(),
+    }
+}
+
+pub fn build_query(params: Vec<(str, str)>) -> str {
+    let out: str = ""
+    for i in 0..params.len() {
+        if i > 0 {
+            out.push("&")
+        }
+        out.push(form_encode(params[i].0.clone()))
+        out.push("=")
+        out.push(form_encode(params[i].1.clone()))
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------
+// HTTP over the Transport seam
+// ---------------------------------------------------------------------------
+
+pub fn is_ok(status: u16) -> bool {
+    status >= 200 && status < 300
+}
+
+pub fn prefix_200(text: str) -> str {
+    if text.len() <= 200 {
+        return text.clone()
+    }
+    let cut: u64 = text.floor_char_boundary(200)
+    text[0..cut].clone()
+}
+
+pub fn http_error_message(status: u16, body: str) -> str {
+    "HTTP ${status}: ${prefix_200(body)}"
+}
+
+@derive(Eq)
+pub enum HttpOutcome {
+    Ok { status: u16, body: str, headers: Vec<(str, str)> }
+    Err { message: str }
+}
+
+pub fn header_value(headers: Vec<(str, str)>, name: str) -> Option<str> {
+    for i in 0..headers.len() {
+        if std.text.eq_ignore_ascii_case(headers[i].0, name) {
+            return .Some(headers[i].1.clone())
+        }
+    }
+    .None
+}
+
+/// Replaces an existing header (case-insensitive) or appends it.
+pub fn set_header(headers: Vec<(str, str)>, name: str, value: str) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    let replaced: bool = false
+    for i in 0..headers.len() {
+        if std.text.eq_ignore_ascii_case(headers[i].0, name) {
+            out.push((headers[i].0.clone(), value.clone()))
+            replaced = true
+        } else {
+            out.push(headers[i].clone())
+        }
+    }
+    if !replaced {
+        out.push((name.clone(), value.clone()))
+    }
+    out
+}
+
+pub fn http_send(client: bloodybird.lib.twitter_client_base.TwitterClient, req: bloodybird.lib.transport.TransportRequest) -> HttpOutcome needs { bloodybird.lib.transport.Transport } {
+    let response: bloodybird.lib.transport.TransportResponse = try {
+        bloodybird.lib.twitter_client_base.fetch_with_timeout(client, req)?
+    } catch {
+        e => return HttpOutcome.Err { message: bloodybird.lib.twitter_client_base.transport_error_message(e) },
+    }
+    HttpOutcome.Ok { status: response.status, body: response.body, headers: response.headers }
+}
+
+pub fn http_get(client: bloodybird.lib.twitter_client_base.TwitterClient, url: str) -> HttpOutcome needs { bloodybird.lib.transport.Transport, std.sys.Random } {
+    let headers: Vec<(str, str)> = bloodybird.lib.twitter_client_base.get_headers(client.clone())
+    let req: bloodybird.lib.transport.TransportRequest = bloodybird.lib.transport.TransportRequest {
+        method: "GET",
+        url: url.clone(),
+        headers,
+        body: bloodybird.lib.transport.TransportBody.Empty,
+        timeout_ms: .None,
+    }
+    http_send(client, req)
+}
+
+pub fn http_post_json(
+    client: bloodybird.lib.twitter_client_base.TwitterClient,
+    url: str,
+    body: str,
+    extra_headers: Vec<(str, str)>,
+) -> HttpOutcome needs { bloodybird.lib.transport.Transport, std.sys.Random } {
+    let headers: Vec<(str, str)> = bloodybird.lib.twitter_client_base.get_headers(client.clone())
+    let mut_headers: Vec<(str, str)> = headers
+    for i in 0..extra_headers.len() {
+        mut_headers = set_header(mut_headers, extra_headers[i].0.clone(), extra_headers[i].1.clone())
+    }
+    let req: bloodybird.lib.transport.TransportRequest = bloodybird.lib.transport.TransportRequest {
+        method: "POST",
+        url: url.clone(),
+        headers: mut_headers,
+        body: bloodybird.lib.transport.TransportBody.Json(body.clone()),
+        timeout_ms: .None,
+    }
+    http_send(client, req)
+}
+
+pub fn random_below(n: u64) -> u64 needs { std.sys.Random } {
+    if n == 0 {
+        return 0
+    }
+    let bytes: Vec<u8> = try {
+        std.sys.Random.bytes(8)?
+    } catch {
+        std.os.Errno { .. } => return 0,
+    }
+    if bytes.len() < 8 {
+        return 0
+    }
+    let mut_v: u64 = 0
+    for i in 0..8 {
+        mut_v = (mut_v << 8) | bytes[i].to_u64()
+    }
+    mut_v % n
+}
+
+fn is_retryable_status(status: u16) -> bool {
+    status == 429 || status == 500 || status == 502 || status == 503 || status == 504
+}
+
+/// Mirrors `fetchWithRetry`: up to 2 retries on 429/500/502/503/504 with Retry-After
+/// delta-seconds or exponential backoff plus jitter.
+pub fn fetch_with_retry(
+    client: bloodybird.lib.twitter_client_base.TwitterClient,
+    req: bloodybird.lib.transport.TransportRequest,
+) -> HttpOutcome needs { bloodybird.lib.transport.Transport, std.sys.Clock, std.sys.Random } {
+    let attempt: u64 = 0
+    while attempt <= 2 {
+        let outcome: HttpOutcome = http_send(client, req)
+        match outcome.clone() {
+            HttpOutcome.Err { .. } => return outcome,
+            HttpOutcome.Ok { status, headers, .. } => {
+                if !is_retryable_status(status) || attempt == 2 {
+                    return outcome
+                }
+                let retry_after: Option<str> = header_value(headers, "retry-after")
+                let delay_ms: u64 = match retry_after {
+                    .Some(raw) => match bloodybird.lib.jsnum.parse_int_prefix(raw) {
+                        .Some(v) => {
+                            if v >= 0 { (v * 1000).to_u64() } else { backoff_ms(attempt) }
+                        },
+                        .None => backoff_ms(attempt),
+                    },
+                    .None => backoff_ms(attempt),
+                }
+                std.time.sleep(std.time.millis(delay_ms.to_i64()))
+            },
+        }
+        attempt += 1
+    }
+    http_send(client, req)
+}
+
+fn backoff_ms(attempt: u64) -> u64 needs { std.sys.Random } {
+    let base: u64 = 500
+    let pow: u64 = 1 << attempt
+    base * pow + random_below(base)
+}
+
+// ---------------------------------------------------------------------------
+// Query IDs and GraphQL URLs
+// ---------------------------------------------------------------------------
+
+pub fn get_query_ids(
+    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    operation: str,
+    fallbacks: Vec<str>,
+) -> Vec<str> needs { std.sys.Fs, std.sys.Clock } {
+    let primary: str = bloodybird.lib.twitter_client_base.get_query_id(mut client, operation) ?? ""
+    let all: Vec<str> = []
+    if primary.len() > 0 {
+        all.push(primary)
+    }
+    for i in 0..fallbacks.len() {
+        if fallbacks[i].len() > 0 {
+            all.push(fallbacks[i].clone())
+        }
+    }
+    bloodybird.lib.twitter_client_utils.unique_ordered(all)
+}
+
+pub fn graphql_get(
+    client: bloodybird.lib.twitter_client_base.TwitterClient,
+    query_id: str,
+    operation: str,
+    params: Vec<(str, str)>,
+) -> HttpOutcome needs { bloodybird.lib.transport.Transport, std.sys.Random } {
+    let url: str = "${bloodybird.lib.twitter_client_constants.TWITTER_API_BASE}/${query_id}/${operation}?${build_query(params)}"
+    http_get(client, url)
+}
+
+pub fn graphql_post(
+    client: bloodybird.lib.twitter_client_base.TwitterClient,
+    query_id: str,
+    operation: str,
+    params: Vec<(str, str)>,
+    body: str,
+) -> HttpOutcome needs { bloodybird.lib.transport.Transport, std.sys.Random } {
+    let url: str = "${bloodybird.lib.twitter_client_constants.TWITTER_API_BASE}/${query_id}/${operation}?${build_query(params)}"
+    http_post_json(client, url, body, [])
+}
+
+// ---------------------------------------------------------------------------
+// Tweet pagination
+// ---------------------------------------------------------------------------
+
+/// One fetched page for the shared tweet paginator.
+@derive(Eq)
+pub struct PageFetch {
+    pub success: bool
+    pub tweets: Vec<bloodybird.types.tweet.Tweet> = []
+    pub cursor: Option<str> = .None
+    pub error: Option<str> = .None
+}
+
+pub fn page_ok(tweets: Vec<bloodybird.types.tweet.Tweet>, cursor: Option<str>) -> PageFetch {
+    PageFetch { success: true, tweets: tweets.clone(), cursor: cursor.clone(), error: .None }
+}
+
+pub fn page_err(error: str) -> PageFetch {
+    PageFetch { success: false, tweets: [], cursor: .None, error: .Some(error.clone()) }
+}
+
+/// Pure cursor pagination loop with an injected sleep callback. Mirrors the
+/// `while (unlimited || tweets.length < limit)` loops in the TS client modules.
+pub fn paginate_tweets_with_sleep(
+    limit: Option<u64>,
+    max_pages: Option<u64>,
+    start_cursor: Option<str>,
+    page_delay_ms: u64,
+    fetch_page: (u64, Option<str>) -> PageFetch,
+    sleep_ms: (u64) -> (),
+) -> bloodybird.lib.twitter_client_types.SearchResult {
+    let page_size: u64 = 20
+    let seen: Map<str, bool> = Map.new()
+    let tweets: Vec<bloodybird.types.tweet.Tweet> = []
+    let cursor: Option<str> = start_cursor.clone()
+    let next_cursor: Option<str> = .None
+    let pages_fetched: u64 = 0
+    while true {
+        let unlimited: bool = limit is .None
+        if !unlimited {
+            let lim: u64 = limit ?? 0
+            if tweets.len() >= lim {
+                break
+            }
+        }
+        if pages_fetched > 0 && page_delay_ms > 0 {
+            sleep_ms(page_delay_ms)
+        }
+        let page_count: u64 = if unlimited {
+            page_size
+        } else {
+            let lim: u64 = limit ?? 0
+            let remaining: u64 = lim - tweets.len()
+            if remaining < page_size { remaining } else { page_size }
+        }
+        let page: PageFetch = fetch_page(page_count, cursor.clone())
+        if !page.success {
+            return bloodybird.lib.twitter_client_types.SearchResult {
+                success: false,
+                tweets: [],
+                next_cursor: .None,
+                error: page.error,
+            }
+        }
+        pages_fetched += 1
+        let added: u64 = 0
+        for i in 0..page.tweets.len() {
+            let tweet: bloodybird.types.tweet.Tweet = page.tweets[i].clone()
+            if seen.contains(tweet.id.clone()) {
+                continue
+            }
+            seen.insert(tweet.id.clone(), true)
+            tweets.push(tweet)
+            added += 1
+            if !unlimited {
+                let lim: u64 = limit ?? 0
+                if tweets.len() >= lim {
+                    break
+                }
+            }
+        }
+        let page_cursor: Option<str> = page.cursor.clone()
+        let stop: bool = match page_cursor.clone() {
+            .None => true,
+            .Some(c) => {
+                if c.len() == 0 {
+                    true
+                } else {
+                    match cursor.clone() {
+                        .Some(cur) => cur == c,
+                        .None => false,
+                    }
+                }
+            },
+        }
+        if stop || page.tweets.len() == 0 || added == 0 {
+            next_cursor = .None
+            break
+        }
+        let cap_reached: bool = match max_pages {
+            .Some(m) => m > 0 && pages_fetched >= m,
+            .None => false,
+        }
+        if cap_reached {
+            next_cursor = page_cursor
+            break
+        }
+        cursor = page_cursor.clone()
+        next_cursor = page_cursor
+    }
+    bloodybird.lib.twitter_client_types.SearchResult {
+        success: true,
+        tweets,
+        next_cursor,
+        error: .None,
+    }
+}
+
+/// Shared cursor pagination loop for timelines/search/user-tweets/lists.
+pub fn paginate_tweets(
+    limit: Option<u64>,
+    max_pages: Option<u64>,
+    start_cursor: Option<str>,
+    page_delay_ms: u64,
+    fetch_page: (u64, Option<str>) -> PageFetch,
+) -> bloodybird.lib.twitter_client_types.SearchResult needs { std.sys.Clock } {
+    paginate_tweets_with_sleep(limit, max_pages, start_cursor, page_delay_ms, fetch_page, { ms: u64 => std.time.sleep(std.time.millis(ms.to_i64())) })
+}
+
+fn created_at_ms(tweet: bloodybird.types.tweet.Tweet) -> i64 {
+    match tweet.created_at {
+        .Some(raw) => {
+            if raw.len() == 0 {
+                0
+            } else {
+                bloodybird.lib.date.parse_date_ms(raw) ?? 0
+            }
+        },
+        .None => 0,
+    }
+}
+
+/// Stable ascending sort by `createdAt` (missing dates sort as 0).
+pub fn sort_tweets_by_created_at(tweets: Vec<bloodybird.types.tweet.Tweet>) -> Vec<bloodybird.types.tweet.Tweet> {
+    let out: Vec<bloodybird.types.tweet.Tweet> = []
+    for i in 0..tweets.len() {
+        out.push(tweets[i].clone())
+    }
+    // Insertion sort keeps equal timestamps in their original order (JS Array.sort is stable).
+    for i in 1..out.len() {
+        let key: bloodybird.types.tweet.Tweet = out[i].clone()
+        let key_ms: i64 = created_at_ms(key.clone())
+        let mut_j: i64 = i.to_i64()
+        while mut_j > 0 && created_at_ms(out[(mut_j - 1).to_u64()].clone()) > key_ms {
+            out[mut_j.to_u64()] = out[(mut_j - 1).to_u64()].clone()
+            mut_j -= 1
+        }
+        out[mut_j.to_u64()] = key
+    }
+    out
+}

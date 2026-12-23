@@ -1,0 +1,469 @@
+namespace bloodybird.verify.read_pagination_model
+
+/// Abstract state of the shared tweet pagination loop (`paginate_tweets_with_sleep` in
+/// `lib/twitter_client_read.blood`) over a fixed 4-page script plus a self-looping cursor.
+/// Cursor codes: 0=None, 1=c2, 2=c3, 3=c4, 4=loop.
+@derive(Eq, Ord, Hash, Copy)
+pub struct ReadPagState {
+    pub limit: u8
+    pub max_pages: u8
+    pub delay_ms: u8
+    pub start_cursor: u8
+    pub ran: bool
+    pub attempts: u8
+    pub sleeps: u8
+    pub pages_fetched: u8
+    pub seen_mask: u8
+    pub items_len: u8
+    pub next_cursor: u8
+    pub success: bool
+    pub error: bool
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum ReadPagAct {
+    SetLimit { value: u8 }
+    SetMaxPages { value: u8 }
+    SetDelay { ms: u8 }
+    SetStartCursor { cursor: u8 }
+    Run
+}
+
+/// Model parameters: `fail_at` 0 means no page fails; 1..5 fails the page at cursor code
+/// `fail_at - 1`. `bug` 0 honest; 1 skips dedup; 2 makes maxPages off by one; 3 ignores the
+/// page delay; 4 ignores the item limit.
+@derive(Copy)
+pub struct ReadPaginationModel {
+    pub fail_at: u8
+    pub bug: u8
+}
+
+pub fn cursor_to_str(code: u8) -> Option<str> {
+    match code {
+        1 => .Some("c2"),
+        2 => .Some("c3"),
+        3 => .Some("c4"),
+        4 => .Some("loop"),
+        _ => .None,
+    }
+}
+
+pub fn cursor_from_str(s: Option<str>) -> u8 {
+    match s {
+        .Some(v) => {
+            if v == "c2" {
+                1
+            } else if v == "c3" {
+                2
+            } else if v == "c4" {
+                3
+            } else if v == "loop" {
+                4
+            } else {
+                0
+            }
+        },
+        .None => 0,
+    }
+}
+
+pub fn page_items(code: u8) -> Vec<str> {
+    let out: Vec<str> = []
+    match code {
+        0 => {
+            out.push("a")
+            out.push("b")
+        },
+        1 => {
+            out.push("b")
+            out.push("c")
+        },
+        2 => {
+            out.push("c")
+            out.push("d")
+        },
+        3 => {
+            out.push("d")
+            out.push("e")
+        },
+        _ => out.push("x"),
+    }
+    out
+}
+
+pub fn page_tweets(code: u8) -> Vec<bloodybird.types.tweet.Tweet> {
+    let ids: Vec<str> = page_items(code)
+    let out: Vec<bloodybird.types.tweet.Tweet> = []
+    for i in 0..ids.len() {
+        out.push(bloodybird.types.tweet.Tweet {
+            id: ids[i].clone(),
+            text: ids[i].clone(),
+            author: bloodybird.types.tweet.Author { username: "u", name: "U" },
+        })
+    }
+    out
+}
+
+pub fn page_next(code: u8) -> u8 {
+    match code {
+        0 => 1,
+        1 => 2,
+        2 => 3,
+        3 => 0,
+        _ => 4,
+    }
+}
+
+fn key_bit(key: str) -> u8 {
+    if key == "a" {
+        1
+    } else if key == "b" {
+        2
+    } else if key == "c" {
+        4
+    } else if key == "d" {
+        8
+    } else if key == "e" {
+        16
+    } else if key == "x" {
+        32
+    } else {
+        0
+    }
+}
+
+fn popcount(mask: u8) -> u8 {
+    let n: u8 = 0
+    for i in 0..8u8 {
+        if ((mask >> i) & 1u8) == 1u8 {
+            n += 1
+        }
+    }
+    n
+}
+
+pub fn mask_for_tweets(tweets: Vec<bloodybird.types.tweet.Tweet>) -> u8 {
+    let mask: u8 = 0
+    for i in 0..tweets.len() {
+        mask = mask | key_bit(tweets[i].id.clone())
+    }
+    mask
+}
+
+pub fn read_pag_action_name(a: ReadPagAct) -> str {
+    match a {
+        ReadPagAct.SetLimit { value } => "set-limit ${value}",
+        ReadPagAct.SetMaxPages { value } => "set-max-pages ${value}",
+        ReadPagAct.SetDelay { ms } => "set-delay ${ms}",
+        ReadPagAct.SetStartCursor { cursor } => "set-start-cursor ${cursor}",
+        ReadPagAct.Run => "run",
+    }
+}
+
+impl verify.Named<ReadPagAct> for ReadPaginationModel {
+    fn action_name(_m: Self, a: ReadPagAct) -> str { read_pag_action_name(a) }
+}
+
+fn model_step(m: ReadPaginationModel, s: ReadPagState, a: ReadPagAct) -> Option<ReadPagState> {
+    match a {
+        ReadPagAct.SetLimit { value } => {
+            if s.ran { return .None }
+            .Some(ReadPagState { limit: value, ..s })
+        },
+        ReadPagAct.SetMaxPages { value } => {
+            if s.ran { return .None }
+            .Some(ReadPagState { max_pages: value, ..s })
+        },
+        ReadPagAct.SetDelay { ms } => {
+            if s.ran { return .None }
+            .Some(ReadPagState { delay_ms: ms, ..s })
+        },
+        ReadPagAct.SetStartCursor { cursor } => {
+            if s.ran { return .None }
+            .Some(ReadPagState { start_cursor: cursor, ..s })
+        },
+        ReadPagAct.Run => {
+            if s.ran { return .None }
+            let cursor: u8 = s.start_cursor
+            let tweets_len: u8 = 0
+            let seen_mask: u8 = 0
+            let next_cursor: u8 = 0
+            let pages_fetched: u8 = 0
+            let attempts: u8 = 0
+            let sleeps: u8 = 0
+            let success: bool = true
+            let error: bool = false
+            while true {
+                let unlimited: bool = s.limit == 0
+                if !unlimited && tweets_len >= s.limit {
+                    break
+                }
+                if pages_fetched > 0 && s.delay_ms > 0 {
+                    if m.bug != 3 {
+                        sleeps += 1
+                    }
+                }
+                attempts += 1
+                if m.fail_at != 0 && cursor + 1 == m.fail_at {
+                    success = false
+                    error = true
+                    tweets_len = 0
+                    seen_mask = 0
+                    next_cursor = 0
+                    break
+                }
+                pages_fetched += 1
+                let items: Vec<str> = page_items(cursor)
+                let added: u8 = 0
+                for i in 0..items.len() {
+                    let bit: u8 = key_bit(items[i])
+                    if m.bug == 1 {
+                        seen_mask = seen_mask | bit
+                        tweets_len += 1
+                        added += 1
+                    } else if (seen_mask & bit) == 0 {
+                        seen_mask = seen_mask | bit
+                        tweets_len += 1
+                        added += 1
+                    }
+                    if !unlimited && m.bug != 4 && tweets_len >= s.limit {
+                        break
+                    }
+                }
+                let page_cursor: u8 = page_next(cursor)
+                let stop: bool = page_cursor == 0 || page_cursor == cursor
+                if stop || items.len() == 0 || added == 0 {
+                    next_cursor = 0
+                    break
+                }
+                let cap_reached: bool = if m.bug == 2 {
+                    s.max_pages != 0 && pages_fetched > s.max_pages
+                } else {
+                    s.max_pages != 0 && pages_fetched >= s.max_pages
+                }
+                if cap_reached {
+                    next_cursor = page_cursor
+                    break
+                }
+                cursor = page_cursor
+                next_cursor = page_cursor
+            }
+            .Some(ReadPagState {
+                ran: true,
+                attempts,
+                sleeps,
+                pages_fetched,
+                seen_mask,
+                items_len: tweets_len,
+                next_cursor,
+                success,
+                error,
+                ..s
+            })
+        },
+    }
+}
+
+fn model_check(s: ReadPagState, mut broken: Vec<verify.FailureId>) {
+    if s.items_len != popcount(s.seen_mask) {
+        broken.push(verify.FailureId.invariant("items", verify.FailureKind.Custom("items-len-mismatch")))
+    }
+    if s.max_pages != 0 && s.pages_fetched > s.max_pages {
+        broken.push(verify.FailureId.invariant("pages", verify.FailureKind.Custom("max-pages-exceeded")))
+    }
+    if s.limit != 0 && s.items_len > s.limit {
+        broken.push(verify.FailureId.invariant("limit", verify.FailureKind.Custom("limit-exceeded")))
+    }
+    if s.error && (s.success || s.items_len != 0) {
+        broken.push(verify.FailureId.invariant("failed", verify.FailureKind.Custom("failed-not-empty")))
+    }
+    if s.ran && !s.success && !s.error {
+        broken.push(verify.FailureId.invariant("done", verify.FailureKind.Custom("done-without-outcome")))
+    }
+    if s.delay_ms == 0 {
+        if s.sleeps != 0 {
+            broken.push(verify.FailureId.invariant("delay", verify.FailureKind.Custom("slept-without-delay")))
+        }
+    } else if s.attempts > 0 {
+        if s.sleeps != s.attempts - 1 {
+            broken.push(verify.FailureId.invariant("delay", verify.FailureKind.Custom("delay-sleep-mismatch")))
+        }
+    }
+    if s.attempts > 5 {
+        broken.push(verify.FailureId.invariant("attempts", verify.FailureKind.Custom("too-many-attempts")))
+    }
+    if s.ran && s.next_cursor != 0 {
+        let capped: bool = s.max_pages != 0 && s.pages_fetched >= s.max_pages
+        let limited: bool = s.limit != 0 && s.items_len >= s.limit
+        if !capped && !limited {
+            broken.push(verify.FailureId.invariant("next-cursor", verify.FailureKind.Custom("cursor-without-stop")))
+        }
+    }
+}
+
+pub fn initial_state() -> ReadPagState {
+    ReadPagState {
+        limit: 0,
+        max_pages: 0,
+        delay_ms: 0,
+        start_cursor: 0,
+        ran: false,
+        attempts: 0,
+        sleeps: 0,
+        pages_fetched: 0,
+        seen_mask: 0,
+        items_len: 0,
+        next_cursor: 0,
+        success: false,
+        error: false,
+    }
+}
+
+impl verify.Model<ReadPagState, ReadPagAct> for ReadPaginationModel {
+    fn init(_m: Self, mut out: Vec<ReadPagState>) {
+        out.push(initial_state())
+    }
+
+    fn actions(_m: Self, s: ReadPagState, mut out: Vec<ReadPagAct>) {
+        if !s.ran {
+            for v in 0..=4u8 {
+                out.push(ReadPagAct.SetLimit { value: v })
+            }
+            for v in 0..=4u8 {
+                out.push(ReadPagAct.SetMaxPages { value: v })
+            }
+            out.push(ReadPagAct.SetDelay { ms: 0 })
+            out.push(ReadPagAct.SetDelay { ms: 25 })
+            for c in 0..=4u8 {
+                out.push(ReadPagAct.SetStartCursor { cursor: c })
+            }
+            out.push(ReadPagAct.Run)
+        }
+    }
+
+    fn step(m: Self, s: ReadPagState, a: ReadPagAct) -> Option<ReadPagState> {
+        model_step(m, s, a)
+    }
+
+    fn check(_m: Self, s: ReadPagState, mut broken: Vec<verify.FailureId>) {
+        model_check(s, mut broken)
+    }
+}
+
+/// Honest SUT wrapping the real pure `paginate_tweets_with_sleep` loop.
+pub struct ReadPaginationSut {
+    pub fail_at: u8,
+    pub state: ReadPagState,
+}
+
+pub fn new_sut(fail_at: u8) -> ReadPaginationSut {
+    ReadPaginationSut { fail_at, state: initial_state() }
+}
+
+impl verify.Sut<ReadPagState, ReadPagAct> for ReadPaginationSut {
+    fn reset(mut sut: Self) {
+        sut.state = initial_state()
+    }
+
+    fn apply(mut sut: Self, a: ReadPagAct) fails { verify.Refused } {
+        match a {
+            ReadPagAct.SetLimit { value } => {
+                if sut.state.ran { fail verify.Refused {} }
+                sut.state.limit = value
+            },
+            ReadPagAct.SetMaxPages { value } => {
+                if sut.state.ran { fail verify.Refused {} }
+                sut.state.max_pages = value
+            },
+            ReadPagAct.SetDelay { ms } => {
+                if sut.state.ran { fail verify.Refused {} }
+                sut.state.delay_ms = ms
+            },
+            ReadPagAct.SetStartCursor { cursor } => {
+                if sut.state.ran { fail verify.Refused {} }
+                sut.state.start_cursor = cursor
+            },
+            ReadPagAct.Run => {
+                if sut.state.ran { fail verify.Refused {} }
+                let fail_at: u8 = sut.fail_at
+                let limit_opt: Option<u64> = if sut.state.limit == 0 { .None } else { .Some(sut.state.limit.to_u64()) }
+                let max_pages_opt: Option<u64> = if sut.state.max_pages == 0 { .None } else { .Some(sut.state.max_pages.to_u64()) }
+                let start_cursor: Option<str> = cursor_to_str(sut.state.start_cursor)
+                let delay_ms: u64 = sut.state.delay_ms.to_u64()
+                let calls: u64 = 0
+                let pages_fetched: u64 = 0
+                let sleeps: u64 = 0
+                let result = bloodybird.lib.twitter_client_read.paginate_tweets_with_sleep(
+                    limit_opt,
+                    max_pages_opt,
+                    start_cursor,
+                    delay_ms,
+                    { count: u64, cursor: Option<str> => {
+                        let _ = count
+                        calls += 1
+                        let code: u8 = cursor_from_str(cursor)
+                        if fail_at != 0 && code + 1 == fail_at {
+                            bloodybird.lib.twitter_client_read.page_err("boom")
+                        } else {
+                            pages_fetched += 1
+                            bloodybird.lib.twitter_client_read.page_ok(page_tweets(code), cursor_to_str(page_next(code)))
+                        }
+                    } },
+                    { ms: u64 => {
+                        let _ = ms
+                        sleeps += 1
+                    } },
+                )
+                let has_error: bool = match result.error {
+                    .Some(_) => true,
+                    .None => false,
+                }
+                sut.state = ReadPagState {
+                    limit: sut.state.limit,
+                    max_pages: sut.state.max_pages,
+                    delay_ms: sut.state.delay_ms,
+                    start_cursor: sut.state.start_cursor,
+                    ran: true,
+                    attempts: calls.to_u8(),
+                    sleeps: sleeps.to_u8(),
+                    pages_fetched: pages_fetched.to_u8(),
+                    seen_mask: mask_for_tweets(result.tweets.clone()),
+                    items_len: result.tweets.len().to_u8(),
+                    next_cursor: cursor_from_str(result.next_cursor),
+                    success: result.success,
+                    error: has_error,
+                }
+            },
+        }
+    }
+
+    fn observe(sut: Self) -> ReadPagState {
+        sut.state
+    }
+}
+
+/// Deliberately broken SUT driven by the model's bug switch.
+@derive(Copy)
+pub struct BrokenReadPaginationSut {
+    pub state: ReadPagState,
+    pub fail_at: u8,
+    pub bug: u8,
+}
+
+impl verify.Sut<ReadPagState, ReadPagAct> for BrokenReadPaginationSut {
+    fn reset(mut sut: Self) {
+        sut.state = initial_state()
+    }
+
+    fn apply(mut sut: Self, a: ReadPagAct) fails { verify.Refused } {
+        let model = ReadPaginationModel { fail_at: sut.fail_at, bug: sut.bug }
+        match model_step(model, sut.state, a) {
+            .Some(next) => sut.state = next,
+            .None => fail verify.Refused {},
+        }
+    }
+
+    fn observe(sut: Self) -> ReadPagState {
+        sut.state
+    }
+}

@@ -1,0 +1,371 @@
+namespace bloodybird.lib.twitter_client_lists
+
+// Mirrors src/lib/twitter-client-lists.ts: owned lists, memberships, and list timelines.
+
+@derive(Eq)
+pub struct ListsPageResult {
+    pub success: bool
+    pub lists: Vec<bloodybird.lib.twitter_client_types.TwitterList> = []
+    pub error: Option<str> = .None
+    pub had404: bool = false
+}
+
+@derive(Eq)
+pub struct ListTimelinePageResult {
+    pub success: bool
+    pub tweets: Vec<bloodybird.types.tweet.Tweet> = []
+    pub cursor: Option<str> = .None
+    pub error: Option<str> = .None
+    pub had404: bool = false
+}
+
+fn lower_ascii(s: str) -> str {
+    let out: std.bytes.Bytes = std.bytes.Bytes.new()
+    for i in 0..s.len() {
+        let b: u8 = s.byte(i)
+        let lb: u8 = if b >= 'A' && b <= 'Z' { b + 32u8 } else { b }
+        out.push_byte(lb)
+    }
+    try {
+        out.to_str()?
+    } catch {
+        std.Malformed { .. } => s.clone(),
+    }
+}
+
+/// Mirrors `parseList`.
+pub fn parse_list(list_result: std.json.Value) -> Option<bloodybird.lib.twitter_client_types.TwitterList> {
+    let id: Option<str> = bloodybird.lib.twitter_client_read.json_get_str(list_result.clone(), "id_str")
+    let name: Option<str> = bloodybird.lib.twitter_client_read.json_get_str(list_result.clone(), "name")
+    let id_str: str = match id {
+        .Some(v) => {
+            if v.len() == 0 { return .None }
+            v
+        },
+        .None => return .None,
+    }
+    let name_str: str = match name {
+        .Some(v) => {
+            if v.len() == 0 { return .None }
+            v
+        },
+        .None => return .None,
+    }
+    let owner_raw: Option<std.json.Value> = bloodybird.lib.twitter_client_read.json_nested(list_result.clone(), ["user_results", "result"])
+    let owner: Option<bloodybird.lib.twitter_client_types.CurrentUser> = match owner_raw {
+        .Some(o) => {
+            let oid: str = bloodybird.lib.twitter_client_read.json_get_str(o.clone(), "rest_id") ?? ""
+            let ousername: str = bloodybird.lib.twitter_client_read.json_nested_str(o.clone(), ["legacy", "screen_name"]) ?? ""
+            let oname: str = bloodybird.lib.twitter_client_read.json_nested_str(o, ["legacy", "name"]) ?? ""
+            .Some(bloodybird.lib.twitter_client_types.CurrentUser { id: oid, username: ousername, name: oname })
+        },
+        .None => .None,
+    }
+    let mode: Option<str> = bloodybird.lib.twitter_client_read.json_get_str(list_result.clone(), "mode")
+    let is_private: bool = match mode {
+        .Some(m) => lower_ascii(m) == "private",
+        .None => false,
+    }
+    .Some(bloodybird.lib.twitter_client_types.TwitterList {
+        id: id_str,
+        name: name_str,
+        description: bloodybird.lib.twitter_client_read.json_get_str(list_result.clone(), "description"),
+        member_count: bloodybird.lib.twitter_client_read.json_get_u64(list_result.clone(), "member_count"),
+        subscriber_count: bloodybird.lib.twitter_client_read.json_get_u64(list_result.clone(), "subscriber_count"),
+        is_private: .Some(is_private),
+        created_at: bloodybird.lib.twitter_client_read.json_get_str(list_result, "created_at"),
+        owner,
+    })
+}
+
+/// Mirrors `parseListsFromInstructions`.
+pub fn parse_lists_from_instructions(instructions: Option<std.json.Value>) -> Vec<bloodybird.lib.twitter_client_types.TwitterList> {
+    let lists: Vec<bloodybird.lib.twitter_client_types.TwitterList> = []
+    let list: Vec<std.json.Value> = match instructions {
+        .Some(v) => bloodybird.lib.twitter_client_read.json_as_list(v) ?? [],
+        .None => return lists,
+    }
+    for i in 0..list.len() {
+        let entries: Vec<std.json.Value> = bloodybird.lib.twitter_client_read.json_get_list(list[i].clone(), "entries") ?? []
+        for j in 0..entries.len() {
+            let list_result: std.json.Value = match bloodybird.lib.twitter_client_read.json_nested(entries[j].clone(), ["content", "itemContent", "list"]) {
+                .Some(v) => v,
+                .None => continue,
+            }
+            match parse_list(list_result) {
+                .Some(parsed) => lists.push(parsed),
+                .None => (),
+            }
+        }
+    }
+    lists
+}
+
+fn lists_variables(user_id: str, count: u64) -> str {
+    "{\"userId\":${bloodybird.lib.twitter_client_base.json_string(user_id)},\"count\":${count},\"isListMembershipShown\":true,\"isListMemberTargetUserId\":${bloodybird.lib.twitter_client_base.json_string(user_id)}}"
+}
+
+fn fetch_lists_once(
+    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    operation: str,
+    fallback: str,
+    user_id: str,
+    count: u64,
+    unknown_error: str,
+) -> ListsPageResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    let features: Map<str, bool> = bloodybird.lib.twitter_client_features.build_lists_features(client.feature_overrides.clone())
+    let params: Vec<(str, str)> = [
+        ("variables", lists_variables(user_id, count)),
+        ("features", bloodybird.lib.twitter_client_base.bool_map_to_json(features)),
+    ]
+    let query_ids: Vec<str> = bloodybird.lib.twitter_client_read.get_query_ids(mut client, operation.clone(), [fallback.clone()])
+    let query_suffix: str = bloodybird.lib.twitter_client_read.build_query(params)
+    let client_copy: bloodybird.lib.twitter_client_base.TwitterClient = client.clone()
+    let last_error: Option<str> = .None
+    let had404: bool = false
+    for i in 0..query_ids.len() {
+        let url: str = "${bloodybird.lib.twitter_client_constants.TWITTER_API_BASE}/${query_ids[i]}/${operation}?${query_suffix}"
+        let outcome: bloodybird.lib.twitter_client_read.HttpOutcome = bloodybird.lib.twitter_client_read.http_get(client_copy, url)
+        match outcome {
+            bloodybird.lib.twitter_client_read.HttpOutcome.Err { message } => {
+                last_error = .Some(message)
+            },
+            bloodybird.lib.twitter_client_read.HttpOutcome.Ok { status, body, .. } => {
+                if status == 404 {
+                    had404 = true
+                    last_error = .Some("HTTP 404")
+                    continue
+                }
+                if !bloodybird.lib.twitter_client_read.is_ok(status) {
+                    return ListsPageResult {
+                        success: false,
+                        lists: [],
+                        error: .Some(bloodybird.lib.twitter_client_read.http_error_message(status, body)),
+                        had404,
+                    }
+                }
+                let data: std.json.Value = match bloodybird.lib.twitter_client_read.parse_json(body) {
+                    .Some(v) => v,
+                    .None => {
+                        last_error = .Some("Invalid JSON response")
+                        continue
+                    },
+                }
+                match bloodybird.lib.twitter_client_read.json_errors_joined(data.clone(), ", ") {
+                    .Some(message) => {
+                        return ListsPageResult { success: false, lists: [], error: .Some(message), had404 }
+                    },
+                    .None => (),
+                }
+                let instructions: Option<std.json.Value> = bloodybird.lib.twitter_client_read.json_nested(data, ["data", "user", "result", "timeline", "timeline", "instructions"])
+                let lists: Vec<bloodybird.lib.twitter_client_types.TwitterList> = parse_lists_from_instructions(instructions)
+                return ListsPageResult { success: true, lists, error: .None, had404 }
+            },
+        }
+    }
+    ListsPageResult {
+        success: false,
+        lists: [],
+        error: .Some(last_error ?? unknown_error),
+        had404,
+    }
+}
+
+fn get_lists(
+    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    operation: str,
+    fallback: str,
+    count: u64,
+    unknown_error: str,
+) -> bloodybird.lib.twitter_client_types.ListsResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    let user_result: bloodybird.lib.twitter_client_types.CurrentUserResult = bloodybird.lib.twitter_client_base.get_current_user(mut client)
+    if !user_result.success || user_result.user is .None {
+        return bloodybird.lib.twitter_client_types.ListsResult {
+            success: false,
+            lists: [],
+            error: .Some(user_result.error ?? "Could not determine current user"),
+        }
+    }
+    let user: bloodybird.lib.twitter_client_types.CurrentUser = match user_result.user {
+        .Some(u) => u,
+        .None => return bloodybird.lib.twitter_client_types.ListsResult { success: false, lists: [], error: .Some("Could not determine current user") },
+    }
+    let first: ListsPageResult = fetch_lists_once(mut client, operation.clone(), fallback.clone(), user.id.clone(), count, unknown_error.clone())
+    if first.success {
+        return bloodybird.lib.twitter_client_types.ListsResult { success: true, lists: first.lists, error: .None }
+    }
+    if first.had404 {
+        let _ = bloodybird.lib.twitter_client_base.refresh_query_ids(mut client)
+        let second: ListsPageResult = fetch_lists_once(mut client, operation, fallback, user.id, count, unknown_error)
+        if second.success {
+            return bloodybird.lib.twitter_client_types.ListsResult { success: true, lists: second.lists, error: .None }
+        }
+        return bloodybird.lib.twitter_client_types.ListsResult { success: false, lists: [], error: second.error }
+    }
+    bloodybird.lib.twitter_client_types.ListsResult { success: false, lists: [], error: first.error }
+}
+
+/// Mirrors `getOwnedLists`.
+pub fn get_owned_lists(
+    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    count: u64,
+) -> bloodybird.lib.twitter_client_types.ListsResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    get_lists(mut client, "ListOwnerships", "wQcOSjSQ8NtgxIwvYl1lMg", count, "Unknown error fetching owned lists")
+}
+
+/// Mirrors `getListMemberships`.
+pub fn get_list_memberships(
+    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    count: u64,
+) -> bloodybird.lib.twitter_client_types.ListsResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    get_lists(mut client, "ListMemberships", "BlEXXdARdSeL_0KyKHHvvg", count, "Unknown error fetching list memberships")
+}
+
+fn list_timeline_variables(list_id: str, page_count: u64, page_cursor: Option<str>) -> str {
+    let cursor_part: str = match page_cursor {
+        .Some(c) => {
+            if c.len() > 0 { ",\"cursor\":${bloodybird.lib.twitter_client_base.json_string(c)}" } else { "" }
+        },
+        .None => "",
+    }
+    "{\"listId\":${bloodybird.lib.twitter_client_base.json_string(list_id)},\"count\":${page_count}${cursor_part}}"
+}
+
+fn fetch_list_timeline_page(
+    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    list_id: str,
+    page_count: u64,
+    page_cursor: Option<str>,
+    include_raw: bool,
+) -> ListTimelinePageResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    let features: Map<str, bool> = bloodybird.lib.twitter_client_features.build_lists_features(client.feature_overrides.clone())
+    let params: Vec<(str, str)> = [
+        ("variables", list_timeline_variables(list_id, page_count, page_cursor)),
+        ("features", bloodybird.lib.twitter_client_base.bool_map_to_json(features)),
+    ]
+    let query_ids: Vec<str> = bloodybird.lib.twitter_client_read.get_query_ids(mut client, "ListLatestTweetsTimeline", ["2TemLyqrMpTeAmysdbnVqw"])
+    let query_suffix: str = bloodybird.lib.twitter_client_read.build_query(params)
+    let client_copy: bloodybird.lib.twitter_client_base.TwitterClient = client.clone()
+    let last_error: Option<str> = .None
+    let had404: bool = false
+    for i in 0..query_ids.len() {
+        let url: str = "${bloodybird.lib.twitter_client_constants.TWITTER_API_BASE}/${query_ids[i]}/ListLatestTweetsTimeline?${query_suffix}"
+        let outcome: bloodybird.lib.twitter_client_read.HttpOutcome = bloodybird.lib.twitter_client_read.http_get(client_copy, url)
+        match outcome {
+            bloodybird.lib.twitter_client_read.HttpOutcome.Err { message } => {
+                last_error = .Some(message)
+            },
+            bloodybird.lib.twitter_client_read.HttpOutcome.Ok { status, body, .. } => {
+                if status == 404 {
+                    had404 = true
+                    last_error = .Some("HTTP 404")
+                    continue
+                }
+                if !bloodybird.lib.twitter_client_read.is_ok(status) {
+                    return ListTimelinePageResult {
+                        success: false,
+                        tweets: [],
+                        cursor: .None,
+                        error: .Some(bloodybird.lib.twitter_client_read.http_error_message(status, body)),
+                        had404,
+                    }
+                }
+                let data: std.json.Value = match bloodybird.lib.twitter_client_read.parse_json(body) {
+                    .Some(v) => v,
+                    .None => {
+                        last_error = .Some("Invalid JSON response")
+                        continue
+                    },
+                }
+                match bloodybird.lib.twitter_client_read.json_errors_joined(data.clone(), ", ") {
+                    .Some(message) => {
+                        return ListTimelinePageResult { success: false, tweets: [], cursor: .None, error: .Some(message), had404 }
+                    },
+                    .None => (),
+                }
+                let instructions: Option<std.json.Value> = bloodybird.lib.twitter_client_read.json_nested(data, ["data", "list", "tweets_timeline", "timeline", "instructions"])
+                let page_tweets: Vec<bloodybird.types.tweet.Tweet> = bloodybird.lib.twitter_client_utils.parse_tweets_from_instructions(instructions.clone(), bloodybird.lib.twitter_client_types.ParseTweetsOptions {
+                    quote_depth: client.quote_depth,
+                    include_raw,
+                })
+                let next_cursor: Option<str> = bloodybird.lib.twitter_client_utils.extract_cursor_from_instructions(instructions, "Bottom")
+                return ListTimelinePageResult { success: true, tweets: page_tweets, cursor: next_cursor, error: .None, had404 }
+            },
+        }
+    }
+    ListTimelinePageResult {
+        success: false,
+        tweets: [],
+        cursor: .None,
+        error: .Some(last_error ?? "Unknown error fetching list timeline"),
+        had404,
+    }
+}
+
+fn fetch_list_timeline_with_refresh(
+    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    list_id: str,
+    page_count: u64,
+    page_cursor: Option<str>,
+    include_raw: bool,
+) -> ListTimelinePageResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    let first: ListTimelinePageResult = fetch_list_timeline_page(mut client, list_id.clone(), page_count, page_cursor.clone(), include_raw)
+    if first.success {
+        return first
+    }
+    if first.had404 {
+        let _ = bloodybird.lib.twitter_client_base.refresh_query_ids(mut client)
+        let second: ListTimelinePageResult = fetch_list_timeline_page(mut client, list_id, page_count, page_cursor, include_raw)
+        if second.success {
+            return second
+        }
+        return ListTimelinePageResult { success: false, tweets: [], cursor: .None, error: second.error, had404: second.had404 }
+    }
+    ListTimelinePageResult { success: false, tweets: [], cursor: .None, error: first.error, had404: first.had404 }
+}
+
+fn list_timeline_paged(
+    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    list_id: str,
+    limit: Option<u64>,
+    options: bloodybird.lib.twitter_client_types.TimelinePaginationOptions,
+) -> bloodybird.lib.twitter_client_types.SearchResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    let include_raw: bool = options.include_raw
+    bloodybird.lib.twitter_client_read.paginate_tweets(
+        limit,
+        options.max_pages,
+        options.cursor.clone(),
+        0,
+        { page_count: u64, page_cursor: Option<str> => {
+            let page: ListTimelinePageResult = fetch_list_timeline_with_refresh(mut client, list_id.clone(), page_count, page_cursor, include_raw)
+            if page.success {
+                bloodybird.lib.twitter_client_read.page_ok(page.tweets, page.cursor)
+            } else {
+                bloodybird.lib.twitter_client_read.page_err(page.error ?? "Unknown error fetching list timeline")
+            }
+        } },
+    )
+}
+
+/// Mirrors `getListTimeline`.
+pub fn get_list_timeline(
+    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    list_id: str,
+    count: u64,
+    options: bloodybird.lib.twitter_client_types.TimelineFetchOptions,
+) -> bloodybird.lib.twitter_client_types.SearchResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    list_timeline_paged(mut client, list_id, .Some(count), bloodybird.lib.twitter_client_types.TimelinePaginationOptions {
+        include_raw: options.include_raw,
+        max_pages: .None,
+        cursor: .None,
+    })
+}
+
+/// Mirrors `getAllListTimeline`.
+pub fn get_all_list_timeline(
+    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    list_id: str,
+    options: bloodybird.lib.twitter_client_types.TimelinePaginationOptions,
+) -> bloodybird.lib.twitter_client_types.SearchResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    list_timeline_paged(mut client, list_id, .None, options)
+}

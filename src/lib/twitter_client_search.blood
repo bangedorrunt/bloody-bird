@@ -1,0 +1,213 @@
+namespace bloodybird.lib.twitter_client_search
+
+// Mirrors src/lib/twitter-client-search.ts: SearchTimeline POST with query-ID fallback,
+// validation-failure refresh, and cursor pagination.
+
+@derive(Eq)
+pub struct SearchPageResult {
+    pub success: bool
+    pub tweets: Vec<bloodybird.types.tweet.Tweet> = []
+    pub cursor: Option<str> = .None
+    pub error: Option<str> = .None
+    pub had404: bool = false
+}
+
+fn is_query_id_mismatch(payload: str) -> bool {
+    let data: std.json.Value = match bloodybird.lib.twitter_client_read.parse_json(payload) {
+        .Some(v) => v,
+        .None => return false,
+    }
+    let errors: Vec<std.json.Value> = match bloodybird.lib.twitter_client_read.json_get(data, "errors") {
+        .Some(inner) => bloodybird.lib.twitter_client_read.json_as_list(inner) ?? [],
+        .None => [],
+    }
+    for i in 0..errors.len() {
+        let error: std.json.Value = errors[i].clone()
+        if bloodybird.lib.twitter_client_read.json_nested_str(error.clone(), ["extensions", "code"]) == .Some("GRAPHQL_VALIDATION_FAILED") {
+            return true
+        }
+        let has_raw_query: bool = match bloodybird.lib.twitter_client_read.json_get(error.clone(), "path") {
+            .Some(inner) => match bloodybird.lib.twitter_client_read.json_as_list(inner) {
+                .Some(items) => {
+                    let found: bool = false
+                    for j in 0..items.len() {
+                        match items[j] {
+                            std.json.Value.Str { value } => {
+                                if value == "rawQuery" {
+                                    found = true
+                                }
+                            },
+                            _ => (),
+                        }
+                    }
+                    found
+                },
+                .None => false,
+            },
+            .None => false,
+        }
+        if has_raw_query {
+            let message: str = bloodybird.lib.twitter_client_read.json_get_str(error, "message") ?? ""
+            if bloodybird.lib.twitter_client_read.contains_must_be_defined(message) {
+                return true
+            }
+        }
+    }
+    false
+}
+
+fn search_variables(query: str, page_count: u64, page_cursor: Option<str>) -> str {
+    let cursor_part: str = match page_cursor {
+        .Some(c) => {
+            if c.len() > 0 { ",\"cursor\":${bloodybird.lib.twitter_client_base.json_string(c)}" } else { "" }
+        },
+        .None => "",
+    }
+    "{\"rawQuery\":${bloodybird.lib.twitter_client_base.json_string(query)},\"count\":${page_count},\"querySource\":\"typed_query\",\"product\":\"Latest\"${cursor_part}}"
+}
+
+fn fetch_search_page(
+    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    query: str,
+    page_count: u64,
+    page_cursor: Option<str>,
+    include_raw: bool,
+) -> SearchPageResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    let features: Map<str, bool> = bloodybird.lib.twitter_client_features.build_search_features(client.feature_overrides.clone())
+    let query_ids: Vec<str> = bloodybird.lib.twitter_client_base.get_search_timeline_query_ids(mut client)
+    let params: Vec<(str, str)> = [("variables", search_variables(query, page_count, page_cursor.clone()))]
+    let query_suffix: str = bloodybird.lib.twitter_client_read.build_query(params)
+    let features_json: str = bloodybird.lib.twitter_client_base.bool_map_to_json(features)
+    let client_copy: bloodybird.lib.twitter_client_base.TwitterClient = client.clone()
+    let last_error: Option<str> = .None
+    let had404: bool = false
+    for i in 0..query_ids.len() {
+        let url: str = "${bloodybird.lib.twitter_client_constants.TWITTER_API_BASE}/${query_ids[i]}/SearchTimeline?${query_suffix}"
+        let body: str = "{\"features\":${features_json},\"queryId\":${bloodybird.lib.twitter_client_base.json_string(query_ids[i])}}"
+        let outcome: bloodybird.lib.twitter_client_read.HttpOutcome = bloodybird.lib.twitter_client_read.http_post_json(client_copy, url, body, [])
+        match outcome {
+            bloodybird.lib.twitter_client_read.HttpOutcome.Err { message } => {
+                last_error = .Some(message)
+            },
+            bloodybird.lib.twitter_client_read.HttpOutcome.Ok { status, body, .. } => {
+                if status == 404 {
+                    had404 = true
+                    last_error = .Some("HTTP 404")
+                    continue
+                }
+                if !bloodybird.lib.twitter_client_read.is_ok(status) {
+                    let should_refresh: bool = (status == 400 || status == 422) && is_query_id_mismatch(body.clone())
+                    return SearchPageResult {
+                        success: false,
+                        tweets: [],
+                        cursor: .None,
+                        error: .Some(bloodybird.lib.twitter_client_read.http_error_message(status, body)),
+                        had404: had404 || should_refresh,
+                    }
+                }
+                let data: std.json.Value = match bloodybird.lib.twitter_client_read.parse_json(body) {
+                    .Some(v) => v,
+                    .None => {
+                        last_error = .Some("Invalid JSON response")
+                        continue
+                    },
+                }
+                match bloodybird.lib.twitter_client_read.json_errors_joined(data.clone(), ", ") {
+                    .Some(message) => {
+                        let should_refresh: bool = bloodybird.lib.twitter_client_read.json_errors_any_code(data.clone(), "GRAPHQL_VALIDATION_FAILED")
+                        return SearchPageResult {
+                            success: false,
+                            tweets: [],
+                            cursor: .None,
+                            error: .Some(message),
+                            had404: had404 || should_refresh,
+                        }
+                    },
+                    .None => (),
+                }
+                let instructions: Option<std.json.Value> = bloodybird.lib.twitter_client_read.json_nested(data, ["data", "search_by_raw_query", "search_timeline", "timeline", "instructions"])
+                let page_tweets: Vec<bloodybird.types.tweet.Tweet> = bloodybird.lib.twitter_client_utils.parse_tweets_from_instructions(instructions.clone(), bloodybird.lib.twitter_client_types.ParseTweetsOptions {
+                    quote_depth: client.quote_depth,
+                    include_raw,
+                })
+                let next_cursor: Option<str> = bloodybird.lib.twitter_client_utils.extract_cursor_from_instructions(instructions, "Bottom")
+                return SearchPageResult { success: true, tweets: page_tweets, cursor: next_cursor, error: .None, had404 }
+            },
+        }
+    }
+    SearchPageResult {
+        success: false,
+        tweets: [],
+        cursor: .None,
+        error: .Some(last_error ?? "Unknown error fetching search results"),
+        had404,
+    }
+}
+
+fn fetch_search_with_refresh(
+    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    query: str,
+    page_count: u64,
+    page_cursor: Option<str>,
+    include_raw: bool,
+) -> SearchPageResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    let first: SearchPageResult = fetch_search_page(mut client, query.clone(), page_count, page_cursor.clone(), include_raw)
+    if first.success {
+        return first
+    }
+    if first.had404 {
+        let _ = bloodybird.lib.twitter_client_base.refresh_query_ids(mut client)
+        let second: SearchPageResult = fetch_search_page(mut client, query, page_count, page_cursor, include_raw)
+        if second.success {
+            return second
+        }
+        return SearchPageResult { success: false, tweets: [], cursor: .None, error: second.error, had404: second.had404 }
+    }
+    SearchPageResult { success: false, tweets: [], cursor: .None, error: first.error, had404: first.had404 }
+}
+
+fn search_paged(
+    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    query: str,
+    limit: Option<u64>,
+    options: bloodybird.lib.twitter_client_types.SearchPaginationOptions,
+) -> bloodybird.lib.twitter_client_types.SearchResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    let include_raw: bool = options.include_raw
+    bloodybird.lib.twitter_client_read.paginate_tweets(
+        limit,
+        options.max_pages,
+        options.cursor.clone(),
+        0,
+        { page_count: u64, page_cursor: Option<str> => {
+            let page: SearchPageResult = fetch_search_with_refresh(mut client, query.clone(), page_count, page_cursor, include_raw)
+            if page.success {
+                bloodybird.lib.twitter_client_read.page_ok(page.tweets, page.cursor)
+            } else {
+                bloodybird.lib.twitter_client_read.page_err(page.error ?? "Unknown error fetching search results")
+            }
+        } },
+    )
+}
+
+/// Mirrors `search`.
+pub fn search(
+    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    query: str,
+    count: u64,
+    options: bloodybird.lib.twitter_client_types.SearchFetchOptions,
+) -> bloodybird.lib.twitter_client_types.SearchResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    search_paged(mut client, query, .Some(count), bloodybird.lib.twitter_client_types.SearchPaginationOptions {
+        include_raw: options.include_raw,
+        max_pages: .None,
+        cursor: .None,
+    })
+}
+
+/// Mirrors `getAllSearchResults`.
+pub fn get_all_search_results(
+    mut client: bloodybird.lib.twitter_client_base.TwitterClient,
+    query: str,
+    options: bloodybird.lib.twitter_client_types.SearchPaginationOptions,
+) -> bloodybird.lib.twitter_client_types.SearchResult needs { bloodybird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    search_paged(mut client, query, .None, options)
+}
