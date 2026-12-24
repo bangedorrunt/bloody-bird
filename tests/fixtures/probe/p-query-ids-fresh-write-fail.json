@@ -1,0 +1,110 @@
+{
+ "argv": [
+  "query-ids",
+  "--fresh",
+  "--plain"
+ ],
+ "env": {
+  "AUTH_TOKEN": "test_auth_token",
+  "CT0": "test_ct0_token"
+ },
+ "tty": false,
+ "files": {
+  "~/.config/bird/query-ids-cache.json/x": "y"
+ },
+ "replies": [
+  {
+   "status": 200,
+   "headers": [],
+   "body": "<html><script src=\"https://abs.twimg.com/responsive-web/client-web/main.a.js\"></script></html>",
+   "error": ""
+  },
+  {
+   "status": 200,
+   "headers": [],
+   "body": "",
+   "error": ""
+  },
+  {
+   "status": 200,
+   "headers": [],
+   "body": "",
+   "error": ""
+  },
+  {
+   "status": 200,
+   "headers": [],
+   "body": "",
+   "error": ""
+  },
+  {
+   "status": 200,
+   "headers": [],
+   "body": "e.exports={queryId:\"q1\",operationName:\"CreateTweet\"};",
+   "error": ""
+  }
+ ],
+ "expect": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "[info] Refreshing GraphQL query IDs…\nnode:internal/process/promises:324\n    triggerUncaughtException(err, true /* fromPromise */);\n    ^\n\n[Error: EISDIR: illegal operation on a directory, open '/home/test/.config/bird/query-ids-cache.json'] {\n  errno: -21,\n  code: 'EISDIR',\n  syscall: 'open',\n  path: '/home/test/.config/bird/query-ids-cache.json'\n}\n\nNode.js v26.15.0\n",
+  "transcript": [
+   {
+    "stream": "err",
+    "text": "[info] Refreshing GraphQL query IDs…\n"
+   }
+  ],
+  "requests": [
+   {
+    "method": "GET",
+    "url": "https://x.com/?lang=en",
+    "headers": {
+     "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36",
+     "accept": "text/html,application/json;q=0.9,*/*;q=0.8",
+     "accept-language": "en-US,en;q=0.9"
+    },
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "url": "https://x.com/explore",
+    "headers": {
+     "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36",
+     "accept": "text/html,application/json;q=0.9,*/*;q=0.8",
+     "accept-language": "en-US,en;q=0.9"
+    },
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "url": "https://x.com/notifications",
+    "headers": {
+     "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36",
+     "accept": "text/html,application/json;q=0.9,*/*;q=0.8",
+     "accept-language": "en-US,en;q=0.9"
+    },
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "url": "https://x.com/settings/profile",
+    "headers": {
+     "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36",
+     "accept": "text/html,application/json;q=0.9,*/*;q=0.8",
+     "accept-language": "en-US,en;q=0.9"
+    },
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "url": "https://abs.twimg.com/responsive-web/client-web/main.a.js",
+    "headers": {
+     "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36",
+     "accept": "text/html,application/json;q=0.9,*/*;q=0.8",
+     "accept-language": "en-US,en;q=0.9"
+    },
+    "body": ""
+   }
+  ]
+ }
+}

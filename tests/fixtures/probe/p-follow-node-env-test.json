@@ -1,0 +1,197 @@
+{
+ "argv": [
+  "follow",
+  "42",
+  "--plain"
+ ],
+ "env": {
+  "AUTH_TOKEN": "test_auth_token",
+  "CT0": "test_ct0_token",
+  "NODE_ENV": "test"
+ },
+ "tty": false,
+ "files": {},
+ "replies": [
+  {
+   "status": 401,
+   "headers": [],
+   "body": "no",
+   "error": ""
+  },
+  {
+   "status": 401,
+   "headers": [],
+   "body": "no",
+   "error": ""
+  },
+  {
+   "status": 401,
+   "headers": [],
+   "body": "no",
+   "error": ""
+  },
+  {
+   "status": 401,
+   "headers": [],
+   "body": "no",
+   "error": ""
+  },
+  {
+   "status": 401,
+   "headers": [],
+   "body": "no",
+   "error": ""
+  },
+  {
+   "status": 200,
+   "headers": [],
+   "body": "{\"id_str\":\"42\",\"screen_name\":\"bob\"}",
+   "error": ""
+  },
+  {
+   "status": 200,
+   "headers": [],
+   "body": "{\"id_str\":\"42\",\"screen_name\":\"bob\"}",
+   "error": ""
+  },
+  {
+   "status": 200,
+   "headers": [],
+   "body": "{\"id_str\":\"42\",\"screen_name\":\"bob\"}",
+   "error": ""
+  },
+  {
+   "status": 200,
+   "headers": [],
+   "body": "{\"id_str\":\"42\",\"screen_name\":\"bob\"}",
+   "error": ""
+  }
+ ],
+ "expect": {
+  "code": 0,
+  "stdout": "[ok] Now following @bob\n",
+  "stderr": "",
+  "transcript": [
+   {
+    "stream": "out",
+    "text": "[ok] Now following @bob\n"
+   }
+  ],
+  "requests": [
+   {
+    "method": "GET",
+    "url": "https://x.com/i/api/graphql/xc8f1g7BYqr6VTzTbvNlGw/UserByScreenName?variables=%7B%22screen_name%22%3A%2242%22%2C%22withSafetyModeUserFields%22%3Atrue%7D&features=%7B%22hidden_profile_subscriptions_enabled%22%3Atrue%2C%22hidden_profile_likes_enabled%22%3Atrue%2C%22rweb_tipjar_consumption_enabled%22%3Atrue%2C%22responsive_web_graphql_exclude_directive_enabled%22%3Atrue%2C%22verified_phone_label_enabled%22%3Afalse%2C%22subscriptions_verification_info_is_identity_verified_enabled%22%3Atrue%2C%22subscriptions_verification_info_verified_since_enabled%22%3Atrue%2C%22highlights_tweets_tab_ui_enabled%22%3Atrue%2C%22responsive_web_twitter_article_notes_tab_enabled%22%3Atrue%2C%22subscriptions_feature_can_gift_premium%22%3Atrue%2C%22creator_subscriptions_tweet_preview_api_enabled%22%3Atrue%2C%22responsive_web_graphql_skip_user_profile_image_extensions_enabled%22%3Afalse%2C%22responsive_web_graphql_timeline_navigation_enabled%22%3Atrue%2C%22blue_business_profile_image_shape_enabled%22%3Atrue%7D&fieldToggles=%7B%22withAuxiliaryUserLabels%22%3Afalse%7D",
+    "headers": {
+     "accept": "*/*",
+     "accept-language": "en-US,en;q=0.9",
+     "authorization": "Bearer AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7ttfk8LF81IUq16cHjhLTvJu4FA33AGWWjCpTnA",
+     "x-csrf-token": "test_ct0_token",
+     "x-twitter-auth-type": "OAuth2Session",
+     "x-twitter-active-user": "yes",
+     "x-twitter-client-language": "en",
+     "cookie": "auth_token=test_auth_token; ct0=test_ct0_token",
+     "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+     "origin": "https://x.com",
+     "referer": "https://x.com/",
+     "content-type": "application/json"
+    },
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "url": "https://x.com/i/api/graphql/qW5u-DAuXpMEG0zA1F7UGQ/UserByScreenName?variables=%7B%22screen_name%22%3A%2242%22%2C%22withSafetyModeUserFields%22%3Atrue%7D&features=%7B%22hidden_profile_subscriptions_enabled%22%3Atrue%2C%22hidden_profile_likes_enabled%22%3Atrue%2C%22rweb_tipjar_consumption_enabled%22%3Atrue%2C%22responsive_web_graphql_exclude_directive_enabled%22%3Atrue%2C%22verified_phone_label_enabled%22%3Afalse%2C%22subscriptions_verification_info_is_identity_verified_enabled%22%3Atrue%2C%22subscriptions_verification_info_verified_since_enabled%22%3Atrue%2C%22highlights_tweets_tab_ui_enabled%22%3Atrue%2C%22responsive_web_twitter_article_notes_tab_enabled%22%3Atrue%2C%22subscriptions_feature_can_gift_premium%22%3Atrue%2C%22creator_subscriptions_tweet_preview_api_enabled%22%3Atrue%2C%22responsive_web_graphql_skip_user_profile_image_extensions_enabled%22%3Afalse%2C%22responsive_web_graphql_timeline_navigation_enabled%22%3Atrue%2C%22blue_business_profile_image_shape_enabled%22%3Atrue%7D&fieldToggles=%7B%22withAuxiliaryUserLabels%22%3Afalse%7D",
+    "headers": {
+     "accept": "*/*",
+     "accept-language": "en-US,en;q=0.9",
+     "authorization": "Bearer AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7ttfk8LF81IUq16cHjhLTvJu4FA33AGWWjCpTnA",
+     "x-csrf-token": "test_ct0_token",
+     "x-twitter-auth-type": "OAuth2Session",
+     "x-twitter-active-user": "yes",
+     "x-twitter-client-language": "en",
+     "cookie": "auth_token=test_auth_token; ct0=test_ct0_token",
+     "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+     "origin": "https://x.com",
+     "referer": "https://x.com/",
+     "content-type": "application/json"
+    },
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "url": "https://x.com/i/api/graphql/sLVLhk0bGj3MVFEKTdax1w/UserByScreenName?variables=%7B%22screen_name%22%3A%2242%22%2C%22withSafetyModeUserFields%22%3Atrue%7D&features=%7B%22hidden_profile_subscriptions_enabled%22%3Atrue%2C%22hidden_profile_likes_enabled%22%3Atrue%2C%22rweb_tipjar_consumption_enabled%22%3Atrue%2C%22responsive_web_graphql_exclude_directive_enabled%22%3Atrue%2C%22verified_phone_label_enabled%22%3Afalse%2C%22subscriptions_verification_info_is_identity_verified_enabled%22%3Atrue%2C%22subscriptions_verification_info_verified_since_enabled%22%3Atrue%2C%22highlights_tweets_tab_ui_enabled%22%3Atrue%2C%22responsive_web_twitter_article_notes_tab_enabled%22%3Atrue%2C%22subscriptions_feature_can_gift_premium%22%3Atrue%2C%22creator_subscriptions_tweet_preview_api_enabled%22%3Atrue%2C%22responsive_web_graphql_skip_user_profile_image_extensions_enabled%22%3Afalse%2C%22responsive_web_graphql_timeline_navigation_enabled%22%3Atrue%2C%22blue_business_profile_image_shape_enabled%22%3Atrue%7D&fieldToggles=%7B%22withAuxiliaryUserLabels%22%3Afalse%7D",
+    "headers": {
+     "accept": "*/*",
+     "accept-language": "en-US,en;q=0.9",
+     "authorization": "Bearer AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7ttfk8LF81IUq16cHjhLTvJu4FA33AGWWjCpTnA",
+     "x-csrf-token": "test_ct0_token",
+     "x-twitter-auth-type": "OAuth2Session",
+     "x-twitter-active-user": "yes",
+     "x-twitter-client-language": "en",
+     "cookie": "auth_token=test_auth_token; ct0=test_ct0_token",
+     "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+     "origin": "https://x.com",
+     "referer": "https://x.com/",
+     "content-type": "application/json"
+    },
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "url": "https://x.com/i/api/1.1/users/show.json?screen_name=42",
+    "headers": {
+     "accept": "*/*",
+     "accept-language": "en-US,en;q=0.9",
+     "authorization": "Bearer AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7ttfk8LF81IUq16cHjhLTvJu4FA33AGWWjCpTnA",
+     "x-csrf-token": "test_ct0_token",
+     "x-twitter-auth-type": "OAuth2Session",
+     "x-twitter-active-user": "yes",
+     "x-twitter-client-language": "en",
+     "cookie": "auth_token=test_auth_token; ct0=test_ct0_token",
+     "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+     "origin": "https://x.com",
+     "referer": "https://x.com/",
+     "content-type": "application/json"
+    },
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "url": "https://api.twitter.com/1.1/users/show.json?screen_name=42",
+    "headers": {
+     "accept": "*/*",
+     "accept-language": "en-US,en;q=0.9",
+     "authorization": "Bearer AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7ttfk8LF81IUq16cHjhLTvJu4FA33AGWWjCpTnA",
+     "x-csrf-token": "test_ct0_token",
+     "x-twitter-auth-type": "OAuth2Session",
+     "x-twitter-active-user": "yes",
+     "x-twitter-client-language": "en",
+     "cookie": "auth_token=test_auth_token; ct0=test_ct0_token",
+     "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+     "origin": "https://x.com",
+     "referer": "https://x.com/",
+     "content-type": "application/json"
+    },
+    "body": ""
+   },
+   {
+    "method": "POST",
+    "url": "https://x.com/i/api/1.1/friendships/create.json",
+    "headers": {
+     "accept": "*/*",
+     "accept-language": "en-US,en;q=0.9",
+     "authorization": "Bearer AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7ttfk8LF81IUq16cHjhLTvJu4FA33AGWWjCpTnA",
+     "x-csrf-token": "test_ct0_token",
+     "x-twitter-auth-type": "OAuth2Session",
+     "x-twitter-active-user": "yes",
+     "x-twitter-client-language": "en",
+     "cookie": "auth_token=test_auth_token; ct0=test_ct0_token",
+     "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+     "origin": "https://x.com",
+     "referer": "https://x.com/",
+     "content-type": "application/x-www-form-urlencoded"
+    },
+    "body": "user_id=42&skip_status=true"
+   }
+  ]
+ }
+}

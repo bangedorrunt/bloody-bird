@@ -1,0 +1,28 @@
+{
+ "argv": [
+  "tweet",
+  "hi",
+  "--media",
+  "/nonexistent.png",
+  "--plain"
+ ],
+ "env": {
+  "AUTH_TOKEN": "test_auth_token",
+  "CT0": "test_ct0_token"
+ },
+ "tty": false,
+ "files": {},
+ "replies": [],
+ "expect": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "[err] ENOENT: no such file or directory, open '/nonexistent.png'\n",
+  "transcript": [
+   {
+    "stream": "err",
+    "text": "[err] ENOENT: no such file or directory, open '/nonexistent.png'\n"
+   }
+  ],
+  "requests": []
+ }
+}

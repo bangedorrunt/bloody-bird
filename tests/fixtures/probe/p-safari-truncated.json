@@ -1,0 +1,26 @@
+{
+ "argv": [
+  "check",
+  "--plain",
+  "--cookie-source",
+  "safari"
+ ],
+ "env": {},
+ "tty": false,
+ "files": {
+  "~/Library/Cookies/Cookies.binarycookies": "cook\u0000\u0000\u0000\u0001"
+ },
+ "replies": [],
+ "expect": {
+  "code": 1,
+  "stdout": "[info] Credential check\n────────────────────────────────────────\n[err] auth_token: not found\n[err] ct0: not found\n\n[warn] Warnings:\n   - Failed to read Safari cookies: The value of \"offset\" is out of range. It must be >= 0 and <= 4. Received 8\n   - No Twitter cookies found in Safari. Make sure you are logged into x.com in Safari.\n   - Missing auth_token - provide via --auth-token, AUTH_TOKEN env var, or login to x.com in Safari/Chrome/Firefox\n   - Missing ct0 - provide via --ct0, CT0 env var, or login to x.com in Safari/Chrome/Firefox\n\n[err] Missing credentials. Options:\n   1. Login to x.com in Safari/Chrome/Firefox\n   2. Set AUTH_TOKEN and CT0 environment variables\n   3. Use --auth-token and --ct0 flags\n",
+  "stderr": "",
+  "transcript": [
+   {
+    "stream": "out",
+    "text": "[info] Credential check\n────────────────────────────────────────\n[err] auth_token: not found\n[err] ct0: not found\n\n[warn] Warnings:\n   - Failed to read Safari cookies: The value of \"offset\" is out of range. It must be >= 0 and <= 4. Received 8\n   - No Twitter cookies found in Safari. Make sure you are logged into x.com in Safari.\n   - Missing auth_token - provide via --auth-token, AUTH_TOKEN env var, or login to x.com in Safari/Chrome/Firefox\n   - Missing ct0 - provide via --ct0, CT0 env var, or login to x.com in Safari/Chrome/Firefox\n\n[err] Missing credentials. Options:\n   1. Login to x.com in Safari/Chrome/Firefox\n   2. Set AUTH_TOKEN and CT0 environment variables\n   3. Use --auth-token and --ct0 flags\n"
+   }
+  ],
+  "requests": []
+ }
+}

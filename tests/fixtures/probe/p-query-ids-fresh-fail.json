@@ -1,0 +1,96 @@
+{
+ "argv": [
+  "query-ids",
+  "--fresh",
+  "--plain"
+ ],
+ "env": {
+  "AUTH_TOKEN": "test_auth_token",
+  "CT0": "test_ct0_token"
+ },
+ "tty": false,
+ "files": {},
+ "replies": [
+  {
+   "status": 500,
+   "headers": [],
+   "body": "p1",
+   "error": ""
+  },
+  {
+   "status": 500,
+   "headers": [],
+   "body": "p2",
+   "error": ""
+  },
+  {
+   "status": 500,
+   "headers": [],
+   "body": "p3",
+   "error": ""
+  },
+  {
+   "status": 500,
+   "headers": [],
+   "body": "p4",
+   "error": ""
+  }
+ ],
+ "expect": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "Error: No client bundles discovered; x.com layout may have changed.\n",
+  "transcript": [
+   {
+    "stream": "err",
+    "text": "[info] Refreshing GraphQL query IDs…\n"
+   },
+   {
+    "stream": "err",
+    "text": "Error: No client bundles discovered; x.com layout may have changed.\n"
+   }
+  ],
+  "requests": [
+   {
+    "method": "GET",
+    "url": "https://x.com/?lang=en",
+    "headers": {
+     "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36",
+     "accept": "text/html,application/json;q=0.9,*/*;q=0.8",
+     "accept-language": "en-US,en;q=0.9"
+    },
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "url": "https://x.com/explore",
+    "headers": {
+     "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36",
+     "accept": "text/html,application/json;q=0.9,*/*;q=0.8",
+     "accept-language": "en-US,en;q=0.9"
+    },
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "url": "https://x.com/notifications",
+    "headers": {
+     "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36",
+     "accept": "text/html,application/json;q=0.9,*/*;q=0.8",
+     "accept-language": "en-US,en;q=0.9"
+    },
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "url": "https://x.com/settings/profile",
+    "headers": {
+     "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36",
+     "accept": "text/html,application/json;q=0.9,*/*;q=0.8",
+     "accept-language": "en-US,en;q=0.9"
+    },
+    "body": ""
+   }
+  ]
+ }
+}

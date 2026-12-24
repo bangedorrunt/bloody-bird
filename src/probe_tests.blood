@@ -1,0 +1,283 @@
+namespace bird.probe_tests
+
+// Differential parity: replays the cases recorded from the TypeScript reference CLI
+// (scripts/differential/record.mjs) through `bird.run_cli` over a scripted
+// transport, and compares exit code, the interleaved stdout/stderr transcript, and
+// every request (method, URL, headers, body).
+
+const FIXTURES: str = "tests/fixtures/probe"
+
+fn field(v: std.json.Value, key: str) -> std.json.Value {
+    bird.lib.twitter_client_read.json_get(v, key) ?? std.json.Value.Null
+}
+
+fn text_of(v: std.json.Value, key: str) -> str {
+    bird.lib.twitter_client_read.json_get_str(v, key) ?? ""
+}
+
+fn list_of(v: std.json.Value, key: str) -> Vec<std.json.Value> {
+    bird.lib.twitter_client_read.json_get_list(v, key) ?? []
+}
+
+fn entries_of(v: std.json.Value) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    let entries: Vec<(str, std.json.Value)> = bird.lib.runtime_query_ids.json_object_entries(v)
+    for i in 0..entries.len() {
+        match entries[i].1 {
+            std.json.Value.Str { value } => out.push((entries[i].0.clone(), value.clone())),
+            _ => (),
+        }
+    }
+    out
+}
+
+fn replies_of(spec: std.json.Value) -> Vec<bird.lib.transport.FakeReply> {
+    let out: Vec<bird.lib.transport.FakeReply> = []
+    let replies: Vec<std.json.Value> = list_of(spec, "replies")
+    for i in 0..replies.len() {
+        let reply: std.json.Value = replies[i].clone()
+        let error: str = text_of(reply.clone(), "error")
+        if error.len() > 0 {
+            out.push(bird.lib.test_support.err_reply(error))
+            continue
+        }
+        let headers: Vec<(str, str)> = []
+        let pairs: Vec<std.json.Value> = list_of(reply.clone(), "headers")
+        for h in 0..pairs.len() {
+            let pair: Vec<std.json.Value> = bird.lib.twitter_client_read.json_as_list(pairs[h].clone()) ?? []
+            if pair.len() == 2 {
+                match (pair[0].clone(), pair[1].clone()) {
+                    (std.json.Value.Str { value: name }, std.json.Value.Str { value }) => headers.push((name.clone(), value.clone())),
+                    _ => (),
+                }
+            }
+        }
+        let status: u64 = bird.lib.twitter_client_read.json_get_u64(reply.clone(), "status") ?? 200
+        out.push(bird.lib.test_support.ok_reply_headers(status.to_u16(), text_of(reply, "body"), headers))
+    }
+    out
+}
+
+priv fn random_header(name: str) -> bool {
+    name == "x-client-uuid" || name == "x-twitter-client-deviceid" || name == "x-client-transaction-id"
+}
+
+fn header_lines(headers: Vec<(str, str)>) -> str {
+    let lines: Vec<str> = []
+    for i in 0..headers.len() {
+        let name: str = std.text.ascii_lower_str(headers[i].0.clone())
+        if !random_header(name.clone()) {
+            lines.push("${name}: ${headers[i].1}")
+        }
+    }
+    lines.sort()
+    std.text.join(lines, "\n")
+}
+
+fn part_line(name: str, filename: str, content_type: str, value: str) -> str {
+    "part ${name} filename=${filename} type=${content_type} value=${value}"
+}
+
+fn expected_request(request: std.json.Value) -> str {
+    let out: Vec<str> = ["${text_of(request.clone(), "method")} ${text_of(request.clone(), "url")}"]
+    out.push(header_lines(entries_of(field(request.clone(), "headers"))))
+    let parts: Vec<std.json.Value> = list_of(request.clone(), "parts")
+    for i in 0..parts.len() {
+        out.push(part_line(text_of(parts[i].clone(), "name"), text_of(parts[i].clone(), "filename"), text_of(parts[i].clone(), "type"), text_of(parts[i].clone(), "value")))
+    }
+    out.push(text_of(request, "body"))
+    std.text.join(out, "\n")
+}
+
+fn actual_request(request: bird.lib.transport.TransportRequest) -> str {
+    let out: Vec<str> = ["${request.method} ${request.url}"]
+    let headers: Vec<(str, str)> = request.headers.clone()
+    let body: str = ""
+    let parts: Vec<str> = []
+    match request.body.clone() {
+        bird.lib.transport.TransportBody.Empty => (),
+        bird.lib.transport.TransportBody.Json(data) => body = data.clone(),
+        bird.lib.transport.TransportBody.Text(data) => body = data.clone(),
+        bird.lib.transport.TransportBody.Bytes(_) => body = "<bytes>",
+        bird.lib.transport.TransportBody.Multipart(form) => {
+            // The wire content type carries the boundary; compare without it.
+            let plain: Vec<(str, str)> = []
+            for i in 0..headers.len() {
+                if !std.text.eq_ignore_ascii_case(headers[i].0, "content-type") {
+                    plain.push(headers[i].clone())
+                }
+            }
+            plain.push(("content-type", "multipart/form-data"))
+            headers = plain
+            for i in 0..form.parts.len() {
+                let value: str = try {
+                    std.bytes.to_str(form.parts[i].data.view_of())?
+                } catch {
+                    std.Malformed { .. } => "<binary>",
+                }
+                parts.push(part_line(form.parts[i].name.clone(), form.parts[i].filename ?? "", form.parts[i].content_type ?? "", value))
+            }
+        },
+    }
+    out.push(header_lines(headers))
+    for i in 0..parts.len() {
+        out.push(parts[i].clone())
+    }
+    out.push(body)
+    std.text.join(out, "\n")
+}
+
+fn recorded(handle: std.sync.Shared<std.sync.Mutex<bird.lib.transport.FakeState>>) -> Vec<str> {
+    std.sync.Shared.with_mutex<bird.lib.transport.FakeState, Vec<str>>(handle, |mut s: bird.lib.transport.FakeState| -> Vec<str> {
+        let out: Vec<str> = []
+        for i in 0..s.requests.len() {
+            out.push(actual_request(s.requests[i].clone()))
+        }
+        out
+    })
+}
+
+fn transcript_lines(chunks: Vec<std.json.Value>) -> str {
+    let out: Vec<str> = []
+    for i in 0..chunks.len() {
+        out.push("<${text_of(chunks[i].clone(), "stream")}>${text_of(chunks[i].clone(), "text")}")
+    }
+    std.text.join(out, "")
+}
+
+fn actual_transcript(chunks: Vec<bird.cli.shared.OutputChunk>) -> str {
+    let out: str = ""
+    let last: str = ""
+    for i in 0..chunks.len() {
+        if chunks[i].text.len() == 0 {
+            continue
+        }
+        let stream: str = if chunks[i].is_err { "err" } else { "out" }
+        if stream != last {
+            out.push("<${stream}>")
+            last = stream
+        }
+        out.push(chunks[i].text.clone())
+    }
+    out
+}
+
+fn write_case_files(files: Vec<(str, str)>) needs { std.sys.Fs } {
+    for i in 0..files.len() {
+        let name: str = files[i].0.clone()
+        let path: str = if name.starts_with("~/") { "/home/test/${name[2..]}" } else { "/work/${name}" }
+        let _ = try {
+            std.sys.Fs.make_dir_all(std.path.parent(path.clone())?)?
+            std.sys.write_text(path, files[i].1.clone())?
+            true
+        } catch {
+            std.sys.IoError { .. } => false,
+            NotFound { .. } => false,
+        }
+    }
+}
+
+fn invocation_of(spec: std.json.Value) -> bird.Invocation {
+    let argv: Vec<std.json.Value> = list_of(spec.clone(), "argv")
+    let args: Vec<str> = []
+    for i in 0..argv.len() {
+        match argv[i].clone() {
+            std.json.Value.Str { value } => args.push(value.clone()),
+            _ => (),
+        }
+    }
+    let env: Map<str, str> = Map.new()
+    let case_env: Vec<(str, str)> = entries_of(field(spec.clone(), "env"))
+    for i in 0..case_env.len() {
+        env.insert(case_env[i].0.clone(), case_env[i].1.clone())
+    }
+    env.insert("HOME", "/home/test")
+    let tty: bool = bird.lib.twitter_client_read.json_get_bool(spec, "tty") ?? false
+    bird.Invocation { args, env, cwd: "/work", is_tty: tty, version: "0.8.0" }
+}
+
+/// Describes every mismatch between one replayed run and its recording.
+fn mismatches(
+    name: str,
+    spec: std.json.Value,
+    code: u8,
+    chunks: Vec<bird.cli.shared.OutputChunk>,
+    requests: Vec<str>,
+) -> Vec<str> {
+    let expect: std.json.Value = field(spec, "expect")
+    let failures: Vec<str> = []
+    let expected_code: u64 = bird.lib.twitter_client_read.json_get_u64(expect.clone(), "code") ?? 255
+    if code.to_u64() != expected_code {
+        failures.push("${name}: exit code ${code}, reference ${expected_code}")
+    }
+    let expected_output: str = transcript_lines(list_of(expect.clone(), "transcript"))
+    let output: str = actual_transcript(chunks)
+    if output != expected_output {
+        failures.push("${name}: output differs\n--- reference\n${expected_output}\n--- port\n${output}")
+    }
+    let expected_requests: Vec<std.json.Value> = list_of(expect, "requests")
+    let count: u64 = if requests.len() < expected_requests.len() { requests.len() } else { expected_requests.len() }
+    for i in 0..count {
+        let wanted: str = expected_request(expected_requests[i].clone())
+        if requests[i] != wanted {
+            failures.push("${name}: request ${i} differs\n--- reference\n${wanted}\n--- port\n${requests[i]}")
+            break
+        }
+    }
+    if requests.len() != expected_requests.len() {
+        failures.push("${name}: ${requests.len()} requests, reference ${expected_requests.len()}")
+    }
+    failures
+}
+
+fn load_cases() -> Vec<(str, std.json.Value)> needs { std.sys.Fs } {
+    let names: Vec<str> = []
+    let cases: Vec<(str, std.json.Value)> = []
+    try {
+        let listing = std.sys.Fs.list(FIXTURES)?
+        for i in 0..listing.len() {
+            names.push(listing[i].name.clone())
+        }
+        names.sort()
+        for i in 0..names.len() {
+            let raw: str = std.sys.Fs.read_text("${FIXTURES}/${names[i]}")?
+            cases.push((names[i].clone(), std.json.Value.parse(raw)?))
+        }
+    } catch {
+        std.sys.IoError { .. } => cases.clear(),
+        std.Malformed { .. } => cases.clear(),
+        std.json.Bad { .. } => cases.clear(),
+    }
+    cases
+}
+
+test "probe: port matches the TypeScript reference on every probe case" {
+    let cases: Vec<(str, std.json.Value)> = []
+    provide { std.sys.SystemFs } {
+        cases = load_cases()
+    }
+    assert cases.len() >= 1
+    let failures: Vec<str> = []
+    for c in 0..cases.len() {
+        let name: str = cases[c].0.clone()
+        let spec: std.json.Value = cases[c].1.clone()
+        let invocation: bird.Invocation = invocation_of(spec.clone())
+        let env: Map<str, str> = invocation.env.clone()
+        let st = bird.lib.test_support.fake_state(replies_of(spec.clone()))
+        let handle = std.sync.Shared.share(st)
+        defer std.sync.Shared.release_mutex(handle)
+        let sink: bird.cli.shared.CliSink = bird.cli.shared.CliSink {}
+        let code: u8 = 0
+        provide { std.sys.Env.Fixed(bird.lib.test_support.env_fixed(env)), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st), bird.lib.cookies.KeychainProvider.Fake(bird.lib.cookies.FakeKeychain {}), bird.lib.cookies.BrowserCookieProvider.Live } {
+            write_case_files(entries_of(field(spec.clone(), "files")))
+            code = bird.run_cli(invocation, mut sink)
+        }
+        for f in move mismatches(name, spec, code, sink.chunks.clone(), recorded(handle)) {
+            failures.push(f.clone())
+        }
+    }
+    for f in failures {
+        dbg(f.clone())
+    }
+    assert failures.len() == 0
+}

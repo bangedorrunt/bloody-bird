@@ -1,0 +1,25 @@
+{
+ "argv": [
+  "help",
+  "trending"
+ ],
+ "env": {
+  "AUTH_TOKEN": "test_auth_token",
+  "CT0": "test_ct0_token"
+ },
+ "tty": false,
+ "files": {},
+ "replies": [],
+ "expect": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "❌ Unknown command: trending\n",
+  "transcript": [
+   {
+    "stream": "err",
+    "text": "❌ Unknown command: trending\n"
+   }
+  ],
+  "requests": []
+ }
+}

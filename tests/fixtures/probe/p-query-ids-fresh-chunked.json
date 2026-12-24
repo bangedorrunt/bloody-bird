@@ -1,0 +1,198 @@
+{
+ "argv": [
+  "query-ids",
+  "--fresh",
+  "--plain"
+ ],
+ "env": {
+  "AUTH_TOKEN": "test_auth_token",
+  "CT0": "test_ct0_token"
+ },
+ "tty": false,
+ "files": {},
+ "replies": [
+  {
+   "status": 200,
+   "headers": [],
+   "body": "<html><script src=\"https://abs.twimg.com/responsive-web/client-web/main.a.js\"></script><script src=\"https://abs.twimg.com/responsive-web/client-web/main.b.js\"></script><script src=\"https://abs.twimg.com/responsive-web/client-web/main.c.js\"></script><script src=\"https://abs.twimg.com/responsive-web/client-web/main.d.js\"></script><script src=\"https://abs.twimg.com/responsive-web/client-web/main.e.js\"></script><script src=\"https://abs.twimg.com/responsive-web/client-web/main.f.js\"></script><script src=\"https://abs.twimg.com/responsive-web/client-web/main.g.js\"></script></html>",
+   "error": ""
+  },
+  {
+   "status": 200,
+   "headers": [],
+   "body": "",
+   "error": ""
+  },
+  {
+   "status": 200,
+   "headers": [],
+   "body": "",
+   "error": ""
+  },
+  {
+   "status": 200,
+   "headers": [],
+   "body": "",
+   "error": ""
+  },
+  {
+   "status": 200,
+   "headers": [],
+   "body": "e.exports={queryId:\"q1\",operationName:\"CreateTweet\"};e.exports={queryId:\"q2\",operationName:\"CreateRetweet\"};e.exports={queryId:\"q3\",operationName:\"FavoriteTweet\"};e.exports={queryId:\"q4\",operationName:\"TweetDetail\"};e.exports={queryId:\"q5\",operationName:\"SearchTimeline\"};e.exports={queryId:\"q6\",operationName:\"UserArticlesTweets\"};e.exports={queryId:\"q7\",operationName:\"Bookmarks\"};e.exports={queryId:\"q8\",operationName:\"Following\"};e.exports={queryId:\"q9\",operationName:\"Followers\"};e.exports={queryId:\"q10\",operationName:\"Likes\"};",
+   "error": ""
+  },
+  {
+   "status": 200,
+   "headers": [],
+   "body": "",
+   "error": ""
+  },
+  {
+   "status": 200,
+   "headers": [],
+   "body": "",
+   "error": ""
+  },
+  {
+   "status": 200,
+   "headers": [],
+   "body": "",
+   "error": ""
+  },
+  {
+   "status": 200,
+   "headers": [],
+   "body": "",
+   "error": ""
+  },
+  {
+   "status": 200,
+   "headers": [],
+   "body": "",
+   "error": ""
+  },
+  {
+   "status": 200,
+   "headers": [],
+   "body": "",
+   "error": ""
+  }
+ ],
+ "expect": {
+  "code": 0,
+  "stdout": "[ok] GraphQL query IDs cached\npath: /home/test/.config/bird/query-ids-cache.json\nfetched_at: 2026-12-24T15:05:39.152Z\nfresh: yes\nops: 10\nfeatures_path: /home/test/.config/bird/features.json\nfeatures: 9\n",
+  "stderr": "[info] Refreshing GraphQL query IDs…\n[info] Refreshing feature overrides…\n",
+  "transcript": [
+   {
+    "stream": "err",
+    "text": "[info] Refreshing GraphQL query IDs…\n[info] Refreshing feature overrides…\n"
+   },
+   {
+    "stream": "out",
+    "text": "[ok] GraphQL query IDs cached\npath: /home/test/.config/bird/query-ids-cache.json\nfetched_at: 2026-12-24T15:05:39.152Z\nfresh: yes\nops: 10\nfeatures_path: /home/test/.config/bird/features.json\nfeatures: 9\n"
+   }
+  ],
+  "requests": [
+   {
+    "method": "GET",
+    "url": "https://x.com/?lang=en",
+    "headers": {
+     "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36",
+     "accept": "text/html,application/json;q=0.9,*/*;q=0.8",
+     "accept-language": "en-US,en;q=0.9"
+    },
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "url": "https://x.com/explore",
+    "headers": {
+     "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36",
+     "accept": "text/html,application/json;q=0.9,*/*;q=0.8",
+     "accept-language": "en-US,en;q=0.9"
+    },
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "url": "https://x.com/notifications",
+    "headers": {
+     "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36",
+     "accept": "text/html,application/json;q=0.9,*/*;q=0.8",
+     "accept-language": "en-US,en;q=0.9"
+    },
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "url": "https://x.com/settings/profile",
+    "headers": {
+     "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36",
+     "accept": "text/html,application/json;q=0.9,*/*;q=0.8",
+     "accept-language": "en-US,en;q=0.9"
+    },
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "url": "https://abs.twimg.com/responsive-web/client-web/main.a.js",
+    "headers": {
+     "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36",
+     "accept": "text/html,application/json;q=0.9,*/*;q=0.8",
+     "accept-language": "en-US,en;q=0.9"
+    },
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "url": "https://abs.twimg.com/responsive-web/client-web/main.b.js",
+    "headers": {
+     "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36",
+     "accept": "text/html,application/json;q=0.9,*/*;q=0.8",
+     "accept-language": "en-US,en;q=0.9"
+    },
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "url": "https://abs.twimg.com/responsive-web/client-web/main.c.js",
+    "headers": {
+     "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36",
+     "accept": "text/html,application/json;q=0.9,*/*;q=0.8",
+     "accept-language": "en-US,en;q=0.9"
+    },
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "url": "https://abs.twimg.com/responsive-web/client-web/main.d.js",
+    "headers": {
+     "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36",
+     "accept": "text/html,application/json;q=0.9,*/*;q=0.8",
+     "accept-language": "en-US,en;q=0.9"
+    },
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "url": "https://abs.twimg.com/responsive-web/client-web/main.e.js",
+    "headers": {
+     "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36",
+     "accept": "text/html,application/json;q=0.9,*/*;q=0.8",
+     "accept-language": "en-US,en;q=0.9"
+    },
+    "body": ""
+   },
+   {
+    "method": "GET",
+    "url": "https://abs.twimg.com/responsive-web/client-web/main.f.js",
+    "headers": {
+     "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36",
+     "accept": "text/html,application/json;q=0.9,*/*;q=0.8",
+     "accept-language": "en-US,en;q=0.9"
+    },
+    "body": ""
+   }
+  ]
+ }
+}

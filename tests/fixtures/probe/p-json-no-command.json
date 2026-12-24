@@ -1,0 +1,24 @@
+{
+ "argv": [
+  "--json"
+ ],
+ "env": {
+  "AUTH_TOKEN": "test_auth_token",
+  "CT0": "test_ct0_token"
+ },
+ "tty": false,
+ "files": {},
+ "replies": [],
+ "expect": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "error: unknown option '--json'\n",
+  "transcript": [
+   {
+    "stream": "err",
+    "text": "error: unknown option '--json'\n"
+   }
+  ],
+  "requests": []
+ }
+}

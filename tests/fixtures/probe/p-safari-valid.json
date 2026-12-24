@@ -1,0 +1,26 @@
+{
+ "argv": [
+  "check",
+  "--plain",
+  "--cookie-source",
+  "safari"
+ ],
+ "env": {},
+ "tty": false,
+ "files": {
+  "~/Library/Cookies/Cookies.binarycookies": "cook\u0000\u0000\u0000\u0002\u0000\u0000\u0000T\u0000\u0000\u0000T\u0000\u0000\u0001\u0000\u0001\u0000\u0000\u0000\f\u0000\u0000\u0000H\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u00000\u0000\u0000\u00006\u0000\u0000\u0000A\u0000\u0000\u0000C\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000x.com\u0000auth_token\u0000/\u0000tok1\u0000\u0000\u0000\u0001\u0000\u0001\u0000\u0000\u0000\f\u0000\u0000\u0000H\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u00000\u0000\u0000\u00006\u0000\u0000\u0000:\u0000\u0000\u0000<\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000x.com\u0000ct0\u0000/\u0000tok2\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000"
+ },
+ "replies": [],
+ "expect": {
+  "code": 0,
+  "stdout": "[info] Credential check\n────────────────────────────────────────\n[ok] auth_token: tok1...\n[ok] ct0: tok2...\nsource: Safari\n\n[ok] Ready to tweet!\n",
+  "stderr": "",
+  "transcript": [
+   {
+    "stream": "out",
+    "text": "[info] Credential check\n────────────────────────────────────────\n[ok] auth_token: tok1...\n[ok] ct0: tok2...\nsource: Safari\n\n[ok] Ready to tweet!\n"
+   }
+  ],
+  "requests": []
+ }
+}
