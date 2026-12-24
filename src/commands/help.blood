@@ -6,11 +6,9 @@ pub fn run_help(
     parsed: bird.cli.program.ParsedCommand,
     ctx: bird.cli.shared.CliContext,
     mut sink: bird.cli.shared.CliSink,
-) -> u8 needs { std.sys.Env } {
-    let version: str = bird.lib.version.get_cli_version(
-        std.sys.Env.var_non_empty("BIRD_VERSION"),
-        std.sys.Env.var_non_empty("BIRD_GIT_SHA"),
-    )
+) -> u8 needs { std.sys.Env, std.sys.Fs } {
+    let start_dir: str = ctx.env.get_cloned("PWD") ?? "."
+    let version: str = bird.lib.version.get_cli_version_in(start_dir)
     let defaults: bird.cli.program.GlobalDefaults = bird.cli.program.global_defaults_from_config(ctx.config.clone())
     match parsed.positional(0) {
         .None => {

@@ -24,10 +24,10 @@ pub fn truncate_sha8(sha: str) -> str {
 
 /// Parses `package.json` text and returns a non-empty trimmed `version` string.
 priv fn parse_package_version_json(raw: str) -> Option<str> {
-    match bird.lib.json5.parse(raw) {
-        .Ok(v) => match bird.lib.json5.Value.object_get(v, "version") {
-            .Some(bird.lib.json5.Value.Str(s)) => {
-                let trimmed: str = s.trim()
+    match bird.lib.jsjson.parse(raw) {
+        .Ok(v) => match std.json.Value.get_view(v, "version") {
+            .Some(std.json.Value.Str { value }) => {
+                let trimmed: str = value.trim()
                 if trimmed.len() > 0 {
                     .Some(trimmed)
                 } else {
@@ -313,11 +313,58 @@ priv fn resolve_git_sha_from_fs(start_dir: str) -> Option<str> needs { std.sys.F
     .None
 }
 
+/// Walks up from `start_dir` (at most 10 levels) reading `package.json` then `VERSION`,
+/// falling back to the baked package version.
+priv fn resolve_package_version_from_fs(start_dir: str) -> str needs { std.sys.Fs } {
+    let dir: str = start_dir.clone()
+    for _ in 0..10 {
+        match read_text_opt(std.path.join(dir, "package.json")) {
+            .Some(raw) => match parse_package_version_json(raw) {
+                .Some(v) => return v,
+                .None => (),
+            },
+            .None => (),
+        }
+        match read_text_opt(std.path.join(dir, "VERSION")) {
+            .Some(raw) => match parse_version_text(raw) {
+                .Some(v) => return v,
+                .None => (),
+            },
+            .None => (),
+        }
+        let parent: Option<str> = try {
+            .Some(std.path.parent(dir)?)
+        } catch {
+            std.NotFound { .. } => .None,
+        }
+        match parent {
+            .Some(p) => {
+                if p == dir {
+                    break
+                }
+                dir = p
+            },
+            .None => break,
+        }
+    }
+    PACKAGE_VERSION
+}
+
 /// CLI version line using env overrides and the git checkout at `start_dir` when present.
-priv fn cli_version_with_fs(start_dir: str) -> str needs { std.sys.Env, std.sys.Fs } {
+pub fn get_cli_version_in(start_dir: str) -> str needs { std.sys.Env, std.sys.Fs } {
     let env_version: Option<str> = std.sys.Env.var_non_empty("BIRD_VERSION")
     let env_sha: Option<str> = std.sys.Env.var_non_empty("BIRD_GIT_SHA")
-    let version: str = resolve_package_version(env_version)
+    let version: str = match env_version {
+        .Some(v) => {
+            let trimmed: str = v.trim()
+            if trimmed.len() > 0 {
+                trimmed
+            } else {
+                resolve_package_version_from_fs(start_dir.clone())
+            }
+        },
+        .None => resolve_package_version_from_fs(start_dir.clone()),
+    }
     let sha: Option<str> = match resolve_git_sha(env_sha) {
         .Some(s) => .Some(s),
         .None => resolve_git_sha_from_fs(start_dir),

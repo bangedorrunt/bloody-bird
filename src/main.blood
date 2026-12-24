@@ -114,10 +114,6 @@ pub struct Invocation {
 /// (`cli/src/main.blood`). The library package never provides `http.Client.Host`, so external
 /// consumers can load it without a program-root `provide`.
 pub fn run() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Clock, std.sys.Random, bird.lib.transport.Transport, bird.lib.cookies.BrowserCookieProvider } {
-    let version: str = bird.lib.version.get_cli_version(
-        std.sys.Env.var_non_empty("BIRD_VERSION"),
-        std.sys.Env.var_non_empty("BIRD_GIT_SHA"),
-    )
     let env: Map<str, str> = Map.new()
     let vars: Vec<(str, str)> = std.sys.Env.vars()
     for i in 0..vars.len() {
@@ -128,6 +124,7 @@ pub fn run() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Clock
     } catch {
         std.sys.IoError { .. } => ".",
     }
+    let version: str = bird.lib.version.get_cli_version_in(cwd.clone())
     let invocation: Invocation = Invocation { args: std.os.args(), env, cwd, is_tty: std.sys.Stdio.is_tty(1), version }
     let sink: bird.cli.shared.CliSink = bird.cli.shared.CliSink {}
     let code: u8 = run_cli(invocation, mut sink)

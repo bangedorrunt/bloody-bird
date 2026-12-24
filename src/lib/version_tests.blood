@@ -9,7 +9,8 @@ test "version: truncateSha trims and slices" {
 
 test "version: parsePackageVersionJson" {
     assert parse_package_version_json("{\"version\":\"1.2.3\"}") == .Some("1.2.3")
-    assert parse_package_version_json("{ version: ' 0.8.0 ' }") == .Some("0.8.0")
+    assert parse_package_version_json("{\"version\":\" 0.8.0 \"}") == .Some("0.8.0")
+    assert parse_package_version_json("{ version: ' 0.8.0 ' }") == .None
     assert parse_package_version_json("{\"version\":\"\"}") == .None
     assert parse_package_version_json("{\"name\":\"x\"}") == .None
     assert parse_package_version_json("not json") == .None
@@ -130,5 +131,49 @@ test "version property: packed refs round-trip a hex sha" {
         }
         let packed: str = "# comment\n${sha} refs/heads/main\n"
         parse_packed_refs(packed, "refs/heads/main") == .Some(truncate_sha8(sha))
+    }
+}
+
+test "version: resolvePackageVersionFromFs walks package.json and VERSION" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.create_dir("/repo")?
+        std.sys.Fs.create_dir("/repo/sub")?
+        std.sys.write_text("/repo/package.json", "{\"version\":\"2.3.4\"}")?
+        assert resolve_package_version_from_fs("/repo/sub") == "2.3.4"
+    }
+    provide { std.sys.MemFs } {
+        std.sys.Fs.create_dir("/repo")?
+        std.sys.Fs.create_dir("/repo/sub")?
+        std.sys.write_text("/repo/package.json", "{\"name\":\"x\"}")?
+        std.sys.write_text("/repo/VERSION", "  3.4.5 \n")?
+        assert resolve_package_version_from_fs("/repo/sub") == "3.4.5"
+    }
+    provide { std.sys.MemFs } {
+        std.sys.Fs.create_dir("/empty")?
+        assert resolve_package_version_from_fs("/empty") == "0.8.0"
+    }
+}
+
+test "version: getCliVersionIn combines package version and git sha with env overrides" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(std.sys.EnvMap.empty()) } {
+        std.sys.Fs.create_dir("/repo")?
+        std.sys.Fs.create_dir("/repo/.git")?
+        std.sys.Fs.create_dir("/repo/.git/refs")?
+        std.sys.Fs.create_dir("/repo/.git/refs/heads")?
+        std.sys.Fs.create_dir("/repo/src")?
+        std.sys.write_text("/repo/package.json", "{\"version\":\"1.2.3\"}")?
+        std.sys.write_text("/repo/.git/HEAD", "ref: refs/heads/main\n")?
+        std.sys.write_text("/repo/.git/refs/heads/main", "abcdef0123456789\n")?
+        assert get_cli_version_in("/repo/src") == "1.2.3 (abcdef01)"
+    }
+    provide { std.sys.MemFs, std.sys.Env.Fixed(std.sys.EnvMap.empty().set("BIRD_VERSION", "9.9.9")?.set("BIRD_GIT_SHA", "deadbeefcafe")?) } {
+        std.sys.Fs.create_dir("/repo")?
+        std.sys.Fs.create_dir("/repo/.git")?
+        std.sys.Fs.create_dir("/repo/.git/refs")?
+        std.sys.Fs.create_dir("/repo/.git/refs/heads")?
+        std.sys.write_text("/repo/package.json", "{\"version\":\"1.2.3\"}")?
+        std.sys.write_text("/repo/.git/HEAD", "ref: refs/heads/main\n")?
+        std.sys.write_text("/repo/.git/refs/heads/main", "abcdef0123456789\n")?
+        assert get_cli_version_in("/repo") == "9.9.9 (deadbeef)"
     }
 }
