@@ -14,6 +14,8 @@ pub struct TweetDetailResponse {
     pub success: bool
     pub data: Option<std.json.Value> = .None
     pub error: Option<str> = .None
+    pub had404: bool = false
+    pub transport_error: bool = false
 }
 
 fn detail_variables(tweet_id: str, cursor: Option<str>) -> str {
@@ -66,7 +68,7 @@ fn has_usable_data(data: std.json.Value) -> bool {
 
 fn parse_detail_response(outcome: bird.lib.twitter_client_read.HttpOutcome) -> TweetDetailResponse {
     match outcome {
-        bird.lib.twitter_client_read.HttpOutcome.Err { message } => TweetDetailResponse { success: false, data: .None, error: .Some(message.clone()) },
+        bird.lib.twitter_client_read.HttpOutcome.Err { message } => TweetDetailResponse { success: false, data: .None, error: .Some(message.clone()), transport_error: true },
         bird.lib.twitter_client_read.HttpOutcome.Ok { status, body, .. } => {
             if !bird.lib.twitter_client_read.is_ok(status) {
                 return TweetDetailResponse {
@@ -117,29 +119,35 @@ fn fetch_tweet_detail_once(
     let features_json: str = bird.lib.twitter_client_base.bool_map_to_json(features)
     let client_copy: bird.lib.twitter_client_base.TwitterClient = client.clone()
     let last_error: Option<str> = .None
+    let had404: bool = false
     for i in 0..query_ids.len() {
         let url: str = "${bird.lib.twitter_client_constants.TWITTER_API_BASE}/${query_ids[i]}/TweetDetail?${query_suffix}"
         let get_outcome: bird.lib.twitter_client_read.HttpOutcome = bird.lib.twitter_client_read.http_get(client_copy, url)
         match get_outcome {
             bird.lib.twitter_client_read.HttpOutcome.Err { message } => {
-                return TweetDetailResponse { success: false, data: .None, error: .Some(message.clone()) }
+                return TweetDetailResponse { success: false, data: .None, error: .Some(message.clone()), had404, transport_error: true }
             },
             bird.lib.twitter_client_read.HttpOutcome.Ok { status, .. } => {
                 if status != 404 {
-                    return parse_detail_response(get_outcome)
+                    let mut_resp: TweetDetailResponse = parse_detail_response(get_outcome)
+                    mut_resp.had404 = had404
+                    return mut_resp
                 }
             },
         }
+        had404 = true
         let post_url: str = "${bird.lib.twitter_client_constants.TWITTER_API_BASE}/${query_ids[i]}/TweetDetail"
         let post_body: str = "{\"variables\":${variables},\"features\":${features_json},\"queryId\":${bird.lib.twitter_client_base.json_string(query_ids[i])}}"
         let post_outcome: bird.lib.twitter_client_read.HttpOutcome = bird.lib.twitter_client_read.http_post_json(client_copy, post_url, post_body, [])
         match post_outcome {
             bird.lib.twitter_client_read.HttpOutcome.Err { message } => {
-                return TweetDetailResponse { success: false, data: .None, error: .Some(message.clone()) }
+                return TweetDetailResponse { success: false, data: .None, error: .Some(message.clone()), had404, transport_error: true }
             },
             bird.lib.twitter_client_read.HttpOutcome.Ok { status, .. } => {
                 if status != 404 {
-                    return parse_detail_response(post_outcome)
+                    let mut_resp: TweetDetailResponse = parse_detail_response(post_outcome)
+                    mut_resp.had404 = had404
+                    return mut_resp
                 }
             },
         }
@@ -149,6 +157,7 @@ fn fetch_tweet_detail_once(
         success: false,
         data: .None,
         error: .Some(last_error ?? "Unknown error fetching tweet detail"),
+        had404,
     }
 }
 
@@ -163,8 +172,7 @@ pub fn fetch_tweet_detail(
         return first
     }
     // A transport error is not a 404; the TS outer catch returns it immediately.
-    let err_text: str = first.error ?? ""
-    if !err_text.starts_with("HTTP 404") && !err_text.contains("Unknown error fetching tweet detail") {
+    if first.transport_error || !first.had404 {
         return first
     }
     let _ = bird.lib.twitter_client_base.refresh_query_ids(mut client)
