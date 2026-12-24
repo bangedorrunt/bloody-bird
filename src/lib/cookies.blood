@@ -1192,11 +1192,18 @@ fn query_firefox_db(path: str, now_s: i64) -> FirefoxDbRead needs { std.sys.Fs }
 // Safari binarycookies parsing (pure) and live browser provider
 // ---------------------------------------------------------------------------
 
-fn read_u32_le(bytes: [u8], at: u64) -> Option<u32> {
-    if at + 4 > bytes.len {
-        return .None
+fn range_error(offset: u64, len: u64) -> str {
+    if len < 4 {
+        return "Attempt to access memory outside buffer bounds"
     }
-    .Some(
+    "The value of \"offset\" is out of range. It must be >= 0 and <= ${len - 4}. Received ${offset}"
+}
+
+fn read_u32_le_checked(bytes: [u8], at: u64) -> Result<u32, str> {
+    if at + 4 > bytes.len {
+        return .Err(range_error(at, bytes.len))
+    }
+    .Ok(
         bytes[at].to_u32()
             | (bytes[at + 1].to_u32() << 8)
             | (bytes[at + 2].to_u32() << 16)
@@ -1204,11 +1211,11 @@ fn read_u32_le(bytes: [u8], at: u64) -> Option<u32> {
     )
 }
 
-fn read_u32_be(bytes: [u8], at: u64) -> Option<u32> {
+fn read_u32_be_checked(bytes: [u8], at: u64) -> Result<u32, str> {
     if at + 4 > bytes.len {
-        return .None
+        return .Err(range_error(at, bytes.len))
     }
-    .Some(
+    .Ok(
         (bytes[at].to_u32() << 24)
             | (bytes[at + 1].to_u32() << 16)
             | (bytes[at + 2].to_u32() << 8)
@@ -1216,19 +1223,34 @@ fn read_u32_be(bytes: [u8], at: u64) -> Option<u32> {
     )
 }
 
-fn read_c_string(bytes: [u8], at: u64, limit: u64) -> Option<str> {
-    if at >= limit || at >= bytes.len {
+fn read_u32_le_unchecked(bytes: [u8], at: u64) -> u32 {
+    bytes[at].to_u32()
+        | (bytes[at + 1].to_u32() << 8)
+        | (bytes[at + 2].to_u32() << 16)
+        | (bytes[at + 3].to_u32() << 24)
+}
+
+fn read_u32_be_unchecked(bytes: [u8], at: u64) -> u32 {
+    (bytes[at].to_u32() << 24)
+        | (bytes[at + 1].to_u32() << 16)
+        | (bytes[at + 2].to_u32() << 8)
+        | bytes[at + 3].to_u32()
+}
+
+/// Mirrors sweet-cookie's `readCString`: offset 0 and offsets at/past `end` are invalid.
+fn read_c_string_ref(bytes: [u8], offset: u64, end: u64) -> Option<str> {
+    if offset == 0 || offset >= end || end > bytes.len {
         return .None
     }
-    let end: u64 = at
-    while end < limit && end < bytes.len && bytes[end] != 0u8 {
-        end += 1
+    let cursor: u64 = offset
+    while cursor < end && bytes[cursor] != 0u8 {
+        cursor += 1
     }
-    if end >= bytes.len {
+    if cursor >= end {
         return .None
     }
     try {
-        .Some(std.text.from_utf8_slice(bytes[at..end])?)
+        .Some(std.text.from_utf8_slice(bytes[offset..cursor])?)
     } catch {
         std.Malformed { .. } => .None,
     }
@@ -1257,15 +1279,100 @@ fn host_from_cookie_url(raw: str) -> str {
     }
 }
 
-/// Safari stores expiry as a double counting seconds since 2001-01-01.
-fn safari_expiry(bytes: [u8], at: u64) -> Option<i64> {
-    let low: u32 = match read_u32_le(bytes, at) { .Some(v) => v, .None => return .None }
-    let high: u32 = match read_u32_le(bytes, at + 4) { .Some(v) => v, .None => return .None }
-    let seconds: f64 = std.f64.from_bits((high.to_u64() << 32u64) | low.to_u64())
-    if !std.f64.is_finite(seconds) || seconds <= 0.0 || seconds > 1.0e15 {
+fn read_double_le(bytes: [u8], at: u64) -> f64 {
+    if at + 8 > bytes.len {
+        return 0.0
+    }
+    let low: u32 = read_u32_le_unchecked(bytes, at)
+    let high: u32 = read_u32_le_unchecked(bytes, at + 4)
+    std.f64.from_bits((high.to_u64() << 32u64) | low.to_u64())
+}
+
+/// Safari stores expiry as a double counting seconds since 2001-01-01; mirrors
+/// `expiration && expiration > 0 ? Math.round(expiration + MAC_EPOCH_DELTA_SECONDS) : undefined`.
+fn safari_expiry_from_double(seconds: f64) -> Option<i64> {
+    if !(seconds > 0.0) {
         return .None
     }
-    .Some((seconds + 978_307_200.5).to_i64())
+    let shifted: f64 = seconds + 978_307_200.0
+    let rounded: f64 = std.f64.floor(shifted + 0.5)
+    if rounded >= 9_223_372_036_854_775_807.0 {
+        return .Some(9_223_372_036_854_775_807i64)
+    }
+    .Some(rounded.to_i64())
+}
+
+fn decode_safari_cookie(buf: [u8]) -> Option<BrowserCookie> {
+    if buf.len < 48 {
+        return .None
+    }
+    let size: u32 = read_u32_le_unchecked(buf, 0)
+    if size < 48 || size.to_u64() > buf.len {
+        return .None
+    }
+    let url_off: u32 = read_u32_le_unchecked(buf, 16)
+    let name_off: u32 = read_u32_le_unchecked(buf, 20)
+    let path_off: u32 = read_u32_le_unchecked(buf, 24)
+    let value_off: u32 = read_u32_le_unchecked(buf, 28)
+    let expiration: f64 = read_double_le(buf, 40)
+    let raw_url: Option<str> = read_c_string_ref(buf, url_off.to_u64(), size.to_u64())
+    let name_opt: Option<str> = read_c_string_ref(buf, name_off.to_u64(), size.to_u64())
+    let cookie_path: str = read_c_string_ref(buf, path_off.to_u64(), size.to_u64()) ?? "/"
+    let value: str = read_c_string_ref(buf, value_off.to_u64(), size.to_u64()) ?? ""
+    let name: str = match name_opt {
+        .Some(n) => {
+            if n.len() == 0 {
+                return .None
+            }
+            n
+        },
+        .None => return .None,
+    }
+    let domain: Option<str> = match raw_url {
+        .Some(u) => {
+            if u.len() == 0 {
+                .None
+            } else {
+                let host: str = host_from_cookie_url(u)
+                if host.len() == 0 { .None } else { .Some(host) }
+            }
+        },
+        .None => .None,
+    }
+    .Some(BrowserCookie {
+        name,
+        value,
+        domain,
+        path: .Some(cookie_path),
+        expires: safari_expiry_from_double(expiration),
+    })
+}
+
+fn decode_safari_page(page: [u8], mut out: Vec<BrowserCookie>) -> Result<(), str> {
+    if page.len < 16 {
+        return .Ok(())
+    }
+    let header: u32 = read_u32_be_unchecked(page, 0)
+    if header != 0x00000100u32 {
+        return .Ok(())
+    }
+    let cookie_count: u32 = read_u32_le_unchecked(page, 4)
+    let offsets: Vec<u32> = []
+    let cursor: u64 = 8
+    for _ in 0..cookie_count.to_u64() {
+        let off: u32 = read_u32_le_checked(page, cursor)?
+        offsets.push(off)
+        cursor += 4
+    }
+    for i in 0..offsets.len() {
+        let off: u64 = offsets[i].to_u64()
+        let start: u64 = if off > page.len { page.len } else { off }
+        match decode_safari_cookie(page[start..page.len]) {
+            .Some(c) => out.push(c),
+            .None => (),
+        }
+    }
+    .Ok(())
 }
 
 /// Keeps the unexpired `auth_token` / `ct0` cookies that belong to x.com or twitter.com.
@@ -1300,71 +1407,45 @@ pub fn extract_safari_with(file: Option<Result<Vec<u8>, str>>, now_s: i64) -> Br
     match file {
         .None => BrowserCookieResult { cookies: [], warnings: ["Safari Cookies.binarycookies not found."] },
         .Some(.Err(e)) => BrowserCookieResult { cookies: [], warnings: ["Failed to read Safari cookies: ${e}"] },
-        .Some(.Ok(bytes)) => BrowserCookieResult {
-            cookies: collect_safari_cookies(parse_binary_cookies(bytes.view_of()), now_s),
-            warnings: [],
+        .Some(.Ok(bytes)) => match parse_binary_cookies(bytes.view_of()) {
+            .Ok(rows) => BrowserCookieResult {
+                cookies: collect_safari_cookies(rows, now_s),
+                warnings: [],
+            },
+            .Err(e) => BrowserCookieResult { cookies: [], warnings: ["Failed to read Safari cookies: ${e}"] },
         },
     }
 }
 
-/// Parses Safari's `Cookies.binarycookies` format into cookie rows. Malformed input yields the
-/// rows parsed so far (empty on a bad header).
-pub fn parse_binary_cookies(bytes: [u8]) -> Vec<BrowserCookie> {
+/// Parses Safari's `Cookies.binarycookies` format into cookie rows. Mirrors sweet-cookie's
+/// `decodeBinaryCookies`/`decodePage`/`decodeCookie`, including Node's RangeError on truncated
+/// page-size and offset reads.
+pub fn parse_binary_cookies(bytes: [u8]) -> Result<Vec<BrowserCookie>, str> {
     let out: Vec<BrowserCookie> = []
-    if bytes.len < 8 || bytes[0] != 'c' || bytes[1] != 'o' || bytes[2] != 'o' || bytes[3] != 'k' {
-        return out
+    if bytes.len < 8 {
+        return .Ok(out)
     }
-    let page_count: u32 = match read_u32_be(bytes, 4) { .Some(v) => v, .None => return out }
+    if bytes[0] != 'c' || bytes[1] != 'o' || bytes[2] != 'o' || bytes[3] != 'k' {
+        return .Ok(out)
+    }
+    let page_count: u32 = read_u32_be_unchecked(bytes, 4)
     let page_sizes: Vec<u32> = []
-    let at: u64 = 8
-    for _ in 0..page_count {
-        match read_u32_be(bytes, at) {
-            .Some(size) => {
-                page_sizes.push(size)
-                at += 4
-            },
-            .None => return out,
-        }
+    let cursor: u64 = 8
+    for _ in 0..page_count.to_u64() {
+        let size: u32 = read_u32_be_checked(bytes, cursor)?
+        page_sizes.push(size)
+        cursor += 4
     }
-    let page_start: u64 = at
     for p in 0..page_sizes.len() {
-        let page_end: u64 = page_start + page_sizes[p].to_u64()
-        if page_end > bytes.len || page_start + 8 > page_end {
-            break
-        }
-        let cookie_count: u32 = match read_u32_le(bytes, page_start + 4) { .Some(v) => v, .None => break }
-        let offsets_at: u64 = page_start + 8
-        for _ in 0..cookie_count {
-            let offset: u32 = match read_u32_le(bytes, offsets_at) { .Some(v) => v, .None => break }
-            offsets_at += 4
-            let cookie_at: u64 = page_start + offset.to_u64()
-            if cookie_at + 52 > page_end {
-                continue
-            }
-            let size: u32 = match read_u32_le(bytes, cookie_at) { .Some(v) => v, .None => continue }
-            let cookie_end: u64 = cookie_at + size.to_u64()
-            if cookie_end > page_end || cookie_end <= cookie_at {
-                continue
-            }
-            let url_off: u32 = match read_u32_le(bytes, cookie_at + 16) { .Some(v) => v, .None => continue }
-            let name_off: u32 = match read_u32_le(bytes, cookie_at + 20) { .Some(v) => v, .None => continue }
-            let value_off: u32 = match read_u32_le(bytes, cookie_at + 28) { .Some(v) => v, .None => continue }
-            let path_off: u32 = match read_u32_le(bytes, cookie_at + 24) { .Some(v) => v, .None => continue }
-            let name: str = match read_c_string(bytes, cookie_at + name_off.to_u64(), cookie_end) { .Some(v) => v, .None => continue }
-            let value: str = match read_c_string(bytes, cookie_at + value_off.to_u64(), cookie_end) { .Some(v) => v, .None => continue }
-            let url: str = match read_c_string(bytes, cookie_at + url_off.to_u64(), cookie_end) { .Some(v) => v, .None => "" }
-            let cookie_path: str = read_c_string(bytes, cookie_at + path_off.to_u64(), cookie_end) ?? "/"
-            out.push(BrowserCookie {
-                name,
-                value,
-                domain: .Some(host_from_cookie_url(url)),
-                path: .Some(cookie_path),
-                expires: safari_expiry(bytes, cookie_at + 40),
-            })
-        }
-        page_start = page_end
+        let page_size: u64 = page_sizes[p].to_u64()
+        let start: u64 = if cursor > bytes.len { bytes.len } else { cursor }
+        let raw_end: u64 = cursor + page_size
+        let end: u64 = if raw_end > bytes.len { bytes.len } else { raw_end }
+        let page: [u8] = bytes[start..end]
+        cursor += page_size
+        decode_safari_page(page, mut out)?
     }
-    out
+    .Ok(out)
 }
 
 fn read_file(path: str) -> Result<Vec<u8>, str> needs { std.sys.Fs } {
@@ -1455,6 +1536,9 @@ pub layer BrowserCookieProvider.Live: BrowserCookieProvider needs { std.sys.Env,
         let home: Option<str> = std.sys.Env.var("HOME")
         match source {
             bird.lib.config.CookieSource.Safari => {
+                if std.os.target() != .MacOs {
+                    return BrowserCookieResult { cookies: [], warnings: [] }
+                }
                 let h: str = match home {
                     .Some(v) => v,
                     .None => return BrowserCookieResult { cookies: [], warnings: ["HOME is not set; cannot locate Safari cookies."] },

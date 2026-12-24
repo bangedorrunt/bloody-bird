@@ -477,7 +477,7 @@ priv fn safari_fixture(mode: u8) -> Vec<u8> {
     let r1: Vec<u8> = safari_record(domain.clone(), "auth_token", "/", auth)
     let r2: Vec<u8> = safari_record(domain, "ct0", "/", ct0)
     let page: std.bytes.Bytes = std.bytes.Bytes.new()
-    push_u32_le(mut page, 0u32)
+    push_u32_be(mut page, 256u32)
     push_u32_le(mut page, 2u32)
     push_u32_le(mut page, 16u32)
     push_u32_le(mut page, 16u32 + r1.len().to_u32())

@@ -237,7 +237,7 @@ test "cookies: parses Safari binarycookies fixture" {
     push_cstr(mut record, "/")
     push_cstr(mut record, "abc")
     let page: std.bytes.Bytes = std.bytes.Bytes.new()
-    push_u32_le(mut page, 256u32)
+    push_u32_be(mut page, 256u32)
     push_u32_le(mut page, 1u32)
     push_u32_le(mut page, 12u32)
     page.push_bytes(record.view_of())
@@ -246,7 +246,10 @@ test "cookies: parses Safari binarycookies fixture" {
     push_u32_be(mut file, 1u32)
     push_u32_be(mut file, page.len().to_u32())
     file.push_bytes(page.view_of())
-    let cookies = parse_binary_cookies(file.view_of())
+    let cookies = match parse_binary_cookies(file.view_of()) {
+        .Ok(v) => v,
+        .Err(_) => [],
+    }
     assert cookies.len() == 1
     assert cookies[0].name == "auth_token"
     assert cookies[0].value == "abc"
@@ -844,7 +847,7 @@ fn safari_row(url: str, name: str, value: str, expires: f64) -> Vec<u8> {
 
 fn safari_file(records: Vec<Vec<u8>>) -> Vec<u8> {
     let page: std.bytes.Bytes = std.bytes.Bytes.new()
-    push_u32_le(mut page, 256u32)
+    push_u32_be(mut page, 256u32)
     push_u32_le(mut page, records.len().to_u32())
     let offset: u32 = 8u32 + 4u32 * records.len().to_u32()
     for record in records {
@@ -911,5 +914,117 @@ test "cookies: reads a DB another connection holds locked, and reports a failed 
         assert missing.error is .Some(message) && message.starts_with("Failed to copy Firefox cookie DB: ")
         let chrome = read_chrome_db(std.path.join(dir, "absent"))
         assert chrome.error is .Some(why) && why.starts_with("Failed to copy Chrome cookie DB: ")
+    }
+}
+
+fn safari_raw_record(size: u32, url_off: u32, name_off: u32, path_off: u32, value_off: u32, payload: str) -> Vec<u8> {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    push_u32_le(mut b, size)
+    push_u32_le(mut b, 0u32)
+    push_u32_le(mut b, 0u32)
+    push_u32_le(mut b, 0u32)
+    push_u32_le(mut b, url_off)
+    push_u32_le(mut b, name_off)
+    push_u32_le(mut b, path_off)
+    push_u32_le(mut b, value_off)
+    push_u32_le(mut b, 0u32)
+    for _ in 0..16 {
+        b.push_byte(0u8)
+    }
+    b.push_str(payload)
+    std.bytes.Bytes.into_vec(move b)
+}
+
+fn safari_page_file(header: u32, records: Vec<Vec<u8>>) -> Vec<u8> {
+    let page: std.bytes.Bytes = std.bytes.Bytes.new()
+    push_u32_be(mut page, header)
+    push_u32_le(mut page, records.len().to_u32())
+    let offset: u32 = 8u32 + 4u32 * records.len().to_u32()
+    for record in records {
+        push_u32_le(mut page, offset)
+        offset += record.len().to_u32()
+    }
+    for record in records {
+        page.push_bytes(record.view_of())
+    }
+    let file: std.bytes.Bytes = std.bytes.Bytes.new()
+    file.push_str("cook")
+    push_u32_be(mut file, 1u32)
+    push_u32_be(mut file, page.len().to_u32())
+    file.push_bytes(page.view_of())
+    std.bytes.Bytes.into_vec(move file)
+}
+
+test "cookies: Safari rejects pages whose header is not 0x00000100" {
+    let file: Vec<u8> = safari_page_file(0x00000200u32, [])
+    match parse_binary_cookies(file.view_of()) {
+        .Ok(rows) => assert rows.len() == 0,
+        .Err(_) => assert false,
+    }
+    let result = extract_safari_with(.Some(.Ok(file)), 1_700_000_000)
+    assert result.cookies.len() == 0
+    assert result.warnings.len() == 0
+}
+
+test "cookies: Safari reports Node RangeError text on truncated page tables" {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    b.push_str("cook")
+    push_u32_be(mut b, 1u32)
+    let file: Vec<u8> = std.bytes.Bytes.into_vec(move b)
+    match parse_binary_cookies(file.view_of()) {
+        .Ok(_) => assert false,
+        .Err(e) => assert e == "The value of \"offset\" is out of range. It must be >= 0 and <= 4. Received 8",
+    }
+    let result = extract_safari_with(.Some(.Ok(file)), 1_700_000_000)
+    assert result.cookies.len() == 0
+    assert result.warnings == ["Failed to read Safari cookies: The value of \"offset\" is out of range. It must be >= 0 and <= 4. Received 8"]
+}
+
+test "cookies: Safari reports RangeError when cookie offsets exceed the page" {
+    let page: std.bytes.Bytes = std.bytes.Bytes.new()
+    push_u32_be(mut page, 256u32)
+    push_u32_le(mut page, 4u32)
+    push_u32_le(mut page, 20u32)
+    push_u32_le(mut page, 20u32)
+    push_u32_le(mut page, 20u32)
+    let file: std.bytes.Bytes = std.bytes.Bytes.new()
+    file.push_str("cook")
+    push_u32_be(mut file, 1u32)
+    push_u32_be(mut file, page.len().to_u32())
+    file.push_bytes(page.view_of())
+    match parse_binary_cookies(file.view_of()) {
+        .Ok(_) => assert false,
+        .Err(e) => assert e == "The value of \"offset\" is out of range. It must be >= 0 and <= 16. Received 20",
+    }
+}
+
+test "cookies: Safari skips bad cookie sizes and offset 0, defaults missing values" {
+    let payload: str = ".x.com\u{0}auth_token\u{0}/\u{0}"
+    let good: Vec<u8> = safari_raw_record(72u32, 52u32, 59u32, 70u32, 0u32, payload.clone())
+    let zero_name: Vec<u8> = safari_raw_record(73u32, 52u32, 0u32, 70u32, 72u32, ".x.com\u{0}auth_token\u{0}/\u{0}x")
+    let small_size: Vec<u8> = safari_raw_record(10u32, 52u32, 59u32, 70u32, 72u32, payload.clone())
+    let file: Vec<u8> = safari_page_file(256u32, [good, zero_name, small_size])
+    match parse_binary_cookies(file.view_of()) {
+        .Ok(rows) => {
+            assert rows.len() == 1
+            assert rows[0].name == "auth_token"
+            assert rows[0].value == ""
+            assert rows[0].path == .Some("/")
+        },
+        .Err(_) => assert false,
+    }
+}
+
+test "cookies: Safari ignores pages shorter than 16 bytes" {
+    let page: std.bytes.Bytes = std.bytes.Bytes.new()
+    push_u32_be(mut page, 256u32)
+    let file: std.bytes.Bytes = std.bytes.Bytes.new()
+    file.push_str("cook")
+    push_u32_be(mut file, 1u32)
+    push_u32_be(mut file, page.len().to_u32())
+    file.push_bytes(page.view_of())
+    match parse_binary_cookies(file.view_of()) {
+        .Ok(rows) => assert rows.len() == 0,
+        .Err(_) => assert false,
     }
 }
