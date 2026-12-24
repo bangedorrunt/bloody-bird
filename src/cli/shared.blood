@@ -82,7 +82,7 @@ pub fn load_media(paths: Vec<str>, alts: Vec<str>) -> Result<Vec<MediaSpec>, str
         let buffer: Vec<u8> = try {
             std.sys.Fs.read(path.clone())?
         } catch {
-            std.sys.IoError { .. } => return .Err("Failed to read media file: ${path}"),
+            e => return .Err(bird.lib.nodefs.read_error_message(e, path.clone())),
         }
         let alt: Option<str> = if i < alts.len() { .Some(alts[i].clone()) } else { .None }
         specs.push(MediaSpec { path, alt, mime, buffer })
