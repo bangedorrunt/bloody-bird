@@ -277,6 +277,73 @@ config parsing, invalid `--cookie-source`, and missing-credential paths.
     temp snapshot (with `-wal`/`-shm` sidecars) so a locked browser DB still reads.
   - `SWEET_COOKIE_CHROME_PROFILE` / `SWEET_COOKIE_FIREFOX_PROFILE` are consulted
     when no profile flag/config is given.
+  - Invalid JSON bodies surface Node's `SyntaxError`/`TypeError` wording
+    (`Unexpected token 'o', "not json" is not valid JSON`, `Unexpected end of JSON
+    input`, `Cannot read properties of null ...`), not a generic message.
+  - `Tweet`/`User`/`List`/`NewsItem` numeric fields keep JS number semantics: a
+    numeric `rest_id` is accepted (and serialized as a number via `id_json`),
+    negative/float counts and `durationMs` are preserved, `1e21` formats as
+    `1e+21`, and `_raw` is serialized with `JSON.stringify` number normalization.
+  - `about_profile: null` is treated as absent (`Missing about_profile in
+    response`), and `tweetResult.result: null` falls back to the instructions
+    scan (`Tweet not found in response` only when both are empty).
+  - `TweetDetail` retries once after a query-ID refresh whenever the GET returned
+    404, even if the retried POST fails with another status.
+  - `query-ids --fresh` propagates refresh and feature-cache write errors (exit 1).
+  - News headline falls back to `title` when `name` is empty; `.` post counts
+    become `null`; non-string `description`/`trend_url.url` values are kept.
+  - `--count` passes the JS-parsed value (`NaN`, negative, float) into the
+    variables JSON instead of clamping to 0.
+  - Media read failures use Node `fs` error text (`ENOENT: no such file or
+    directory, open '<path>'`); media `INIT`/processing-info invalid JSON throws
+    the `SyntaxError` text; object `media_id` stringifies as `[object Object]`.
+  - Config profile values are injected as commander defaults (help shows
+    `(default: ...)`, CLI > config > env precedence); config read errors use the
+    `Failed to parse config at <path>: EISDIR: ...` wording.
+  - `BIRD_DEBUG`, `BIRD_DEBUG_JSON`, `BIRD_DEBUG_ARTICLE`, `BIRD_DEBUG_BOOKMARKS`
+    and `NODE_ENV=test` are honored (`debug_log.blood`).
+  - Safari `binarycookies` checks the `0x100` page header, reports truncated files
+    as a `RangeError` warning, and matches cookie size/offset/value edge rules.
+  - Chrome/Firefox cookie DB errors use `node:sqlite` wording and Node `copyfile`
+    error text.
+  - Version resolution walks `package.json`/`VERSION` and reads the git checkout
+    SHA (`BIRD_VERSION`/`BIRD_GIT_SHA` still override).
+  - Huge `--delay` values clamp to Node's 1 ms `setTimeout` limit instead of
+    trapping.
+  - `BIRD_FEATURES_CACHE=""` uses the default cache path (it does not fall through
+    to `BIRD_FEATURES_PATH`).
+  - JSON escaping emits `\b`/`\f` (not `\u0008`/`\u000c`); `prefix_200` truncates
+    by UTF-16 code units.
+  - Follow/posting error messages without `message` use `undefined (code N)`;
+    user lookup keeps `id_str: ""` and errors `Could not parse user ID from
+    response`; follow REST keeps numeric `rest_id`; bookmark folder cursor treats
+    `Some("")` as absent; Chromium cookie expiration truncates like the reference
+    bigint path.
+
+### Known divergences (intentional)
+
+- **Bundle fetch concurrency (m3):** the port fetches discovered bundles
+  sequentially within chunks of 6 (the synchronous `Transport` seam cannot
+  overlap requests). The request set and order match the reference; wall-clock
+  timing on a real network differs, and there is no `refreshInFlight` dedupe.
+- **Huge `--delay` warning (m13):** Node prints `TimeoutOverflowWarning` on stderr
+  and clamps to 1 ms; the port clamps silently to 1 ms because the library sleep
+  has no stderr sink.
+- **Timezone-less ISO dates (m17):** `parse_date_ms` treats an ISO datetime
+  without a timezone as UTC; JS `Date.parse` treats it as local time. This only
+  affects sorting when tz-less and tz-qualified timestamps are mixed; Twitter
+  timestamps carry offsets.
+- **Non-array TypeError edges (m17):** for non-array `blocks`/`media`/
+  `instructions`/`errors`, the port returns `None`/`[]`/no errors where the
+  reference throws `TypeError` (same end result except the debug line).
+- **Safari on non-macOS (m17):** the port warns `Safari Cookies.binarycookies not
+  found.` on any platform; the reference returns no warning when
+  `process.platform !== 'darwin'`. Browser cookie paths are macOS-only (see
+  Remaining gaps).
+- **Temp-dir helper hygiene (m17):** `read_chrome_db`/`read_firefox_db` use
+  `std.test.with_temp_dir_in` in production code; it works in the built binary
+  but couples runtime code to the test namespace.
+- **JSON5 subset:** documented under Remaining gaps.
 
 ### Current-user resolution and redirects (current X)
 
@@ -424,7 +491,10 @@ Environment variables:
 - **Differential coverage**: the 217 recorded cases cover every command, its main
   flags, JSON/plain/color/TTY modes, pagination, error paths, and config/env
   precedence. They do not cover every combination of flags; the unit and property
-  tests cover the remaining input space.
+  tests cover the remaining input space. The 49-case probe harness
+  (`scripts/differential/probe_record.mjs`, `scripts/differential/probe_cases.mjs`,
+  `tests/fixtures/probe/`, replayed by `src/probe_tests.blood`) records the
+  CHIE-45 edge findings; all 49 cases match the reference.
 - **`json5` package edge cases**: the parser matches the reference on 1000 recorded
   inputs (including accept/reject, values, and error messages), but it is a
   hand-written subset, not a byte-for-byte port of the `json5` lexer: non-ASCII
