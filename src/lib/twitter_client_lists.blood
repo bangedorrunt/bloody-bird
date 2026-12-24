@@ -152,8 +152,8 @@ pub fn parse_lists_from_instructions(instructions: Option<std.json.Value>) -> Ve
     lists
 }
 
-fn lists_variables(user_id: str, count: u64) -> str {
-    "{\"userId\":${bird.lib.twitter_client_base.json_string(user_id)},\"count\":${count},\"isListMembershipShown\":true,\"isListMemberTargetUserId\":${bird.lib.twitter_client_base.json_string(user_id)}}"
+fn lists_variables(user_id: str, count: f64) -> str {
+    "{\"userId\":${bird.lib.twitter_client_base.json_string(user_id)},\"count\":${bird.lib.jsjson.number_json(count)},\"isListMembershipShown\":true,\"isListMemberTargetUserId\":${bird.lib.twitter_client_base.json_string(user_id)}}"
 }
 
 fn fetch_lists_once(
@@ -161,7 +161,7 @@ fn fetch_lists_once(
     operation: str,
     fallback: str,
     user_id: str,
-    count: u64,
+    count: f64,
     unknown_error: str,
 ) -> ListsPageResult needs { bird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
     let features: Map<str, bool> = bird.lib.twitter_client_features.build_lists_features(client.feature_overrides.clone())
@@ -230,7 +230,7 @@ fn get_lists(
     mut client: bird.lib.twitter_client_base.TwitterClient,
     operation: str,
     fallback: str,
-    count: u64,
+    count: f64,
     unknown_error: str,
 ) -> bird.lib.twitter_client_types.ListsResult needs { bird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
     let user_result: bird.lib.twitter_client_types.CurrentUserResult = bird.lib.twitter_client_base.get_current_user(mut client)
@@ -263,7 +263,7 @@ fn get_lists(
 /// Mirrors `getOwnedLists`.
 pub fn get_owned_lists(
     mut client: bird.lib.twitter_client_base.TwitterClient,
-    count: u64,
+    count: f64,
 ) -> bird.lib.twitter_client_types.ListsResult needs { bird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
     get_lists(mut client, "ListOwnerships", "wQcOSjSQ8NtgxIwvYl1lMg", count, "Unknown error fetching owned lists")
 }
@@ -271,7 +271,7 @@ pub fn get_owned_lists(
 /// Mirrors `getListMemberships`.
 pub fn get_list_memberships(
     mut client: bird.lib.twitter_client_base.TwitterClient,
-    count: u64,
+    count: f64,
 ) -> bird.lib.twitter_client_types.ListsResult needs { bird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
     get_lists(mut client, "ListMemberships", "BlEXXdARdSeL_0KyKHHvvg", count, "Unknown error fetching list memberships")
 }

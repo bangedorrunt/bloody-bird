@@ -12,6 +12,16 @@ fn parse_count(raw: Option<str>, default_value: str) -> Option<i64> {
     bird.lib.jsnum.parse_int_prefix(text)
 }
 
+fn parse_count_f64(raw: Option<str>, default_value: str) -> f64 {
+    let text: str = match raw {
+        .Some(s) => {
+            if s.len() > 0 { s } else { default_value.clone() }
+        },
+        .None => default_value.clone(),
+    }
+    bird.lib.jsnum.parse_int_f64(text)
+}
+
 fn parse_max_pages(raw: Option<str>) -> Option<Option<u64>> {
     match raw {
         .None => .None,
@@ -37,13 +47,7 @@ fn run_user_list(
 ) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random, bird.lib.transport.Transport, bird.lib.cookies.BrowserCookieProvider } {
     let name: str = if is_followers { "followers" } else { "following" }
     let timeout_ms: Option<f64> = ctx.resolve_timeout_from_options(parsed.value("timeout"))
-    let count: Option<i64> = parse_count(parsed.value("count"), "20")
-    let count_u64: u64 = match count {
-        .Some(c) => {
-            if c > 0 { c.to_u64() } else { 0 }
-        },
-        .None => 0,
-    }
+    let count: f64 = parse_count_f64(parsed.value("count"), "20")
     let max_pages_raw: Option<str> = parsed.value("max_pages")
     let max_pages_parsed: Option<Option<u64>> = parse_max_pages(max_pages_raw.clone())
     let max_pages: Option<u64> = match max_pages_parsed {
@@ -120,9 +124,9 @@ fn run_user_list(
                 sink.err_line("${ctx.p(bird.lib.output.StatusKind.Info)}Fetching page ${page_num}...")
             }
             let result: bird.lib.twitter_client_types.FollowingResult = if is_followers {
-                bird.lib.twitter_client_users.get_followers(mut client, resolved_user_id, count_u64, cursor)
+                bird.lib.twitter_client_users.get_followers(mut client, resolved_user_id, count, cursor)
             } else {
-                bird.lib.twitter_client_users.get_following(mut client, resolved_user_id, count_u64, cursor)
+                bird.lib.twitter_client_users.get_following(mut client, resolved_user_id, count, cursor)
             }
             if !result.success {
                 sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}Failed to fetch ${name}: ${result.error ?? ""}")
@@ -187,9 +191,9 @@ fn run_user_list(
         return 0
     }
     let result: bird.lib.twitter_client_types.FollowingResult = if is_followers {
-        bird.lib.twitter_client_users.get_followers(mut client, resolved_user_id, count_u64, cursor_opt)
+        bird.lib.twitter_client_users.get_followers(mut client, resolved_user_id, count, cursor_opt)
     } else {
-        bird.lib.twitter_client_users.get_following(mut client, resolved_user_id, count_u64, cursor_opt)
+        bird.lib.twitter_client_users.get_following(mut client, resolved_user_id, count, cursor_opt)
     }
     if result.success {
         if is_json {

@@ -12,7 +12,7 @@ test "users: get_following parses GraphQL users and cursor" {
     provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
         bird.lib.test_support.seed_cache()
         let client = bird.lib.test_support.make_client()
-        let result = bird.lib.twitter_client_users.get_following(mut client, "42", 20, .None)
+        let result = bird.lib.twitter_client_users.get_following(mut client, "42", 20.0, .None)
         assert result.success == true
         assert result.users.len() == 2
         assert result.users[0].id == "1"
@@ -34,7 +34,7 @@ test "users: get_followers parses GraphQL users" {
     provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
         bird.lib.test_support.seed_cache()
         let client = bird.lib.test_support.make_client()
-        let result = bird.lib.twitter_client_users.get_followers(mut client, "42", 20, .None)
+        let result = bird.lib.twitter_client_users.get_followers(mut client, "42", 20.0, .None)
         assert result.success == true
         assert result.users.len() == 1
         assert result.users[0].username == "carol"
@@ -57,7 +57,7 @@ test "users: 404 refresh then REST fallback for following" {
     provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
         bird.lib.test_support.seed_cache()
         let client = bird.lib.test_support.make_client()
-        let result = bird.lib.twitter_client_users.get_following(mut client, "42", 20, .None)
+        let result = bird.lib.twitter_client_users.get_following(mut client, "42", 20.0, .None)
         assert result.success == true
         assert result.users.len() == 1
         assert result.users[0].username == "alice"
@@ -83,7 +83,7 @@ test "users: REST fallback failure keeps GraphQL error" {
     provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
         bird.lib.test_support.seed_cache()
         let client = bird.lib.test_support.make_client()
-        let result = bird.lib.twitter_client_users.get_followers(mut client, "42", 20, .None)
+        let result = bird.lib.twitter_client_users.get_followers(mut client, "42", 20.0, .None)
         assert result.success == false
         assert result.error == .Some("HTTP 404")
     }
@@ -98,7 +98,7 @@ test "users: GraphQL errors are surfaced" {
     provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
         bird.lib.test_support.seed_cache()
         let client = bird.lib.test_support.make_client()
-        let result = bird.lib.twitter_client_users.get_following(mut client, "42", 20, .None)
+        let result = bird.lib.twitter_client_users.get_following(mut client, "42", 20.0, .None)
         assert result.success == false
         assert result.error == .Some("User not found")
     }
@@ -119,7 +119,7 @@ test "users: REST fallback keeps empty id_str and formats numeric ids" {
     provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
         bird.lib.test_support.seed_cache()
         let client = bird.lib.test_support.make_client()
-        let result = bird.lib.twitter_client_users.get_following(mut client, "42", 20, .None)
+        let result = bird.lib.twitter_client_users.get_following(mut client, "42", 20.0, .None)
         assert result.success == true
         assert result.users.len() == 4
         assert result.users[0].id == "1000"
@@ -145,7 +145,7 @@ test "users: rejects JSON null body" {
     provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
         bird.lib.test_support.seed_cache()
         let client = bird.lib.test_support.make_client()
-        let result = bird.lib.twitter_client_users.get_following(mut client, "42", 20, .None)
+        let result = bird.lib.twitter_client_users.get_following(mut client, "42", 20.0, .None)
         assert result.success == false
         assert result.error == .Some("Cannot read properties of null (reading 'errors')")
     }

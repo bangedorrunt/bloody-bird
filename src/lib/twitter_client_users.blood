@@ -85,10 +85,10 @@ fn parse_users_from_rest_response(users: Option<Vec<std.json.Value>>) -> Vec<bir
     out
 }
 
-fn rest_params(user_id: str, count: u64, cursor: Option<str>) -> Vec<(str, str)> {
+fn rest_params(user_id: str, count: f64, cursor: Option<str>) -> Vec<(str, str)> {
     let params: Vec<(str, str)> = [
         ("user_id", user_id.clone()),
-        ("count", "${count}"),
+        ("count", bird.lib.jsjson.js_string(std.json.Value.from_f64(count))),
         ("skip_status", "true"),
         ("include_user_entities", "false"),
     ]
@@ -106,7 +106,7 @@ fn rest_params(user_id: str, count: u64, cursor: Option<str>) -> Vec<(str, str)>
 fn get_via_rest(
     client: bird.lib.twitter_client_base.TwitterClient,
     user_id: str,
-    count: u64,
+    count: f64,
     cursor: Option<str>,
     endpoint: str,
     unknown_error: str,
@@ -160,21 +160,21 @@ fn get_via_rest(
     }
 }
 
-fn following_variables(user_id: str, count: u64, cursor: Option<str>) -> str {
+fn following_variables(user_id: str, count: f64, cursor: Option<str>) -> str {
     let cursor_part: str = match cursor {
         .Some(c) => {
             if c.len() > 0 { ",\"cursor\":${bird.lib.twitter_client_base.json_string(c)}" } else { "" }
         },
         .None => "",
     }
-    "{\"userId\":${bird.lib.twitter_client_base.json_string(user_id)},\"count\":${count},\"includePromotedContent\":false${cursor_part}}"
+    "{\"userId\":${bird.lib.twitter_client_base.json_string(user_id)},\"count\":${bird.lib.jsjson.number_json(count)},\"includePromotedContent\":false${cursor_part}}"
 }
 
 fn fetch_users_once(
     mut client: bird.lib.twitter_client_base.TwitterClient,
     operation: str,
     user_id: str,
-    count: u64,
+    count: f64,
     cursor: Option<str>,
 ) -> UsersPageResult needs { bird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
     let features: Map<str, bool> = bird.lib.twitter_client_features.build_following_features(client.feature_overrides.clone())
@@ -250,7 +250,7 @@ fn get_users(
     mut client: bird.lib.twitter_client_base.TwitterClient,
     operation: str,
     user_id: str,
-    count: u64,
+    count: f64,
     cursor: Option<str>,
 ) -> bird.lib.twitter_client_types.FollowingResult needs { bird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
     let first: UsersPageResult = fetch_users_once(mut client, operation.clone(), user_id.clone(), count, cursor.clone())
@@ -295,7 +295,7 @@ fn get_users(
 pub fn get_following(
     mut client: bird.lib.twitter_client_base.TwitterClient,
     user_id: str,
-    count: u64,
+    count: f64,
     cursor: Option<str>,
 ) -> bird.lib.twitter_client_types.FollowingResult needs { bird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
     get_users(mut client, "Following", user_id, count, cursor)
@@ -305,7 +305,7 @@ pub fn get_following(
 pub fn get_followers(
     mut client: bird.lib.twitter_client_base.TwitterClient,
     user_id: str,
-    count: u64,
+    count: f64,
     cursor: Option<str>,
 ) -> bird.lib.twitter_client_types.FollowingResult needs { bird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
     get_users(mut client, "Followers", user_id, count, cursor)

@@ -12,19 +12,23 @@ fn parse_count(raw: Option<str>, default_value: str) -> Option<i64> {
     bird.lib.jsnum.parse_int_prefix(text)
 }
 
+fn parse_count_f64(raw: Option<str>, default_value: str) -> f64 {
+    let text: str = match raw {
+        .Some(s) => {
+            if s.len() > 0 { s } else { default_value.clone() }
+        },
+        .None => default_value.clone(),
+    }
+    bird.lib.jsnum.parse_int_f64(text)
+}
+
 pub fn run_lists(
     parsed: bird.cli.program.ParsedCommand,
     ctx: bird.cli.shared.CliContext,
     mut sink: bird.cli.shared.CliSink,
 ) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random, bird.lib.transport.Transport, bird.lib.cookies.BrowserCookieProvider } {
     let timeout_ms: Option<f64> = ctx.resolve_timeout_from_options(parsed.value("timeout"))
-    let count: Option<i64> = parse_count(parsed.value("count"), "100")
-    let count_u64: u64 = match count {
-        .Some(c) => {
-            if c > 0 { c.to_u64() } else { 0 }
-        },
-        .None => 0,
-    }
+    let count: f64 = parse_count_f64(parsed.value("count"), "100")
     let creds: bird.lib.cookies.CookieExtractionResult = match bird.cli.shared.resolve_credentials_and_warn(parsed.clone(), ctx.clone(), mut sink) {
         .Some(found) => found,
         .None => return 1,
@@ -42,9 +46,9 @@ pub fn run_lists(
     }
     let member_of: bool = parsed.flag("member_of")
     let result: bird.lib.twitter_client_types.ListsResult = if member_of {
-        bird.lib.twitter_client_lists.get_list_memberships(mut client, count_u64)
+        bird.lib.twitter_client_lists.get_list_memberships(mut client, count)
     } else {
-        bird.lib.twitter_client_lists.get_owned_lists(mut client, count_u64)
+        bird.lib.twitter_client_lists.get_owned_lists(mut client, count)
     }
     if result.success {
         if parsed.flag("json") {

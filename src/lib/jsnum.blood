@@ -142,3 +142,31 @@ fn js_format_show(raw: str) -> str {
     }
     out
 }
+
+/// Mimics JavaScript `Number.parseInt(raw, 10)` as a JS number: NaN when no digit is present,
+/// and large digit strings round to the nearest f64 (e.g. 1e20) instead of saturating.
+pub fn parse_int_f64(raw: str) -> f64 {
+    let i: u64 = 0
+    while i < raw.len() && bird.lib.ascii.is_space(raw.byte(i)) {
+        i += 1
+    }
+    let negative: bool = false
+    if i < raw.len() && (raw.byte(i) == '+' || raw.byte(i) == '-') {
+        negative = raw.byte(i) == '-'
+        i += 1
+    }
+    let start: u64 = i
+    while i < raw.len() && bird.lib.ascii.is_digit(raw.byte(i)) {
+        i += 1
+    }
+    if i == start {
+        return std.f64.NAN
+    }
+    let digits: str = raw[start..i].clone()
+    let text: str = if negative { "-${digits}" } else { digits }
+    try {
+        std.num.parse_f64(text)?
+    } catch {
+        std.Malformed { .. } => std.f64.NAN,
+    }
+}

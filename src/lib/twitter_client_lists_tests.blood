@@ -34,7 +34,7 @@ test "lists: get_owned_lists resolves user then fetches lists" {
     provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
         bird.lib.test_support.seed_cache()
         let client = bird.lib.test_support.make_client()
-        let result = bird.lib.twitter_client_lists.get_owned_lists(mut client, 100)
+        let result = bird.lib.twitter_client_lists.get_owned_lists(mut client, 100.0)
         assert result.success == true
         assert result.lists.len() == 1
         assert result.lists[0].id == "99"
@@ -59,7 +59,7 @@ test "lists: get_list_memberships uses ListMemberships" {
     provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
         bird.lib.test_support.seed_cache()
         let client = bird.lib.test_support.make_client()
-        let result = bird.lib.twitter_client_lists.get_list_memberships(mut client, 100)
+        let result = bird.lib.twitter_client_lists.get_list_memberships(mut client, 100.0)
         assert result.success == true
         assert result.lists.len() == 1
         assert result.lists[0].id == "77"
@@ -81,7 +81,7 @@ test "lists: current user failure surfaces error" {
     provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
         bird.lib.test_support.seed_cache()
         let client = bird.lib.test_support.make_client()
-        let result = bird.lib.twitter_client_lists.get_owned_lists(mut client, 100)
+        let result = bird.lib.twitter_client_lists.get_owned_lists(mut client, 100.0)
         assert result.success == false
         assert (result.error ?? "").contains("HTTP 401")
     }
@@ -151,7 +151,7 @@ test "lists: 404 refreshes query ids and retries" {
     provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
         bird.lib.test_support.seed_cache()
         let client = bird.lib.test_support.make_client()
-        let result = bird.lib.twitter_client_lists.get_owned_lists(mut client, 100)
+        let result = bird.lib.twitter_client_lists.get_owned_lists(mut client, 100.0)
         assert result.success == true
         assert result.lists.len() == 1
     }
@@ -184,7 +184,7 @@ test "lists: rejects JSON null body" {
     provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
         bird.lib.test_support.seed_cache()
         let client = bird.lib.test_support.make_client()
-        let result = bird.lib.twitter_client_lists.get_owned_lists(mut client, 100)
+        let result = bird.lib.twitter_client_lists.get_owned_lists(mut client, 100.0)
         assert result.success == false
         assert result.error == .Some("Cannot read properties of null (reading 'errors')")
     }
