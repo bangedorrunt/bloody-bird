@@ -496,12 +496,12 @@ fn fetch_timeline_tab(
             if !bird.lib.twitter_client_read.is_ok(status) {
                 return .Err(bird.lib.twitter_client_read.http_error_message(status, body))
             }
-            let data: std.json.Value = match bird.lib.twitter_client_read.parse_json(body) {
-                .Some(v) => v,
-                .None => return .Err("Invalid JSON response"),
+            let data: std.json.Value = match bird.lib.twitter_client_read.parse_json_result(body) {
+                .Ok(v) => v,
+                .Err(msg) => return .Err(msg),
             }
             if bird.lib.twitter_client_read.json_is_null(data) {
-                return .Err("Invalid JSON response")
+                return .Err(bird.lib.jsjson.null_read_error("errors"))
             }
             match bird.lib.twitter_client_read.json_errors_joined(data, "; ") {
                 .Some(message) => return .Err(message),

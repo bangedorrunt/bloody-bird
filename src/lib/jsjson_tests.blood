@@ -1,0 +1,166 @@
+namespace bird.lib.jsjson_tests
+
+fn parse_ok(s: str) -> std.json.Value {
+    match bird.lib.jsjson.parse(s) {
+        .Ok(v) => v,
+        .Err(_) => std.json.Value.Null,
+    }
+}
+
+test "jsjson: parse_error matches V8 JSON.parse messages" {
+    let cases: Vec<(str, str)> = [
+    ("", "Unexpected end of JSON input"),
+    (" ", "Unexpected end of JSON input"),
+    ("not json", "Unexpected token 'o', \"not json\" is not valid JSON"),
+    ("undefined", "\"undefined\" is not valid JSON"),
+    ("NaN", "\"NaN\" is not valid JSON"),
+    ("Infinity", "\"Infinity\" is not valid JSON"),
+    (" undefined", "Unexpected token 'u', \" undefined\" is not valid JSON"),
+    ("nul", "Unexpected end of JSON input"),
+    ("nul\"", "Unexpected string in JSON at position 3 (line 1 column 4)"),
+    ("nul-", "Unexpected number in JSON at position 3 (line 1 column 4)"),
+    ("nul0", "Unexpected number in JSON at position 3 (line 1 column 4)"),
+    ("nul[", "Unexpected token '[', \"nul[\" is not valid JSON"),
+    ("nul ", "Unexpected token ' ', \"nul \" is not valid JSON"),
+    ("tru\"", "Unexpected string in JSON at position 3 (line 1 column 4)"),
+    ("fals\"", "Unexpected string in JSON at position 4 (line 1 column 5)"),
+    ("truex", "Unexpected non-whitespace character after JSON at position 4 (line 1 column 5)"),
+    ("{\"a\":1}x", "Unexpected non-whitespace character after JSON at position 7 (line 1 column 8)"),
+    ("1 2", "Unexpected non-whitespace character after JSON at position 2 (line 1 column 3)"),
+    ("{\"a\":1}\n\n x", "Unexpected non-whitespace character after JSON at position 10 (line 3 column 2)"),
+    ("{\"a\":1}\r x", "Unexpected non-whitespace character after JSON at position 9 (line 2 column 2)"),
+    ("{\"a\":1}\t x", "Unexpected non-whitespace character after JSON at position 9 (line 1 column 10)"),
+    ("{\"a\":1}\u{B}", "Unexpected non-whitespace character after JSON at position 7 (line 1 column 8)"),
+    ("{", "Expected property name or '}' in JSON at position 1 (line 1 column 2)"),
+    ("{ ", "Expected property name or '}' in JSON at position 2 (line 1 column 3)"),
+    ("{x}", "Expected property name or '}' in JSON at position 1 (line 1 column 2)"),
+    ("{ 1}", "Expected property name or '}' in JSON at position 2 (line 1 column 3)"),
+    ("{,}", "Expected property name or '}' in JSON at position 1 (line 1 column 2)"),
+    ("{\"a\" 1}", "Expected ':' after property name in JSON at position 5 (line 1 column 6)"),
+    ("{\"a\"", "Expected ':' after property name in JSON at position 4 (line 1 column 5)"),
+    ("{\"a\":1, \"b\"}", "Expected ':' after property name in JSON at position 11 (line 1 column 12)"),
+    ("{\"a\":1,}", "Expected double-quoted property name in JSON at position 7 (line 1 column 8)"),
+    ("{\"a\":1,", "Expected double-quoted property name in JSON at position 7 (line 1 column 8)"),
+    ("{\"a\":1, 1}", "Expected double-quoted property name in JSON at position 8 (line 1 column 9)"),
+    ("{\"a\":1 \"b\":2}", "Expected ',' or '}' after property value in JSON at position 7 (line 1 column 8)"),
+    ("{\"a\":1", "Expected ',' or '}' after property value in JSON at position 6 (line 1 column 7)"),
+    ("{\"a\":1.2.3}", "Expected ',' or '}' after property value in JSON at position 8 (line 1 column 9)"),
+    ("[", "Unexpected end of JSON input"),
+    ("[1,", "Unexpected end of JSON input"),
+    ("[,]", "Unexpected token ',', \"[,]\" is not valid JSON"),
+    ("[1,,2]", "Unexpected token ',', \"[1,,2]\" is not valid JSON"),
+    ("[1 2]", "Expected ',' or ']' after array element in JSON at position 3 (line 1 column 4)"),
+    ("[1", "Expected ',' or ']' after array element in JSON at position 2 (line 1 column 3)"),
+    ("[1,2,]", "Unexpected token ']', \"[1,2,]\" is not valid JSON"),
+    ("{\"a\":}", "Unexpected token '}', \"{\"a\":}\" is not valid JSON"),
+    ("-", "No number after minus sign in JSON at position 1 (line 1 column 2)"),
+    ("-Infinity", "No number after minus sign in JSON at position 1 (line 1 column 2)"),
+    ("{\"a\":-}", "No number after minus sign in JSON at position 6 (line 1 column 7)"),
+    ("{\"a\":--1}", "No number after minus sign in JSON at position 6 (line 1 column 7)"),
+    ("01", "Unexpected number in JSON at position 1 (line 1 column 2)"),
+    ("{\"a\":01}", "Unexpected number in JSON at position 6 (line 1 column 7)"),
+    ("{\"a\":-01}", "Unexpected number in JSON at position 7 (line 1 column 8)"),
+    ("1.", "Unterminated fractional number in JSON at position 2 (line 1 column 3)"),
+    ("{\"a\":1.}", "Unterminated fractional number in JSON at position 7 (line 1 column 8)"),
+    ("[1.]", "Unterminated fractional number in JSON at position 3 (line 1 column 4)"),
+    ("1e", "Exponent part is missing a number in JSON at position 2 (line 1 column 3)"),
+    ("1e+", "Exponent part is missing a number in JSON at position 3 (line 1 column 4)"),
+    ("{\"a\":1e}", "Exponent part is missing a number in JSON at position 7 (line 1 column 8)"),
+    ("{\"a\":1e+}", "Exponent part is missing a number in JSON at position 8 (line 1 column 9)"),
+    ("[1e]", "Exponent part is missing a number in JSON at position 3 (line 1 column 4)"),
+    ("1.e5", "Unterminated fractional number in JSON at position 2 (line 1 column 3)"),
+    ("\"\\q\"", "Bad escaped character in JSON at position 2 (line 1 column 3)"),
+    ("{\"a\":\"\\q\"}", "Bad escaped character in JSON at position 7 (line 1 column 8)"),
+    ("\"\\u12\"", "Bad Unicode escape in JSON at position 5 (line 1 column 6)"),
+    ("{\"a\":\"\\u12\"}", "Bad Unicode escape in JSON at position 10 (line 1 column 11)"),
+    ("{\"a\":\"\\u\"}", "Bad Unicode escape in JSON at position 8 (line 1 column 9)"),
+    ("{\"a\":\"\\u123\"}", "Bad Unicode escape in JSON at position 11 (line 1 column 12)"),
+    ("{\"a\":\"\\u123g\"}", "Bad Unicode escape in JSON at position 11 (line 1 column 12)"),
+    ("\"\\t\"", ""),
+    ("{\"a\":\"\\t\"}", ""),
+    ("\"abc", "Unterminated string in JSON at position 4 (line 1 column 5)"),
+    ("{\"a\":\"abc", "Unterminated string in JSON at position 9 (line 1 column 10)"),
+    ("\"\\", "Unexpected end of JSON input"),
+    ("{\"a\":1, \"b\":}", "Unexpected token '}', \"{\"a\":1, \"b\":}\" is not valid JSON"),
+    ("xxxxxxxxxxxxxxxxxxxxx", "Unexpected token 'x', \"xxxxxxxxxx\"... is not valid JSON"),
+    ("          x          ", "Unexpected token 'x', ...\"          x         \"... is not valid JSON"),
+    ("         x           ", "Unexpected token 'x', \"         x         \"... is not valid JSON"),
+    ("           x         ", "Unexpected token 'x', ...\"          x         \" is not valid JSON"),
+    ("                   x ", "Unexpected token 'x', ...\"          x \" is not valid JSON"),
+    ("                    x", "Unexpected token 'x', ...\"          x\" is not valid JSON"),
+    ("x                    ", "Unexpected token 'x', \"x         \"... is not valid JSON"),
+    ("          x          x", "Unexpected token 'x', ...\"          x         \"... is not valid JSON"),
+    ("{\"a\":                    nul}", "Unexpected token '}', ...\"       nul}\" is not valid JSON"),
+    ("{\"a\":                    undefined}", "Unexpected token 'u', ...\"          undefined}\" is not valid JSON"),
+    ("nul\u{1}", "Unexpected token '\u{1}', \"nul\u{1}\" is not valid JSON"),
+    ("nul\u{7F}", "Unexpected token '\u{7F}', \"nul\u{7F}\" is not valid JSON"),
+    ("nul\u{E9}", "Unexpected token '\u{E9}', \"nul\u{E9}\" is not valid JSON"),
+    ("\u{E9}", "Unexpected token '\u{E9}', \"\u{E9}\" is not valid JSON"),
+    ("nul'", "Unexpected token ''', \"nul'\" is not valid JSON"),
+    ("nul\\", "Unexpected token '\\', \"nul\\\" is not valid JSON"),
+    ("nul\u{1F600}", "Unexpected token '\u{FFFD}', \"nul\u{1F600}\" is not valid JSON"),
+    ("{\"a\":1}\u{FEFF}", "Unexpected non-whitespace character after JSON at position 7 (line 1 column 8)"),
+    ("\u{FEFF}{\"a\":1}", "Unexpected token '\u{FEFF}', \"\u{FEFF}{\"a\":1}\" is not valid JSON"),
+    ("{\"a\":1}\u{2028}", "Unexpected non-whitespace character after JSON at position 7 (line 1 column 8)"),
+    ("{\"a\":1}\u{0}", "Unexpected non-whitespace character after JSON at position 7 (line 1 column 8)"),
+    ("{\"a\":1}\u{A0}", "Unexpected non-whitespace character after JSON at position 7 (line 1 column 8)"),
+    ]
+    for i in 0..cases.len() {
+        let got: str = bird.lib.jsjson.parse_error(cases[i].0.clone()) ?? ""
+        assert got == cases[i].1
+    }
+}
+
+test "jsjson: parse accepts valid JSON including huge exponents" {
+    assert bird.lib.jsjson.parse("{\"a\":1}") is .Ok(_)
+    assert bird.lib.jsjson.parse("1e999") is .Ok(_)
+    assert bird.lib.jsjson.parse("-0") is .Ok(_)
+    assert bird.lib.jsjson.parse("[1, 2, {\"b\": null}]") is .Ok(_)
+    assert bird.lib.jsjson.parse("not json") is .Err(_)
+}
+
+test "jsjson: stringify matches JSON.stringify number normalization" {
+    assert bird.lib.jsjson.stringify_number_text("1.0") == "1"
+    assert bird.lib.jsjson.stringify_number_text("-0.0") == "0"
+    assert bird.lib.jsjson.stringify_number_text("1e21") == "1e+21"
+    assert bird.lib.jsjson.stringify_number_text("1e20") == "100000000000000000000"
+    assert bird.lib.jsjson.stringify_number_text("12345678901234567890") == "12345678901234567000"
+    assert bird.lib.jsjson.stringify_number_text("1e-7") == "1e-7"
+    assert bird.lib.jsjson.stringify_number_text("0.1") == "0.1"
+    assert bird.lib.jsjson.stringify_number_text("100.0") == "100"
+    assert bird.lib.jsjson.stringify_number_text("1.5e-10") == "1.5e-10"
+    assert bird.lib.jsjson.stringify_number_text("1e999") == "null"
+    let parsed: std.json.Value = parse_ok("{\"a\":1.0,\"b\":1e21,\"c\":1e-7,\"d\":-0.0,\"e\":12345678901234567890}")
+    assert bird.lib.jsjson.stringify(parsed) == "{\"a\":1,\"b\":1e+21,\"c\":1e-7,\"d\":0,\"e\":12345678901234567000}"
+}
+
+test "jsjson: encode_string matches JSON.stringify escaping" {
+    assert bird.lib.jsjson.encode_string("a\"b\\c") == "\"a\\\"b\\\\c\""
+    assert bird.lib.jsjson.encode_string("\u{8}\u{c}\n\r\t") == "\"\\b\\f\\n\\r\\t\""
+    assert bird.lib.jsjson.encode_string("\u{1}\u{1f}") == "\"\\u0001\\u001f\""
+    assert bird.lib.jsjson.encode_string("héllo") == "\"héllo\""
+}
+
+test "jsjson: js_string and js_truthy mirror JS coercion" {
+    let n: std.json.Value = parse_ok("123")
+    let s: std.json.Value = parse_ok("\"hi\"")
+    let z: std.json.Value = parse_ok("0")
+    let nul: std.json.Value = parse_ok("null")
+    assert bird.lib.jsjson.js_string(n) == "123"
+    assert bird.lib.jsjson.js_string(s) == "hi"
+    assert bird.lib.jsjson.js_string(nul) == "null"
+    assert bird.lib.jsjson.js_truthy(n)
+    assert bird.lib.jsjson.js_truthy(s)
+    assert !bird.lib.jsjson.js_truthy(z)
+    assert !bird.lib.jsjson.js_truthy(nul)
+    assert bird.lib.jsjson.null_read_error("errors") == "Cannot read properties of null (reading 'errors')"
+}
+
+test "jsjson: js_to_locale_string groups thousands" {
+    let a: std.json.Value = parse_ok("1234567")
+    let b: std.json.Value = parse_ok("-1234.5")
+    let c: std.json.Value = parse_ok("\"abc\"")
+    assert bird.lib.jsjson.js_to_locale_string(a) == "1,234,567"
+    assert bird.lib.jsjson.js_to_locale_string(b) == "-1,234.5"
+    assert bird.lib.jsjson.js_to_locale_string(c) == "abc"
+}

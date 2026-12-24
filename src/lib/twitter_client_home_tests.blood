@@ -138,6 +138,6 @@ test "home: rejects JSON null body" {
         let client = bird.lib.test_support.make_client()
         let result = bird.lib.twitter_client_home.get_home_timeline(mut client, 20, bird.lib.twitter_client_types.HomeTimelineFetchOptions { include_raw: false })
         assert result.success == false
-        assert result.error == .Some("Invalid JSON response")
+        assert result.error == .Some("Cannot read properties of null (reading 'errors')")
     }
 }

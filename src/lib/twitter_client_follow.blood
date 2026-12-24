@@ -109,12 +109,12 @@ pub fn parse_follow_rest_response(status: u16, body: str) -> FollowRestOutcome {
         }
         return FollowRestOutcome.Retry { error: bird.lib.twitter_client_read.http_error_message(status, body) }
     }
-    let data: std.json.Value = match bird.lib.twitter_client_read.parse_json(body) {
-        .Some(v) => v,
-        .None => return FollowRestOutcome.Retry { error: "Invalid JSON response" },
+    let data: std.json.Value = match bird.lib.twitter_client_read.parse_json_result(body) {
+        .Ok(v) => v,
+        .Err(msg) => return FollowRestOutcome.Retry { error: msg },
     }
     if bird.lib.twitter_client_read.json_is_null(data) {
-        return FollowRestOutcome.Retry { error: "Invalid JSON response" }
+        return FollowRestOutcome.Retry { error: bird.lib.jsjson.null_read_error("errors") }
     }
     match bird.lib.twitter_client_read.json_errors_joined(data, ", ") {
         .Some(message) => return FollowRestOutcome.Retry { error: message },
@@ -148,12 +148,12 @@ pub fn parse_follow_graphql_response(status: u16, body: str) -> FollowGraphqlOut
             had404: false,
         }
     }
-    let data: std.json.Value = match bird.lib.twitter_client_read.parse_json(body) {
-        .Some(v) => v,
-        .None => return FollowGraphqlOutcome.Retry { error: "Invalid JSON response", had404: false },
+    let data: std.json.Value = match bird.lib.twitter_client_read.parse_json_result(body) {
+        .Ok(v) => v,
+        .Err(msg) => return FollowGraphqlOutcome.Retry { error: msg, had404: false },
     }
     if bird.lib.twitter_client_read.json_is_null(data) {
-        return FollowGraphqlOutcome.Retry { error: "Invalid JSON response", had404: false }
+        return FollowGraphqlOutcome.Retry { error: bird.lib.jsjson.null_read_error("errors"), had404: false }
     }
     match bird.lib.twitter_client_read.json_errors_joined(data, ", ") {
         .Some(message) => return FollowGraphqlOutcome.Retry { error: message, had404: false },

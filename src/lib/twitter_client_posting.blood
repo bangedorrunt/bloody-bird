@@ -79,12 +79,12 @@ pub fn create_tweet_outcome(status: u16, body: str) -> CreateOutcome {
     if !bird.lib.twitter_client_read.is_ok(status) {
         return CreateOutcome.Failure { error: bird.lib.twitter_client_read.http_error_message(status, body) }
     }
-    let data: std.json.Value = match bird.lib.twitter_client_read.parse_json(body) {
-        .Some(v) => v,
-        .None => return CreateOutcome.Failure { error: "Invalid JSON response" },
+    let data: std.json.Value = match bird.lib.twitter_client_read.parse_json_result(body) {
+        .Ok(v) => v,
+        .Err(msg) => return CreateOutcome.Failure { error: msg },
     }
     if bird.lib.twitter_client_read.json_is_null(data) {
-        return CreateOutcome.Failure { error: "Invalid JSON response" }
+        return CreateOutcome.Failure { error: bird.lib.jsjson.null_read_error("errors") }
     }
     match format_errors_from_data(data.clone()) {
         .Some(errors_text) => {
@@ -207,12 +207,12 @@ pub fn parse_status_update_response(status: u16, body: str) -> bird.lib.twitter_
             error: bird.lib.twitter_client_read.http_error_message(status, body),
         }
     }
-    let data: std.json.Value = match bird.lib.twitter_client_read.parse_json(body) {
-        .Some(v) => v,
-        .None => return bird.lib.twitter_client_types.TweetResult.Failure { error: "Invalid JSON response" },
+    let data: std.json.Value = match bird.lib.twitter_client_read.parse_json_result(body) {
+        .Ok(v) => v,
+        .Err(msg) => return bird.lib.twitter_client_types.TweetResult.Failure { error: msg },
     }
     if bird.lib.twitter_client_read.json_is_null(data) {
-        return bird.lib.twitter_client_types.TweetResult.Failure { error: "Invalid JSON response" }
+        return bird.lib.twitter_client_types.TweetResult.Failure { error: bird.lib.jsjson.null_read_error("errors") }
     }
     match format_errors_from_data(data.clone()) {
         .Some(errors_text) => bird.lib.twitter_client_types.TweetResult.Failure { error: errors_text },

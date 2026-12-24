@@ -231,13 +231,13 @@ test "follow: REST error code uses JS template formatting" {
 test "follow: rejects JSON null bodies" {
     let rest = bird.lib.twitter_client_follow.parse_follow_rest_response(200, "null")
     match rest {
-        bird.lib.twitter_client_follow.FollowRestOutcome.Retry { error } => assert error == "Invalid JSON response",
+        bird.lib.twitter_client_follow.FollowRestOutcome.Retry { error } => assert error == "Cannot read properties of null (reading 'errors')",
         _ => assert false,
     }
     let gql = bird.lib.twitter_client_follow.parse_follow_graphql_response(200, "null")
     match gql {
         bird.lib.twitter_client_follow.FollowGraphqlOutcome.Retry { error, had404 } => {
-            assert error == "Invalid JSON response"
+            assert error == "Cannot read properties of null (reading 'errors')"
             assert had404 == false
         },
         _ => assert false,

@@ -1,0 +1,586 @@
+namespace bird.lib.jsjson
+
+// JavaScript-compatible JSON behavior:
+// - `parse` reports V8/Node 26 `JSON.parse` SyntaxError messages (positions are UTF-16
+//   code unit indices, line/column are 1-based).
+// - `stringify` mirrors `JSON.stringify` (JS number formatting, JS string escaping).
+// - `null_read_error` mirrors the V8 TypeError for a property read on `null`.
+// - `js_string` / `js_truthy` / `js_f64` mirror JS coercion for pass-through values.
+
+pub fn null_read_error(prop: str) -> str {
+    "Cannot read properties of null (reading '${prop}')"
+}
+
+fn is_ws(b: u8) -> bool {
+    b == 0x20u8 || b == 0x09u8 || b == 0x0Au8 || b == 0x0Du8
+}
+
+fn is_digit(b: u8) -> bool {
+    b >= '0' && b <= '9'
+}
+
+fn is_hex(b: u8) -> bool {
+    (b >= '0' && b <= '9') || (b >= 'a' && b <= 'f') || (b >= 'A' && b <= 'F')
+}
+
+fn hex_lower(n: u8) -> u8 {
+    if n < 10u8 {
+        '0' + n
+    } else {
+        'a' + (n - 10u8)
+    }
+}
+
+/// UTF-16 code unit index of a byte offset in `src`.
+pub fn u16_pos(src: str, byte_pos: u64) -> u64 {
+    let n: u64 = 0
+    let i: u64 = 0
+    let b: [u8] = src
+    while i < byte_pos && i < b.len() {
+        if b[i] < 0x80u8 {
+            n += 1
+            i += 1
+        } else {
+            let d: std.text.Decoded = std.text.decode_char(src, i)
+            if d.c > 0xFFFFu32 {
+                n += 2
+            } else {
+                n += 1
+            }
+            i += d.len
+        }
+    }
+    n
+}
+
+fn line_col(src: str, byte_pos: u64) -> (u64, u64) {
+    let line: u64 = 1
+    let last_nl: i64 = -1
+    let b: [u8] = src
+    let i: u64 = 0
+    let u: u64 = 0
+    while i < byte_pos && i < b.len() {
+        let c: u8 = b[i]
+        if c == '\r' {
+            line += 1
+            last_nl = u.to_i64()
+            if i + 1 < byte_pos && b[i + 1] == '\n' {
+                i += 2
+                u += 2
+                continue
+            }
+            i += 1
+            u += 1
+            continue
+        }
+        if c == '\n' {
+            line += 1
+            last_nl = u.to_i64()
+            i += 1
+            u += 1
+            continue
+        }
+        if c < 0x80u8 {
+            i += 1
+            u += 1
+        } else {
+            let d: std.text.Decoded = std.text.decode_char(src, i)
+            if d.c > 0xFFFFu32 {
+                u += 2
+            } else {
+                u += 1
+            }
+            i += d.len
+        }
+    }
+    let col: u64 = if last_nl < 0 { u + 1 } else { u - last_nl.to_u64() }
+    (line, col)
+}
+
+fn err_at(msg: str, src: str, byte_pos: u64) -> str {
+    let u: u64 = u16_pos(src, byte_pos)
+    let lc: (u64, u64) = line_col(src, byte_pos)
+    "${msg} in JSON at position ${u} (line ${lc.0} column ${lc.1})"
+}
+
+fn token_char(src: str, byte_pos: u64) -> str {
+    let u: u64 = u16_pos(src, byte_pos)
+    bird.lib.jsstr.utf16_slice(src, u, u + 1)
+}
+
+fn snippet(src: str, byte_pos: u64) -> str {
+    let total: u64 = bird.lib.jsstr.utf16_len(src)
+    if total <= 20u64 {
+        return "\"${src}\""
+    }
+    let p: u64 = u16_pos(src, byte_pos)
+    let start: u64 = if p > 10u64 { p - 10u64 } else { 0u64 }
+    let end: u64 = if p + 10u64 < total { p + 10u64 } else { total }
+    let out: str = ""
+    if p >= 10u64 {
+        out.push("...")
+    }
+    out.push("\"")
+    out.push(bird.lib.jsstr.utf16_slice(src, start, end))
+    out.push("\"")
+    if end < total {
+        out.push("...")
+    }
+    out
+}
+
+fn err_token(src: str, byte_pos: u64) -> str {
+    "Unexpected token '${token_char(src, byte_pos)}', ${snippet(src, byte_pos)} is not valid JSON"
+}
+
+struct P {
+    src: str
+    pos: u64
+}
+
+fn skip_ws(mut p: P) {
+    while p.pos < p.src.len && is_ws(p.src.byte(p.pos)) {
+        p.pos += 1
+    }
+}
+
+fn scan_string(mut p: P) -> Option<str> {
+    p.pos += 1
+    while p.pos < p.src.len {
+        let c: u8 = p.src.byte(p.pos)
+        if c == '"' {
+            p.pos += 1
+            return .None
+        }
+        if c == '\\' {
+            p.pos += 1
+            if p.pos >= p.src.len {
+                return .Some("Unexpected end of JSON input")
+            }
+            let e: u8 = p.src.byte(p.pos)
+            if e == 'u' {
+                p.pos += 1
+                for _ in 0..4 {
+                    if p.pos >= p.src.len || !is_hex(p.src.byte(p.pos)) {
+                        return .Some(err_at("Bad Unicode escape", p.src, p.pos))
+                    }
+                    p.pos += 1
+                }
+                continue
+            }
+            if e == '"' || e == '\\' || e == '/' || e == 'b' || e == 'f' || e == 'n' || e == 'r' || e == 't' {
+                p.pos += 1
+                continue
+            }
+            return .Some(err_at("Bad escaped character", p.src, p.pos))
+        }
+        if c < 0x20u8 {
+            return .Some(err_at("Bad control character in string literal", p.src, p.pos))
+        }
+        if c < 0x80u8 {
+            p.pos += 1
+        } else {
+            let d: std.text.Decoded = std.text.decode_char(p.src, p.pos)
+            p.pos += d.len
+        }
+    }
+    .Some(err_at("Unterminated string", p.src, p.pos))
+}
+
+fn scan_number(mut p: P) -> Option<str> {
+    if p.src.byte(p.pos) == '-' {
+        p.pos += 1
+        if p.pos >= p.src.len || !is_digit(p.src.byte(p.pos)) {
+            return .Some(err_at("No number after minus sign", p.src, p.pos))
+        }
+    }
+    if p.src.byte(p.pos) == '0' {
+        p.pos += 1
+        if p.pos < p.src.len && is_digit(p.src.byte(p.pos)) {
+            return .Some(err_at("Unexpected number", p.src, p.pos))
+        }
+    } else {
+        while p.pos < p.src.len && is_digit(p.src.byte(p.pos)) {
+            p.pos += 1
+        }
+    }
+    if p.pos < p.src.len && p.src.byte(p.pos) == '.' {
+        p.pos += 1
+        if p.pos >= p.src.len || !is_digit(p.src.byte(p.pos)) {
+            return .Some(err_at("Unterminated fractional number", p.src, p.pos))
+        }
+        while p.pos < p.src.len && is_digit(p.src.byte(p.pos)) {
+            p.pos += 1
+        }
+    }
+    if p.pos < p.src.len && (p.src.byte(p.pos) == 'e' || p.src.byte(p.pos) == 'E') {
+        p.pos += 1
+        if p.pos < p.src.len && (p.src.byte(p.pos) == '+' || p.src.byte(p.pos) == '-') {
+            p.pos += 1
+        }
+        if p.pos >= p.src.len || !is_digit(p.src.byte(p.pos)) {
+            return .Some(err_at("Exponent part is missing a number", p.src, p.pos))
+        }
+        while p.pos < p.src.len && is_digit(p.src.byte(p.pos)) {
+            p.pos += 1
+        }
+    }
+    .None
+}
+
+fn scan_literal(mut p: P, word: str) -> Option<str> {
+    let wb: [u8] = word
+    for k in 0..wb.len() {
+        let at: u64 = p.pos + k
+        if at >= p.src.len {
+            return .Some("Unexpected end of JSON input")
+        }
+        let c: u8 = p.src.byte(at)
+        if c != wb[k] {
+            if c == '"' {
+                return .Some(err_at("Unexpected string", p.src, at))
+            }
+            if is_digit(c) || c == '-' {
+                return .Some(err_at("Unexpected number", p.src, at))
+            }
+            return .Some(err_token(p.src, at))
+        }
+    }
+    p.pos += wb.len()
+    .None
+}
+
+fn scan_value(mut p: P) -> Option<str> {
+    if p.pos >= p.src.len {
+        return .Some("Unexpected end of JSON input")
+    }
+    let c: u8 = p.src.byte(p.pos)
+    if c == '{' {
+        return scan_object(mut p)
+    }
+    if c == '[' {
+        return scan_array(mut p)
+    }
+    if c == '"' {
+        return scan_string(mut p)
+    }
+    if c == '-' || is_digit(c) {
+        return scan_number(mut p)
+    }
+    if c == 't' {
+        return scan_literal(mut p, "true")
+    }
+    if c == 'f' {
+        return scan_literal(mut p, "false")
+    }
+    if c == 'n' {
+        return scan_literal(mut p, "null")
+    }
+    .Some(err_token(p.src, p.pos))
+}
+
+fn scan_object(mut p: P) -> Option<str> {
+    p.pos += 1
+    skip_ws(mut p)
+    if p.pos >= p.src.len {
+        return .Some(err_at("Expected property name or '}'", p.src, p.pos))
+    }
+    if p.src.byte(p.pos) == '}' {
+        p.pos += 1
+        return .None
+    }
+    if p.src.byte(p.pos) != '"' {
+        return .Some(err_at("Expected property name or '}'", p.src, p.pos))
+    }
+    while true {
+        match scan_string(mut p) {
+            .Some(e) => return .Some(e),
+            .None => (),
+        }
+        skip_ws(mut p)
+        if p.pos >= p.src.len || p.src.byte(p.pos) != ':' {
+            return .Some(err_at("Expected ':' after property name", p.src, p.pos))
+        }
+        p.pos += 1
+        skip_ws(mut p)
+        match scan_value(mut p) {
+            .Some(e) => return .Some(e),
+            .None => (),
+        }
+        skip_ws(mut p)
+        if p.pos >= p.src.len {
+            return .Some(err_at("Expected ',' or '}' after property value", p.src, p.pos))
+        }
+        let c: u8 = p.src.byte(p.pos)
+        if c == ',' {
+            p.pos += 1
+            skip_ws(mut p)
+            if p.pos >= p.src.len || p.src.byte(p.pos) != '"' {
+                return .Some(err_at("Expected double-quoted property name", p.src, p.pos))
+            }
+            continue
+        }
+        if c == '}' {
+            p.pos += 1
+            return .None
+        }
+        return .Some(err_at("Expected ',' or '}' after property value", p.src, p.pos))
+    }
+    .None
+}
+
+fn scan_array(mut p: P) -> Option<str> {
+    p.pos += 1
+    skip_ws(mut p)
+    if p.pos < p.src.len && p.src.byte(p.pos) == ']' {
+        p.pos += 1
+        return .None
+    }
+    while true {
+        match scan_value(mut p) {
+            .Some(e) => return .Some(e),
+            .None => (),
+        }
+        skip_ws(mut p)
+        if p.pos >= p.src.len {
+            return .Some(err_at("Expected ',' or ']' after array element", p.src, p.pos))
+        }
+        let c: u8 = p.src.byte(p.pos)
+        if c == ',' {
+            p.pos += 1
+            skip_ws(mut p)
+            continue
+        }
+        if c == ']' {
+            p.pos += 1
+            return .None
+        }
+        return .Some(err_at("Expected ',' or ']' after array element", p.src, p.pos))
+    }
+    .None
+}
+
+/// Returns the V8 `JSON.parse` error message for `body`, or None when it parses.
+pub fn parse_error(body: str) -> Option<str> {
+    if body == "undefined" {
+        return .Some("\"undefined\" is not valid JSON")
+    }
+    if body == "NaN" {
+        return .Some("\"NaN\" is not valid JSON")
+    }
+    if body == "Infinity" {
+        return .Some("\"Infinity\" is not valid JSON")
+    }
+    let p: P = P { src: body.clone(), pos: 0 }
+    skip_ws(mut p)
+    match scan_value(mut p) {
+        .Some(e) => return .Some(e),
+        .None => (),
+    }
+    skip_ws(mut p)
+    if p.pos < p.src.len {
+        let u: u64 = u16_pos(p.src, p.pos)
+        let lc: (u64, u64) = line_col(p.src, p.pos)
+        return .Some("Unexpected non-whitespace character after JSON at position ${u} (line ${lc.0} column ${lc.1})")
+    }
+    .None
+}
+
+/// Parses JSON, returning the V8 `JSON.parse` error message on failure.
+pub fn parse(body: str) -> Result<std.json.Value, str> {
+    match parse_error(body) {
+        .Some(msg) => .Err(msg),
+        .None => try {
+            .Ok(std.json.Value.parse(body)?)
+        } catch {
+            std.json.Bad { .. } => .Err("Unexpected end of JSON input"),
+        },
+    }
+}
+
+/// Mirrors `JSON.stringify` for a parsed JSON value (JS number formatting and escaping).
+pub fn stringify(v: std.json.Value) -> str {
+    match v {
+        std.json.Value.Null => "null",
+        std.json.Value.Bool { value } => if value { "true" } else { "false" },
+        std.json.Value.Number { value } => stringify_number_text(value.text.clone()),
+        std.json.Value.Str { value } => encode_string(value.clone()),
+        std.json.Value.List { items } => {
+            let out: str = "["
+            let xs: [std.json.Value] = std.buf.view_of(items)
+            for i in 0..xs.len() {
+                if i > 0 {
+                    out.push(",")
+                }
+                out.push(stringify(xs[i].clone()))
+            }
+            out.push("]")
+            out
+        },
+        std.json.Value.Object { keys, values } => {
+            let out: str = "{"
+            let ks: [str] = std.buf.view_of(keys)
+            let vs: [std.json.Value] = std.buf.view_of(values)
+            for i in 0..ks.len() {
+                if i > 0 {
+                    out.push(",")
+                }
+                out.push(encode_string(ks[i].clone()))
+                out.push(":")
+                out.push(stringify(vs[i].clone()))
+            }
+            out.push("}")
+            out
+        },
+    }
+}
+
+/// Mirrors `JSON.stringify` for a single JSON number literal.
+pub fn stringify_number_text(text: str) -> str {
+    let v: f64 = try {
+        std.num.parse_f64(text)?
+    } catch {
+        std.Malformed { .. } => return "null",
+    }
+    if !std.f64.is_finite(v) {
+        return "null"
+    }
+    bird.lib.jsnum.number_to_string(v)
+}
+
+/// Mirrors `JSON.stringify` string escaping (including `\b` and `\f`).
+pub fn encode_string(s: str) -> str {
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(s.len() + 2u64)
+    out.push_byte('"')
+    let b: [u8] = s
+    let i: u64 = 0
+    while i < b.len() {
+        let c: u8 = b[i]
+        if c == '"' {
+            out.push_str("\\\"")
+        } else if c == '\\' {
+            out.push_str("\\\\")
+        } else if c == 0x08u8 {
+            out.push_str("\\b")
+        } else if c == 0x0cu8 {
+            out.push_str("\\f")
+        } else if c == '\n' {
+            out.push_str("\\n")
+        } else if c == '\r' {
+            out.push_str("\\r")
+        } else if c == '\t' {
+            out.push_str("\\t")
+        } else if c < 0x20u8 {
+            out.push_str("\\u00")
+            out.push_byte(hex_lower(c >> 4u8))
+            out.push_byte(hex_lower(c & 0x0fu8))
+        } else {
+            out.push_byte(c)
+        }
+        i += 1
+    }
+    out.push_byte('"')
+    out.to_str() ?? ""
+}
+
+/// Mirrors JS `String(value)` for JSON scalars (used for display and URL interpolation).
+pub fn js_string(v: std.json.Value) -> str {
+    match v {
+        std.json.Value.Null => "null",
+        std.json.Value.Bool { value } => if value { "true" } else { "false" },
+        std.json.Value.Number { value } => {
+            let f: f64 = try {
+                std.num.parse_f64(value.text.clone())?
+            } catch {
+                std.Malformed { .. } => return "NaN",
+            }
+            bird.lib.jsnum.number_to_string(f)
+        },
+        std.json.Value.Str { value } => value.clone(),
+        std.json.Value.List { items } => {
+            let xs: [std.json.Value] = std.buf.view_of(items)
+            let parts: Vec<str> = []
+            for i in 0..xs.len() {
+                match xs[i] {
+                    std.json.Value.Null => parts.push(""),
+                    _ => parts.push(js_string(xs[i].clone())),
+                }
+            }
+            std.text.join(parts, ",")
+        },
+        std.json.Value.Object { .. } => "[object Object]",
+    }
+}
+
+/// Mirrors JS truthiness (`if (value)`).
+pub fn js_truthy(v: std.json.Value) -> bool {
+    match v {
+        std.json.Value.Null => false,
+        std.json.Value.Bool { value } => value,
+        std.json.Value.Number { value } => {
+            let f: f64 = try {
+                std.num.parse_f64(value.text.clone())?
+            } catch {
+                std.Malformed { .. } => return false,
+            }
+            f != 0.0 && f == f
+        },
+        std.json.Value.Str { value } => value.len() > 0,
+        _ => true,
+    }
+}
+
+/// The JS number value of a JSON number, or None for other JSON kinds.
+pub fn js_f64(v: std.json.Value) -> Option<f64> {
+    match v {
+        std.json.Value.Number { value } => try {
+            .Some(std.num.parse_f64(value.text.clone())?)
+        } catch {
+            std.Malformed { .. } => .None,
+        },
+        _ => .None,
+    }
+}
+
+/// Mirrors `Number.prototype.toLocaleString()` (en-US grouping) for a JSON value;
+/// strings return themselves like `String.prototype.toLocaleString`.
+pub fn js_to_locale_string(v: std.json.Value) -> str {
+    match v {
+        std.json.Value.Number { value } => {
+            let f: f64 = try {
+                std.num.parse_f64(value.text.clone())?
+            } catch {
+                std.Malformed { .. } => return "NaN",
+            }
+            locale_number(f)
+        },
+        std.json.Value.Str { value } => value.clone(),
+        _ => js_string(v),
+    }
+}
+
+fn locale_number(f: f64) -> str {
+    if !std.f64.is_finite(f) {
+        return bird.lib.jsnum.number_to_string(f)
+    }
+    let raw: str = bird.lib.jsnum.number_to_string(f)
+    let negative: bool = raw.len() > 0 && raw.byte(0) == '-'
+    let body: str = if negative { raw[1..].clone() } else { raw.clone() }
+    let dot: u64 = try {
+        body.find(".")?
+    } catch {
+        NotFound { .. } => body.len(),
+    }
+    let int_part: str = body[0..dot].clone()
+    let frac_part: str = if dot < body.len() { body[dot..].clone() } else { "" }
+    let out: str = if negative { "-" } else { "" }
+    let len: u64 = int_part.len()
+    for i in 0..len {
+        if i > 0 && (len - i) % 3 == 0 {
+            out.push(",")
+        }
+        out.push(int_part[i..i + 1].clone())
+    }
+    out.push(frac_part)
+    out
+}

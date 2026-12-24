@@ -104,36 +104,34 @@ pub fn append_form(media_id: str, segment_index: u64, mime_type: str, chunk: Vec
 }
 
 /// Mirrors the INIT/FINALIZE media_id extraction (`media_id_string` else `media_id`).
-pub fn parse_media_id(body: str) -> Option<str> {
-    let data: std.json.Value = match bird.lib.twitter_client_read.parse_json(body) {
-        .Some(v) => v,
-        .None => return .None,
+/// `Err` carries the `JSON.parse`/null-body error the reference's `initResp.json()` throws.
+pub fn parse_media_id(body: str) -> Result<Option<str>, str> {
+    let data: std.json.Value = match bird.lib.twitter_client_read.parse_json_result(body) {
+        .Ok(v) => v,
+        .Err(msg) => return .Err(msg),
+    }
+    if bird.lib.twitter_client_read.json_is_null(data) {
+        return .Err(bird.lib.jsjson.null_read_error("media_id_string"))
     }
     match bird.lib.twitter_client_read.json_get(data, "media_id_string") {
         .Some(std.json.Value.Str { value }) => {
             if value.len() == 0 {
-                return .None
+                return .Ok(.None)
             }
-            return .Some(value.clone())
+            return .Ok(.Some(value.clone()))
         },
         _ => (),
     }
     match bird.lib.twitter_client_read.json_get(data, "media_id") {
         .Some(std.json.Value.Str { value }) => {
             if value.len() == 0 {
-                .None
+                .Ok(.None)
             } else {
-                .Some(value.clone())
+                .Ok(.Some(value.clone()))
             }
         },
-        .Some(std.json.Value.Number { value }) => try {
-            .Some(bird.lib.jsnum.number_to_string(std.num.parse_f64(value.text)?))
-        } catch {
-            std.Malformed { .. } => .None,
-        },
-        .Some(std.json.Value.Bool { value }) => .Some(if value { "true" } else { "false" }),
-        .Some(std.json.Value.Null) => .Some("null"),
-        _ => .None,
+        .Some(v) => .Ok(.Some(bird.lib.jsjson.js_string(v))),
+        .None => .Ok(.None),
     }
 }
 
@@ -141,12 +139,12 @@ pub fn parse_media_id(body: str) -> Option<str> {
 /// JSON (the reference's `await resp.json()` throws and the upload fails); `Ok` with
 /// `present = false` means JSON without a truthy `processing_info`.
 pub fn parse_processing_info_checked(body: str) -> Result<ProcessingInfo, str> {
-    let data: std.json.Value = match bird.lib.twitter_client_read.parse_json(body) {
-        .Some(v) => v,
-        .None => return .Err("Invalid JSON response"),
+    let data: std.json.Value = match bird.lib.twitter_client_read.parse_json_result(body) {
+        .Ok(v) => v,
+        .Err(msg) => return .Err(msg),
     }
     if bird.lib.twitter_client_read.json_is_null(data) {
-        return .Err("Invalid JSON response")
+        return .Err(bird.lib.jsjson.null_read_error("processing_info"))
     }
     let info: std.json.Value = match bird.lib.twitter_client_read.json_get(data, "processing_info") {
         .Some(v) => v,
@@ -352,8 +350,9 @@ pub fn upload_media(
         },
     }
     let media_id: str = match parse_media_id(init_body) {
-        .Some(id) => id,
-        .None => return upload_failure("Media upload INIT did not return media_id"),
+        .Ok(.Some(id)) => id,
+        .Ok(.None) => return upload_failure("Media upload INIT did not return media_id"),
+        .Err(msg) => return upload_failure(msg),
     }
     let segments: u64 = chunk_count(data.len())
     for segment_index in 0..segments {

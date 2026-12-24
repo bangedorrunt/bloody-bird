@@ -63,15 +63,15 @@ fn get_user_by_screen_name_graphql(
                     last_error = .Some(bird.lib.twitter_client_read.http_error_message(status, body))
                     continue
                 }
-                let data: std.json.Value = match bird.lib.twitter_client_read.parse_json(body) {
-                    .Some(v) => v,
-                    .None => {
-                        last_error = .Some("Invalid JSON response")
+                let data: std.json.Value = match bird.lib.twitter_client_read.parse_json_result(body) {
+                    .Ok(v) => v,
+                    .Err(msg) => {
+                        last_error = .Some(msg)
                         continue
                     },
                 }
                 if bird.lib.twitter_client_read.json_is_null(data) {
-                    last_error = .Some("Invalid JSON response")
+                    last_error = .Some(bird.lib.jsjson.null_read_error("data"))
                     continue
                 }
                 let typename: Option<str> = bird.lib.twitter_client_read.json_nested_str(data, ["data", "user", "result", "__typename"])
@@ -189,15 +189,15 @@ pub fn get_user_id_by_username(
                     last_error = .Some(bird.lib.twitter_client_read.http_error_message(status, body))
                     continue
                 }
-                let data: std.json.Value = match bird.lib.twitter_client_read.parse_json(body) {
-                    .Some(v) => v,
-                    .None => {
-                        last_error = .Some("Invalid JSON response")
+                let data: std.json.Value = match bird.lib.twitter_client_read.parse_json_result(body) {
+                    .Ok(v) => v,
+                    .Err(msg) => {
+                        last_error = .Some(msg)
                         continue
                     },
                 }
                 if bird.lib.twitter_client_read.json_is_null(data) {
-                    last_error = .Some("Invalid JSON response")
+                    last_error = .Some(bird.lib.jsjson.null_read_error("id_str"))
                     continue
                 }
                 let user_id: Option<str> = match bird.lib.twitter_client_read.json_get_str(data, "id_str") {
@@ -281,15 +281,15 @@ fn about_try_once(
                     last_error = .Some(bird.lib.twitter_client_read.http_error_message(status, body))
                     continue
                 }
-                let data: std.json.Value = match bird.lib.twitter_client_read.parse_json(body) {
-                    .Some(v) => v,
-                    .None => {
-                        last_error = .Some("Invalid JSON response")
+                let data: std.json.Value = match bird.lib.twitter_client_read.parse_json_result(body) {
+                    .Ok(v) => v,
+                    .Err(msg) => {
+                        last_error = .Some(msg)
                         continue
                     },
                 }
                 if bird.lib.twitter_client_read.json_is_null(data) {
-                    last_error = .Some("Invalid JSON response")
+                    last_error = .Some(bird.lib.jsjson.null_read_error("errors"))
                     continue
                 }
                 match bird.lib.twitter_client_read.json_errors_joined(data, ", ") {

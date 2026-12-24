@@ -75,12 +75,12 @@ fn parse_detail_response(outcome: bird.lib.twitter_client_read.HttpOutcome) -> T
                     error: .Some(bird.lib.twitter_client_read.http_error_message(status, body)),
                 }
             }
-            let data: std.json.Value = match bird.lib.twitter_client_read.parse_json(body) {
-                .Some(v) => v,
-                .None => return TweetDetailResponse { success: false, data: .None, error: .Some("Invalid JSON response") },
+            let data: std.json.Value = match bird.lib.twitter_client_read.parse_json_result(body) {
+                .Ok(v) => v,
+                .Err(msg) => return TweetDetailResponse { success: false, data: .None, error: .Some(msg) },
             }
             if bird.lib.twitter_client_read.json_is_null(data) {
-                return TweetDetailResponse { success: false, data: .None, error: .Some("Invalid JSON response") }
+                return TweetDetailResponse { success: false, data: .None, error: .Some(bird.lib.jsjson.null_read_error("errors")) }
             }
             match bird.lib.twitter_client_read.json_errors_joined(data, ", ") {
                 .Some(message) => {

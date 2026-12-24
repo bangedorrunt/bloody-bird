@@ -178,7 +178,7 @@ test "engagement: rejects JSON null body" {
         let client = client_with_user()
         let result = like(mut client, "123")
         match result {
-            bird.lib.twitter_client_types.BookmarkMutationResult.Failure { error } => assert error == "Invalid JSON response",
+            bird.lib.twitter_client_types.BookmarkMutationResult.Failure { error } => assert error == "Cannot read properties of null (reading 'errors')",
             _ => assert false,
         }
     }

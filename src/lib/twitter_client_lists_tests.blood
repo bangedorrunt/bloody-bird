@@ -182,6 +182,6 @@ test "lists: rejects JSON null body" {
         let client = bird.lib.test_support.make_client()
         let result = bird.lib.twitter_client_lists.get_owned_lists(mut client, 100)
         assert result.success == false
-        assert result.error == .Some("Invalid JSON response")
+        assert result.error == .Some("Cannot read properties of null (reading 'errors')")
     }
 }

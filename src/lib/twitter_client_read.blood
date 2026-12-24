@@ -150,6 +150,11 @@ pub fn parse_json(body: str) -> Option<std.json.Value> {
     }
 }
 
+/// Parses a response body, returning the V8 `JSON.parse` SyntaxError message on failure.
+pub fn parse_json_result(body: str) -> Result<std.json.Value, str> {
+    bird.lib.jsjson.parse(body)
+}
+
 /// True when a parsed body is JSON `null`. The reference accesses fields on the parsed
 /// value directly, so a `null` body throws and is caught as a request error.
 pub fn json_is_null(v: std.json.Value) -> bool {

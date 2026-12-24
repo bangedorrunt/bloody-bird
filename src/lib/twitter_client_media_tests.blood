@@ -188,8 +188,10 @@ test "media: pure category, chunking, forms and processing decisions" {
     assert bird.lib.twitter_client_media.chunk_count(5 * 1024 * 1024) == 1
     assert bird.lib.twitter_client_media.chunk_count(5 * 1024 * 1024 + 1) == 2
     assert bird.lib.twitter_client_media.chunk_bounds(5 * 1024 * 1024 + 1, 1) == (5 * 1024 * 1024, 5 * 1024 * 1024 + 1)
-    assert bird.lib.twitter_client_media.parse_media_id("{\"media_id\":123}") == .Some("123")
-    assert bird.lib.twitter_client_media.parse_media_id("{}") == .None
+    assert bird.lib.twitter_client_media.parse_media_id("{\"media_id\":123}") == .Ok(.Some("123"))
+    assert bird.lib.twitter_client_media.parse_media_id("{}") == .Ok(.None)
+    assert bird.lib.twitter_client_media.parse_media_id("not json") == .Err("Unexpected token 'o', \"not json\" is not valid JSON")
+    assert bird.lib.twitter_client_media.parse_media_id("null") == .Err("Cannot read properties of null (reading 'media_id_string')")
     let pending = checked_info("{\"processing_info\":{\"state\":\"pending\",\"check_after_secs\":0}}")
     assert bird.lib.twitter_client_media.initial_should_poll(pending.clone()) == true
     assert bird.lib.twitter_client_media.poll_delay_ms(pending.clone()) == 1000
@@ -206,7 +208,7 @@ test "media: pure category, chunking, forms and processing decisions" {
 
 test "media: checked processing info distinguishes invalid JSON from falsy values" {
     match bird.lib.twitter_client_media.parse_processing_info_checked("not json") {
-        .Err(e) => assert e == "Invalid JSON response",
+        .Err(e) => assert e == "Unexpected token 'o', \"not json\" is not valid JSON",
         .Ok(_) => assert false,
     }
     assert bird.lib.twitter_client_media.parse_processing_info_checked("{}") is .Ok(bird.lib.twitter_client_media.ProcessingInfo { present: false, .. })
@@ -243,10 +245,10 @@ test "media: upload fails on invalid JSON from FINALIZE and STATUS" {
         let client = bird.lib.test_support.make_client()
         let first = bird.lib.twitter_client_media.upload_media(mut client, bytes4(), "image/png", .None)
         assert first.success == false
-        assert first.error == .Some("Invalid JSON response")
+        assert first.error == .Some("Unexpected token 'o', \"not json\" is not valid JSON")
         let second = bird.lib.twitter_client_media.upload_media(mut client, bytes4(), "video/mp4", .None)
         assert second.success == false
-        assert second.error == .Some("Invalid JSON response")
+        assert second.error == .Some("Unexpected token 'o', \"not json\" is not valid JSON")
     }
     assert bird.lib.test_support.request_count(handle) == 7
 }
@@ -267,10 +269,10 @@ test "media: rejects JSON null FINALIZE and STATUS bodies" {
         let client = bird.lib.test_support.make_client()
         let first = bird.lib.twitter_client_media.upload_media(mut client, bytes4(), "image/png", .None)
         assert first.success == false
-        assert first.error == .Some("Invalid JSON response")
+        assert first.error == .Some("Cannot read properties of null (reading 'processing_info')")
         let second = bird.lib.twitter_client_media.upload_media(mut client, bytes4(), "video/mp4", .None)
         assert second.success == false
-        assert second.error == .Some("Invalid JSON response")
+        assert second.error == .Some("Cannot read properties of null (reading 'processing_info')")
     }
 }
 

@@ -122,15 +122,15 @@ fn get_via_rest(
                     last_error = .Some(bird.lib.twitter_client_read.http_error_message(status, body))
                     continue
                 }
-                let data: std.json.Value = match bird.lib.twitter_client_read.parse_json(body) {
-                    .Some(v) => v,
-                    .None => {
-                        last_error = .Some("Invalid JSON response")
+                let data: std.json.Value = match bird.lib.twitter_client_read.parse_json_result(body) {
+                    .Ok(v) => v,
+                    .Err(msg) => {
+                        last_error = .Some(msg)
                         continue
                     },
                 }
                 if bird.lib.twitter_client_read.json_is_null(data) {
-                    last_error = .Some("Invalid JSON response")
+                    last_error = .Some(bird.lib.jsjson.null_read_error("users"))
                     continue
                 }
                 let users_raw: Option<Vec<std.json.Value>> = bird.lib.twitter_client_read.json_get_list(data, "users")
@@ -206,15 +206,15 @@ fn fetch_users_once(
                         had404,
                     }
                 }
-                let data: std.json.Value = match bird.lib.twitter_client_read.parse_json(body) {
-                    .Some(v) => v,
-                    .None => {
-                        last_error = .Some("Invalid JSON response")
+                let data: std.json.Value = match bird.lib.twitter_client_read.parse_json_result(body) {
+                    .Ok(v) => v,
+                    .Err(msg) => {
+                        last_error = .Some(msg)
                         continue
                     },
                 }
                 if bird.lib.twitter_client_read.json_is_null(data) {
-                    last_error = .Some("Invalid JSON response")
+                    last_error = .Some(bird.lib.jsjson.null_read_error("errors"))
                     continue
                 }
                 match bird.lib.twitter_client_read.json_errors_joined(data, ", ") {

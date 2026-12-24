@@ -192,6 +192,6 @@ test "user lookup: rejects JSON null bodies" {
         let client = bird.lib.test_support.make_client()
         let result = bird.lib.twitter_client_user_lookup.get_user_id_by_username(mut client, "alice")
         assert result.success == false
-        assert result.error == .Some("Invalid JSON response")
+        assert result.error == .Some("Cannot read properties of null (reading 'id_str')")
     }
 }
