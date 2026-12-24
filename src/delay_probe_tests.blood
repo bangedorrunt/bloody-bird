@@ -1,14 +1,67 @@
-namespace bird.cookie_db_probe_tests
+namespace bird.delay_probe_tests
 
-test "probe: delay parse and millis" {
+// m13: huge --delay values clamp to Node's 1 ms setTimeout overflow limit instead of trapping.
+
+test "delay: huge values parse like parseInt and clamp to 1 ms" {
     match bird.cli.pagination.parse_non_negative_int_flag(.Some("99999999999999"), "--delay", 1000) {
-        .Ok(v) => { let _ = dbg("PARSED=${v}") },
-        .Err(e) => { let _ = dbg("ERR=${e}") },
+        .Ok(v) => assert v == 99999999999999,
+        .Err(_) => assert false,
     }
     match bird.cli.pagination.parse_non_negative_int_flag(.Some("99999999999999999999"), "--delay", 1000) {
-        .Ok(v) => { let _ = dbg("PARSED_HUGE=${v}") },
-        .Err(e) => { let _ = dbg("ERR_HUGE=${e}") },
+        .Ok(v) => assert v == 9223372036854775807,
+        .Err(_) => assert false,
     }
-    let d = std.time.millis(99999999999999)
-    let _ = dbg("MILLIS=${d}")
+    assert bird.lib.sleep.clamp_timeout_ms(0) == 0
+    assert bird.lib.sleep.clamp_timeout_ms(1000) == 1000
+    assert bird.lib.sleep.clamp_timeout_ms(2_147_483_647) == 2_147_483_647
+    assert bird.lib.sleep.clamp_timeout_ms(2_147_483_648) == 1
+    assert bird.lib.sleep.clamp_timeout_ms(99999999999999) == 1
+    assert bird.lib.sleep.clamp_timeout_ms(9223372036854775807) == 1
+}
+
+test "delay: pagination sleeps 1 ms for a huge --delay instead of trapping" {
+    provide { std.sys.Clock.Test } {
+        let pages: u64 = 0
+        let result = bird.lib.twitter_client_read.paginate_tweets(
+            .None,
+            .Some(2),
+            .None,
+            99999999999999,
+            { page_count: u64, cursor: Option<str> => {
+                let _ = page_count
+                pages += 1
+                if pages == 1 {
+                    bird.lib.twitter_client_read.page_ok([bird.lib.test_support.tweet("1", "one")], .Some("c1"))
+                } else {
+                    bird.lib.twitter_client_read.page_ok([bird.lib.test_support.tweet("2", "two")], .None)
+                }
+            } },
+        )
+        assert result.success
+        assert result.tweets.len() == 2
+        assert std.sys.Clock.Test.reading() == 1_000_000
+    }
+}
+
+test "delay: pagination sleeps the requested delay when within range" {
+    provide { std.sys.Clock.Test } {
+        let pages: u64 = 0
+        let result = bird.lib.twitter_client_read.paginate_tweets(
+            .None,
+            .Some(2),
+            .None,
+            250,
+            { page_count: u64, cursor: Option<str> => {
+                let _ = page_count
+                pages += 1
+                if pages == 1 {
+                    bird.lib.twitter_client_read.page_ok([bird.lib.test_support.tweet("1", "one")], .Some("c1"))
+                } else {
+                    bird.lib.twitter_client_read.page_ok([bird.lib.test_support.tweet("2", "two")], .None)
+                }
+            } },
+        )
+        assert result.success
+        assert std.sys.Clock.Test.reading() == 250_000_000
+    }
 }

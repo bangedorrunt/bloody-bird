@@ -576,7 +576,7 @@ pub fn fetch_with_retry_debug(
                     },
                     .None => backoff_ms(attempt),
                 }
-                std.time.sleep(std.time.millis(delay_ms.to_i64()))
+                bird.lib.sleep.sleep_ms(delay_ms)
             },
         }
         attempt += 1
@@ -759,7 +759,7 @@ pub fn paginate_tweets(
     page_delay_ms: u64,
     fetch_page: (u64, Option<str>) -> PageFetch,
 ) -> bird.lib.twitter_client_types.SearchResult needs { std.sys.Clock } {
-    paginate_tweets_with_sleep(limit, max_pages, start_cursor, page_delay_ms, fetch_page, { ms: u64 => std.time.sleep(std.time.millis(ms.to_i64())) })
+    paginate_tweets_with_sleep(limit, max_pages, start_cursor, page_delay_ms, fetch_page, { ms: u64 => bird.lib.sleep.sleep_ms(ms) })
 }
 
 /// `Date.parse(createdAt)` key: missing/empty dates are 0, invalid dates are NaN (None).

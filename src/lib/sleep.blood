@@ -1,0 +1,14 @@
+namespace bird.lib.sleep
+
+/// Node's `setTimeout` 32-bit signed delay limit.
+pub const MAX_TIMEOUT_MS: u64 = 2_147_483_647
+
+/// Mirrors Node's `setTimeout` overflow clamp: delays above 2^31-1 sleep 1 ms.
+pub fn clamp_timeout_ms(ms: u64) -> u64 {
+    if ms > MAX_TIMEOUT_MS { 1 } else { ms }
+}
+
+/// Sleeps `ms` milliseconds with Node's overflow clamp, avoiding `std.time.millis` overflow.
+pub fn sleep_ms(ms: u64) -> () needs { std.sys.Clock } {
+    std.time.sleep(std.time.millis(clamp_timeout_ms(ms).to_i64()))
+}

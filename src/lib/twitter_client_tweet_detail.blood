@@ -499,7 +499,7 @@ pub fn get_replies_paged(
             let page_cursor: Option<str> = bird.lib.twitter_client_utils.extract_cursor_from_instructions(instructions, "Bottom")
             bird.lib.paginate_cursor.CursorPage.Page { items: replies, cursor: page_cursor }
         } },
-        { ms: u64 => std.time.sleep(std.time.millis(ms.to_i64())) },
+        { ms: u64 => bird.lib.sleep.sleep_ms(ms) },
     )
     paged_result(move result, false)
 }
@@ -543,7 +543,7 @@ pub fn get_thread_paged(
             let page_cursor: Option<str> = bird.lib.twitter_client_utils.extract_cursor_from_instructions(instructions, "Bottom")
             bird.lib.paginate_cursor.CursorPage.Page { items: thread_tweets, cursor: page_cursor }
         } },
-        { ms: u64 => std.time.sleep(std.time.millis(ms.to_i64())) },
+        { ms: u64 => bird.lib.sleep.sleep_ms(ms) },
     )
     paged_result(move result, true)
 }

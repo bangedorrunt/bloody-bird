@@ -390,7 +390,7 @@ pub fn upload_media(
         while attempts < 20 {
             match poll_decision(info, attempts) {
                 ProcessingDecision.Fail { message } => return upload_failure(message),
-                ProcessingDecision.Sleep { delay_ms } => std.time.sleep(std.time.millis(delay_ms.to_i64())),
+                ProcessingDecision.Sleep { delay_ms } => bird.lib.sleep.sleep_ms(delay_ms),
                 ProcessingDecision.Done => break,
             }
             let status_outcome: bird.lib.twitter_client_read.HttpOutcome = get_status(client, media_id)
