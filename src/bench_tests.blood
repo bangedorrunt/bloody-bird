@@ -295,9 +295,10 @@ pub fn bench_json_string(mut b: std.perf.Bencher) -> u64 {
 }
 
 pub fn bench_query_id_lookup(mut b: std.perf.Bencher) -> u64 {
+    let op: str = std.text.join(["Search", "Timeline"], "")
     let acc: u64 = 0
     while b.step() {
-        match bird.lib.twitter_client_constants.query_id("SearchTimeline") {
+        match bird.lib.twitter_client_constants.query_id(op) {
             .Some(id) => acc = acc.wrapping_add(id.len()),
             .None => acc = acc.wrapping_add(1),
         }
@@ -308,8 +309,7 @@ pub fn bench_query_id_lookup(mut b: std.perf.Bencher) -> u64 {
 pub fn bench_target_query_id_operations(mut b: std.perf.Bencher) -> u64 {
     let acc: u64 = 0
     while b.step() {
-        let ops = bird.lib.twitter_client_constants.target_query_id_operations()
-        acc = acc.wrapping_add(ops.len())
+        acc = acc.wrapping_add(bird.lib.twitter_client_constants.TARGET_QUERY_ID_OPERATIONS.len())
     }
     acc
 }

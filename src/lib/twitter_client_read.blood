@@ -76,19 +76,6 @@ pub fn json_get_f64(v: std.json.Value, key: str) -> Option<f64> {
     }
 }
 
-pub fn json_get_u64(v: std.json.Value, key: str) -> Option<u64> {
-    match json_get_f64(v, key) {
-        .Some(n) => {
-            if std.f64.is_finite(n) && n >= 0.0 {
-                .Some(n.to_u64())
-            } else {
-                .None
-            }
-        },
-        .None => .None,
-    }
-}
-
 pub fn json_get_bool(v: std.json.Value, key: str) -> Option<bool> {
     match std.json.Value.get_view(v, key) {
         .Some(std.json.Value.Bool { value }) => .Some(value),
@@ -229,15 +216,18 @@ fn ascii_lower_byte(b: u8) -> u8 {
 /// First byte offset >= `from` where `needle` occurs ASCII case-insensitively.
 fn find_ascii_icase(hay: [u8], needle: str, from: u64) -> Option<u64> {
     let nb: [u8] = needle
-    if nb.len() == 0 {
+    let n: u64 = nb.len()
+    if n == 0 {
         return .Some(from)
     }
     let first: u8 = ascii_lower_byte(nb[0])
+    let first_upper: u8 = if first >= 'a' && first <= 'z' { first - 32u8 } else { first }
     let i: u64 = from
-    while i + nb.len() <= hay.len() {
-        if ascii_lower_byte(hay[i]) == first {
+    while i + n <= hay.len() {
+        let c: u8 = hay[i]
+        if c == first || c == first_upper {
             let matched: bool = true
-            for k in 1..nb.len() {
+            for k in 1..n {
                 if ascii_lower_byte(hay[i + k]) != ascii_lower_byte(nb[k]) {
                     matched = false
                     break
@@ -255,11 +245,14 @@ fn find_ascii_icase(hay: [u8], needle: str, from: u64) -> Option<u64> {
 fn starts_with_ascii_icase(s: str, at: u64, needle: str) -> bool {
     let b: [u8] = s
     let nb: [u8] = needle
-    if at + nb.len() > b.len() {
+    let n: u64 = nb.len()
+    if at + n > b.len() {
         return false
     }
-    for k in 0..nb.len() {
-        if ascii_lower_byte(b[at + k]) != ascii_lower_byte(nb[k]) {
+    for k in 0..n {
+        let c: u8 = b[at + k]
+        let nc: u8 = nb[k]
+        if c != nc && ascii_lower_byte(c) != ascii_lower_byte(nc) {
             return false
         }
     }
@@ -541,11 +534,22 @@ pub fn fetch_with_retry(
     req: bird.lib.transport.TransportRequest,
 ) -> HttpOutcome needs { bird.lib.transport.Transport, std.sys.Clock, std.sys.Random } {
     let debug: bird.lib.debug_log.DebugLog = bird.lib.debug_log.DebugLog {}
-    fetch_with_retry_debug(client, req, mut debug)
+    fetch_with_retry_core(client, req, mut debug)
 }
 
 /// `fetch_with_retry` with the bookmarks retry debug line (`BIRD_DEBUG_BOOKMARKS=1`).
 pub fn fetch_with_retry_debug(
+    client: bird.lib.twitter_client_base.TwitterClient,
+    req: bird.lib.transport.TransportRequest,
+    mut debug: bird.lib.debug_log.DebugLog,
+) -> HttpOutcome needs { bird.lib.transport.Transport, std.sys.Clock, std.sys.Random } {
+    if !debug.debug_bookmarks {
+        return fetch_with_retry(client, req)
+    }
+    fetch_with_retry_core(client, req, mut debug)
+}
+
+priv fn fetch_with_retry_core(
     client: bird.lib.twitter_client_base.TwitterClient,
     req: bird.lib.transport.TransportRequest,
     mut debug: bird.lib.debug_log.DebugLog,

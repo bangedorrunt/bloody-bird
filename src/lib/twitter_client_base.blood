@@ -5,13 +5,18 @@ namespace bird.lib.twitter_client_base
 // ---------------------------------------------------------------------------
 
 pub fn json_escape(s: str) -> str {
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(s.len() + 16)
+    push_json_escaped(mut out, s)
+    std.bytes.Bytes.into_str(move out) ?? ""
+}
+
+fn push_json_escaped(mut out: std.bytes.Bytes, s: str) {
     let b: [u8] = s
-    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(b.len() + 16)
     let run_start: u64 = 0
     let i: u64 = 0
     while i < b.len() {
         let c: u8 = b[i]
-        let needs: bool = c == '"' || c == '\\' || c == '\n' || c == '\r' || c == '\t' || c < 0x20u8
+        let needs: bool = c == '"' || c == '\\' || c < 0x20u8
         if needs {
             if i > run_start {
                 out.push_bytes(b[run_start..i])
@@ -26,6 +31,10 @@ pub fn json_escape(s: str) -> str {
                 out.push_str("\\r")
             } else if c == '\t' {
                 out.push_str("\\t")
+            } else if c == 0x08u8 {
+                out.push_str("\\b")
+            } else if c == 0x0cu8 {
+                out.push_str("\\f")
             } else {
                 out.push_str("\\u00")
                 out.push_byte(std.enc.hex_digit_lower((c >> 4).to_u64()))
@@ -38,11 +47,63 @@ pub fn json_escape(s: str) -> str {
     if run_start < b.len() {
         out.push_bytes(b[run_start..])
     }
-    std.bytes.Bytes.into_vec(move out).to_str() ?? ""
 }
 
 pub fn json_string(s: str) -> str {
-    "\"${json_escape(s)}\""
+    let b: [u8] = s
+    let out: std.bytes.Bytes = std.bytes.Bytes.new()
+    let started: bool = false
+    let run_start: u64 = 0
+    let i: u64 = 0
+    while i < b.len() {
+        let c: u8 = b[i]
+        if c == '"' || c == '\\' || c < 0x20u8 {
+            if !started {
+                out = std.bytes.Bytes.with_capacity(b.len() + 16)
+                out.push_byte('"')
+                started = true
+            }
+            if i > run_start {
+                out.push_bytes(b[run_start..i])
+            }
+            if c == '"' {
+                out.push_str("\\\"")
+            } else if c == '\\' {
+                out.push_str("\\\\")
+            } else if c == '\n' {
+                out.push_str("\\n")
+            } else if c == '\r' {
+                out.push_str("\\r")
+            } else if c == '\t' {
+                out.push_str("\\t")
+            } else if c == 0x08u8 {
+                out.push_str("\\b")
+            } else if c == 0x0cu8 {
+                out.push_str("\\f")
+            } else {
+                out.push_str("\\u00")
+                out.push_byte(std.enc.hex_digit_lower((c >> 4).to_u64()))
+                out.push_byte(std.enc.hex_digit_lower((c & 0x0fu8).to_u64()))
+            }
+            run_start = i + 1
+        }
+        i += 1
+    }
+    if !started {
+        return "\"${s}\""
+    }
+    if run_start < b.len() {
+        out.push_bytes(b[run_start..])
+    }
+    out.push_byte('"')
+    std.bytes.Bytes.into_str(move out) ?? ""
+}
+
+/// Appends a JSON string literal (quoted and escaped) to `out`.
+pub fn push_json_string(mut out: std.bytes.Bytes, s: str) {
+    out.push_byte('"')
+    push_json_escaped(mut out, s)
+    out.push_byte('"')
 }
 
 /// Serializes a `Map<str, bool>` as a JSON object preserving insertion order.
@@ -241,7 +302,10 @@ pub fn refresh_query_ids(mut client: TwitterClient) -> bool needs { std.sys.Fs, 
     if client.node_env == .Some("test") {
         return false
     }
-    let ops: Vec<str> = bird.lib.twitter_client_constants.target_query_id_operations()
+    let ops: Vec<str> = []
+    for i in 0..bird.lib.twitter_client_constants.TARGET_QUERY_ID_OPERATIONS.len() {
+        ops.push(bird.lib.twitter_client_constants.TARGET_QUERY_ID_OPERATIONS[i].clone())
+    }
     let outcome = try {
         bird.lib.runtime_query_ids.QueryIdStore.refresh(mut client.query_ids, ops, true)?
     } catch {

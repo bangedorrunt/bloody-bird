@@ -24,6 +24,10 @@ fn push_codepoint(mut out: std.bytes.Bytes, cp: u32) {
 
 /// Mirrors JavaScript `String.length`: number of UTF-16 code units.
 pub fn utf16_len(s: str) -> u64 {
+    let b: [u8] = s
+    if std.bytes.is_ascii(b) {
+        return b.len()
+    }
     let n: u64 = 0
     for c in s.chars() {
         if c > 0xFFFFu32 {
@@ -64,6 +68,41 @@ pub fn utf16_slice(s: str, start: u64, end: u64) -> str {
         out.to_str()?
     } catch {
         std.Malformed { .. } => "\u{FFFD}",
+    }
+}
+
+/// Appends `s.slice(start, end)` (UTF-16 code units) to `out` without allocating.
+pub fn push_utf16_slice(mut out: std.bytes.Bytes, s: str, start: u64, end: u64) {
+    let b: [u8] = s
+    if std.bytes.is_ascii(b) {
+        let s0: u64 = if start > b.len() { b.len() } else { start }
+        let e0: u64 = if end > b.len() { b.len() } else { end }
+        if e0 > s0 {
+            out.push_bytes(b[s0..e0])
+        }
+        return
+    }
+    let total: u64 = utf16_len(s)
+    let s0: u64 = if start > total { total } else { start }
+    let e0: u64 = if end > total { total } else { end }
+    if e0 <= s0 {
+        return
+    }
+    let pos: u64 = 0
+    for c in s.chars() {
+        if pos >= e0 {
+            break
+        }
+        let width: u64 = if c > 0xFFFFu32 { 2 } else { 1 }
+        let cp_end: u64 = pos + width
+        if cp_end > s0 && pos < e0 {
+            if pos >= s0 && cp_end <= e0 {
+                push_codepoint(mut out, c)
+            } else {
+                push_codepoint(mut out, 0xFFFDu32)
+            }
+        }
+        pos = cp_end
     }
 }
 

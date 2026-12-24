@@ -35,12 +35,27 @@ pub fn default_query_ids() -> Map<str, str> {
 
 /// Looks up one baked query ID without building the map.
 pub fn query_id(operation: str) -> Option<str> {
-    for i in 0..DEFAULT_IDS.len() {
-        if DEFAULT_IDS[i].0 == operation {
-            return .Some(DEFAULT_IDS[i].1.clone())
-        }
+    match operation {
+        "CreateTweet" => .Some("nmdAQXJDxw6-0KKF2on7eA"),
+        "CreateRetweet" => .Some("LFho5rIi4xcKO90p9jwG7A"),
+        "CreateFriendship" => .Some("8h9JVdV8dlSyqyRDJEPCsA"),
+        "DestroyFriendship" => .Some("ppXWuagMNXgvzx6WoXBW0Q"),
+        "FavoriteTweet" => .Some("lI07N6Otwv1PhnEgXILM7A"),
+        "DeleteBookmark" => .Some("Wlmlj2-xzyS1GN3a6cj-mQ"),
+        "TweetDetail" => .Some("_NvJCnIjOW__EP5-RF197A"),
+        "SearchTimeline" => .Some("6AAys3t42mosm_yTI_QENg"),
+        "Bookmarks" => .Some("RV1g3b8n_SGOHwkqKYSCFw"),
+        "BookmarkFolderTimeline" => .Some("KJIQpsvxrTfRIlbaRIySHQ"),
+        "Following" => .Some("mWYeougg_ocJS2Vr1Vt28w"),
+        "Followers" => .Some("SFYY3WsgwjlXSLlfnEUE4A"),
+        "Likes" => .Some("ETJflBunfqNa1uE1mBPCaw"),
+        "ExploreSidebar" => .Some("lpSN4M6qpimkF4nRFPE3nQ"),
+        "ExplorePage" => .Some("kheAINB_4pzRDqkzG3K-ng"),
+        "GenericTimelineById" => .Some("uGSr7alSjR9v6QJAIaqSKQ"),
+        "TrendHistory" => .Some("Sj4T-jSB9pr0Mxtsc1UKZQ"),
+        "AboutAccountQuery" => .Some("zs_jFPFT78rBpXv9Z3U2YQ"),
+        _ => .None,
     }
-    .None
 }
 
 /// Operation names in source order.

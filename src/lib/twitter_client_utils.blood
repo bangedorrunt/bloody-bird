@@ -4,36 +4,109 @@ namespace bird.lib.twitter_client_utils
 // JSON navigation helpers
 // ---------------------------------------------------------------------------
 
-fn field(v: std.json.Value, key: str) -> Option<std.json.Value> {
-    match std.json.Value.get_view(v, key) {
-        .Some(x) => .Some(x.to_owned()),
-        .None => .None,
-    }
-}
-
-fn field_view(v: std.json.Value, key: str) -> Option<view std.json.Value> {
-    std.json.Value.get_view(v, key)
-}
-
-fn field_str(v: std.json.Value, key: str) -> Option<str> {
-    match std.json.Value.get_view(v, key) {
-        .Some(std.json.Value.Str { value }) => .Some(value.clone()),
-        _ => .None,
-    }
-}
-
-fn field_f64(v: std.json.Value, key: str) -> Option<f64> {
-    match std.json.Value.get_view(v, key) {
-        .Some(std.json.Value.Number { value }) => try {
-            .Some(std.num.parse_f64(value.text)?)
-        } catch {
-            std.Malformed { .. } => .None,
+/// Object lookup with the same last-key-wins semantics as `std.json.Value.get_view`,
+/// scanning the key slice directly (hot path for tweet mapping).
+fn obj_get(v: view std.json.Value, key: view str) -> Option<view std.json.Value> {
+    match v {
+        std.json.Value.Object { keys, values } => {
+            let ks: [str] = std.buf.view_of(keys)
+            let vs: [std.json.Value] = std.buf.view_of(values)
+            let n: u64 = if ks.len() < vs.len() { ks.len() } else { vs.len() }
+            let i: u64 = n
+            while i > 0 {
+                i -= 1
+                if ks[i] == key {
+                    return .Some(vs[i])
+                }
+            }
+            .None
         },
         _ => .None,
     }
 }
 
-fn field_u64(v: std.json.Value, key: str) -> Option<u64> {
+fn field(v: std.json.Value, key: view str) -> Option<std.json.Value> {
+    match obj_get(v, key) {
+        .Some(x) => .Some(x.to_owned()),
+        .None => .None,
+    }
+}
+
+fn field_view(v: view std.json.Value, key: view str) -> Option<view std.json.Value> {
+    obj_get(v, key)
+}
+
+fn field_str(v: view std.json.Value, key: view str) -> Option<str> {
+    match obj_get(v, key) {
+        .Some(std.json.Value.Str { value }) => .Some(value.clone()),
+        _ => .None,
+    }
+}
+
+fn field_str_view(v: view std.json.Value, key: view str) -> Option<view str> {
+    let cur: view std.json.Value = match obj_get(v, key) {
+        .Some(x) => x,
+        .None => return .None,
+    }
+    match cur {
+        std.json.Value.Str { value } => .Some(value),
+        _ => .None,
+    }
+}
+
+fn parse_number_f64(text: view str) -> Option<f64> {
+    let n: u64 = text.len()
+    if n > 0 && n <= 15 {
+        let mut_i: u64 = 0
+        let neg: bool = false
+        if text.byte(0) == '-' {
+            neg = true
+            mut_i = 1
+        }
+        if mut_i < n {
+            let acc: u64 = 0
+            let ok: bool = true
+            let j: u64 = mut_i
+            while j < n {
+                let c: u8 = text.byte(j)
+                if c < '0' || c > '9' {
+                    ok = false
+                    break
+                }
+                acc = acc * 10 + (c - '0').to_u64()
+                j += 1
+            }
+            if ok {
+                let v: f64 = acc.to_f64()
+                if neg {
+                    return .Some(-v)
+                }
+                return .Some(v)
+            }
+        }
+    }
+    try {
+        .Some(std.num.parse_f64(text)?)
+    } catch {
+        std.Malformed { .. } => .None,
+    }
+}
+
+fn number_f64_view(v: view std.json.Value) -> Option<f64> {
+    match v {
+        std.json.Value.Number { value } => parse_number_f64(value.text),
+        _ => .None,
+    }
+}
+
+fn field_f64(v: view std.json.Value, key: view str) -> Option<f64> {
+    match obj_get(v, key) {
+        .Some(x) => number_f64_view(x),
+        .None => .None,
+    }
+}
+
+fn field_u64(v: view std.json.Value, key: view str) -> Option<u64> {
     match field_f64(v, key) {
         .Some(n) => {
             if std.f64.is_finite(n) && n >= 0.0 {
@@ -46,15 +119,15 @@ fn field_u64(v: std.json.Value, key: str) -> Option<u64> {
     }
 }
 
-fn field_bool(v: std.json.Value, key: str) -> Option<bool> {
-    match std.json.Value.get_view(v, key) {
+fn field_bool(v: view std.json.Value, key: view str) -> Option<bool> {
+    match obj_get(v, key) {
         .Some(std.json.Value.Bool { value }) => .Some(value),
         _ => .None,
     }
 }
 
-fn field_list(v: std.json.Value, key: str) -> Option<Vec<std.json.Value>> {
-    match std.json.Value.get_view(v, key) {
+fn field_list(v: view std.json.Value, key: view str) -> Option<Vec<std.json.Value>> {
+    match obj_get(v, key) {
         .Some(std.json.Value.List { items }) => {
             let xs: [std.json.Value] = std.buf.view_of(items)
             let out: Vec<std.json.Value> = []
@@ -81,31 +154,35 @@ fn as_list(v: std.json.Value) -> Option<Vec<std.json.Value>> {
     }
 }
 
-fn nested_str(v: std.json.Value, path: Vec<str>) -> Option<str> {
-    let cur: view std.json.Value = v
-    for i in 0..path.len() {
-        match std.json.Value.get_view(cur, path[i]) {
-            .Some(next) => cur = next,
-            .None => return .None,
-        }
+fn nested_str(v: std.json.Value, path: [str]) -> Option<str> {
+    match nested_str_view(v, path) {
+        .Some(value) => .Some(value.to_owned()),
+        .None => .None,
+    }
+}
+
+fn nested_str_view(v: std.json.Value, path: [str]) -> Option<view str> {
+    let cur: view std.json.Value = match nested_view(v, path) {
+        .Some(x) => x,
+        .None => return .None,
     }
     match cur {
-        std.json.Value.Str { value } => .Some(value.clone()),
+        std.json.Value.Str { value } => .Some(value),
         _ => .None,
     }
 }
 
-fn nested_value(v: std.json.Value, path: Vec<str>) -> Option<std.json.Value> {
+fn nested_value(v: std.json.Value, path: [str]) -> Option<std.json.Value> {
     match nested_view(v, path) {
         .Some(cur) => .Some(cur.to_owned()),
         .None => .None,
     }
 }
 
-fn nested_view(v: std.json.Value, path: Vec<str>) -> Option<view std.json.Value> {
+fn nested_view(v: view std.json.Value, path: [str]) -> Option<view std.json.Value> {
     let cur: view std.json.Value = v
     for i in 0..path.len() {
-        match std.json.Value.get_view(cur, path[i]) {
+        match obj_get(cur, path[i]) {
             .Some(next) => cur = next,
             .None => return .None,
         }
@@ -113,10 +190,17 @@ fn nested_view(v: std.json.Value, path: Vec<str>) -> Option<view std.json.Value>
     .Some(cur)
 }
 
+fn nested_view_opt(v: Option<view std.json.Value>, path: [str]) -> Option<view std.json.Value> {
+    match v {
+        .Some(x) => nested_view(x, path),
+        .None => .None,
+    }
+}
+
 fn nested_u64(v: std.json.Value, path: Vec<str>) -> Option<u64> {
     let cur: view std.json.Value = v
     for i in 0..path.len() {
-        match std.json.Value.get_view(cur, path[i]) {
+        match obj_get(cur, path[i]) {
             .Some(next) => cur = next,
             .None => return .None,
         }
@@ -136,7 +220,7 @@ fn nested_u64(v: std.json.Value, path: Vec<str>) -> Option<u64> {
     }
 }
 
-fn truthy(v: std.json.Value) -> bool {
+fn truthy(v: view std.json.Value) -> bool {
     match v {
         std.json.Value.Null => false,
         std.json.Value.Bool { value } => value,
@@ -170,13 +254,28 @@ pub fn normalize_quote_depth(value: Option<f64>) -> i64 {
 }
 
 /// Mirrors `firstText`: first string that trims to a non-empty value, returned trimmed.
-pub fn first_text(values: Vec<Option<str>>) -> Option<str> {
+pub fn first_text(values: [Option<str>]) -> Option<str> {
     for i in 0..values.len() {
         match values[i] {
             .Some(raw) => {
-                let trimmed: str = raw.trim()
+                let trimmed: view str = raw.trim_view()
                 if trimmed.len() > 0 {
-                    return .Some(trimmed.clone())
+                    return .Some(trimmed.to_owned())
+                }
+            },
+            .None => (),
+        }
+    }
+    .None
+}
+
+fn first_text_views(values: [Option<view str>]) -> Option<str> {
+    for i in 0..values.len() {
+        match values[i] {
+            .Some(raw) => {
+                let trimmed: view str = raw.trim_view()
+                if trimmed.len() > 0 {
+                    return .Some(trimmed.to_owned())
                 }
             },
             .None => (),
@@ -235,49 +334,91 @@ pub fn unique_ordered(values: Vec<str>) -> Vec<str> {
 // Draft.js content_state renderer
 // ---------------------------------------------------------------------------
 
-fn entity_map_from(content_state: std.json.Value) -> Map<i64, std.json.Value> {
-    let map: Map<i64, std.json.Value> = Map.new()
-    match std.json.Value.get_view(content_state, "entityMap") {
-        .Some(std.json.Value.List { items }) => {
+fn entity_value_in(em: Option<view std.json.Value>, key: i64) -> Option<view std.json.Value> {
+    let emv: view std.json.Value = match em {
+        .Some(v) => v,
+        .None => return .None,
+    }
+    match emv {
+        std.json.Value.List { items } => {
             let xs: [std.json.Value] = std.buf.view_of(items)
             for i in 0..xs.len() {
-                let entry: std.json.Value = xs[i]
-                let key_str: Option<str> = match field_view(entry, "key") {
-                    .Some(std.json.Value.Str { value }) => .Some(value.clone()),
-                    .Some(std.json.Value.Number { value }) => try {
-                        .Some(bird.lib.jsnum.number_to_string(std.num.parse_f64(value.text)?))
-                    } catch {
-                        std.Malformed { .. } => .Some(value.text.clone()),
+                let entry: view std.json.Value = xs[i]
+                let mut_k: Option<i64> = .None
+                let mut_val: Option<view std.json.Value> = .None
+                match entry {
+                    std.json.Value.Object { keys, values } => {
+                        let ks: [str] = std.buf.view_of(keys)
+                        let vs: [std.json.Value] = std.buf.view_of(values)
+                        let n: u64 = if ks.len() < vs.len() { ks.len() } else { vs.len() }
+                        for j in 0..n {
+                            let k: view str = ks[j]
+                            let vj: view std.json.Value = vs[j]
+                            if k == "key" {
+                                mut_k = match vj {
+                                    std.json.Value.Str { value } => bird.lib.jsnum.parse_int_prefix(value),
+                                    std.json.Value.Number { value } => try {
+                                        bird.lib.jsnum.parse_int_prefix(bird.lib.jsnum.number_to_string(std.num.parse_f64(value.text)?))
+                                    } catch {
+                                        std.Malformed { .. } => bird.lib.jsnum.parse_int_prefix(value.text),
+                                    },
+                                    _ => .None,
+                                }
+                            } else if k == "value" {
+                                mut_val = .Some(vj)
+                            }
+                        }
                     },
-                    _ => .None,
-                }
-                let key: Option<i64> = match key_str {
-                    .Some(s) => bird.lib.jsnum.parse_int_prefix(s),
-                    .None => .None,
-                }
-                match (key, field_view(entry, "value")) {
-                    (.Some(k), .Some(v)) => map.insert(k, v.to_owned()),
                     _ => (),
                 }
+                match mut_k {
+                    .Some(kv) => {
+                        if kv == key {
+                            return mut_val
+                        }
+                    },
+                    .None => (),
+                }
             }
+            .None
         },
-        .Some(std.json.Value.Object { keys, values }) => {
+        std.json.Value.Object { keys, values } => {
             let ks: [str] = std.buf.view_of(keys)
             let vs: [std.json.Value] = std.buf.view_of(values)
             for i in 0..ks.len() {
                 match bird.lib.jsnum.parse_int_prefix(ks[i]) {
-                    .Some(k) => map.insert(k, vs[i].clone()),
+                    .Some(kv) => {
+                        if kv == key {
+                            return .Some(vs[i])
+                        }
+                    },
                     .None => (),
                 }
             }
+            .None
         },
-        _ => (),
+        _ => .None,
     }
-    map
+}
+
+fn number_u64_view(v: view std.json.Value) -> Option<u64> {
+    match v {
+        std.json.Value.Number { value } => match parse_number_f64(value.text) {
+            .Some(n) => {
+                if std.f64.is_finite(n) && n >= 0.0 {
+                    .Some(n.to_u64())
+                } else {
+                    .None
+                }
+            },
+            .None => .None,
+        },
+        _ => .None,
+    }
 }
 
 fn js_slice(text: str, start: i64, end: i64) -> str {
-    let total: i64 = bird.lib.jsstr.utf16_len(text.clone()).to_i64()
+    let total: i64 = bird.lib.jsstr.utf16_len(text).to_i64()
     let s: i64 = if start < 0 {
         let v: i64 = total + start
         if v < 0 { 0 } else { v }
@@ -305,31 +446,73 @@ fn slice_js(text: str, start: i64, length: i64) -> str {
     js_slice(text, start, start + length)
 }
 
-fn render_block_text(block: std.json.Value, entity_map: Map<i64, std.json.Value>) -> str {
-    let text: str = field_str(block, "text") ?? ""
+fn collect_link_ranges(ranges_opt: Option<view std.json.Value>, em: Option<view std.json.Value>) -> Vec<(i64, i64, str)> {
     let link_ranges: Vec<(i64, i64, str)> = []
-    match std.json.Value.get_view(block, "entityRanges") {
-        .Some(std.json.Value.List { items }) => {
+    let ranges_val: view std.json.Value = match ranges_opt {
+        .Some(v) => v,
+        .None => return link_ranges,
+    }
+    match ranges_val {
+        std.json.Value.List { items } => {
             let ranges: [std.json.Value] = std.buf.view_of(items)
             for i in 0..ranges.len() {
-                let range: std.json.Value = ranges[i]
-                let key: Option<u64> = field_u64(range, "key")
-                let offset: Option<u64> = field_u64(range, "offset")
-                let length: Option<u64> = field_u64(range, "length")
-                match (key, offset, length) {
+                let range: view std.json.Value = ranges[i]
+                let mut_key: Option<u64> = .None
+                let mut_offset: Option<u64> = .None
+                let mut_length: Option<u64> = .None
+                match range {
+                    std.json.Value.Object { keys, values } => {
+                        let ks: [str] = std.buf.view_of(keys)
+                        let vs: [std.json.Value] = std.buf.view_of(values)
+                        let n: u64 = if ks.len() < vs.len() { ks.len() } else { vs.len() }
+                        for j in 0..n {
+                            let k: view str = ks[j]
+                            let vj: view std.json.Value = vs[j]
+                            if k == "key" {
+                                mut_key = number_u64_view(vj)
+                            } else if k == "offset" {
+                                mut_offset = number_u64_view(vj)
+                            } else if k == "length" {
+                                mut_length = number_u64_view(vj)
+                            }
+                        }
+                    },
+                    _ => (),
+                }
+                match (mut_key, mut_offset, mut_length) {
                     (.Some(k), .Some(o), .Some(l)) => {
-                        match entity_map.get_view(k.to_i64()) {
+                        match entity_value_in(em, k.to_i64()) {
                             .Some(entity) => {
-                                let etype: str = field_str(entity, "type") ?? ""
-                                let url: Option<str> = match field_view(entity, "data") {
-                                    .Some(data) => field_str(data, "url"),
-                                    .None => .None,
-                                }
-                                match url {
-                                    .Some(u) => {
-                                        if etype == "LINK" && u.len() > 0 {
-                                            link_ranges.push((o.to_i64(), l.to_i64(), u))
+                                let mut_etype: view str = ""
+                                let mut_data: Option<view std.json.Value> = .None
+                                match entity {
+                                    std.json.Value.Object { keys, values } => {
+                                        let ks: [str] = std.buf.view_of(keys)
+                                        let vs: [std.json.Value] = std.buf.view_of(values)
+                                        let n: u64 = if ks.len() < vs.len() { ks.len() } else { vs.len() }
+                                        for j in 0..n {
+                                            let k2: view str = ks[j]
+                                            let vj: view std.json.Value = vs[j]
+                                            if k2 == "type" {
+                                                match vj {
+                                                    std.json.Value.Str { value } => mut_etype = value,
+                                                    _ => mut_etype = "",
+                                                }
+                                            } else if k2 == "data" {
+                                                mut_data = .Some(vj)
+                                            }
                                         }
+                                    },
+                                    _ => (),
+                                }
+                                match mut_data {
+                                    .Some(data) => match field_str_view(data, "url") {
+                                        .Some(u) => {
+                                            if mut_etype == "LINK" && u.len() > 0 {
+                                                link_ranges.push((o.to_i64(), l.to_i64(), u.to_owned()))
+                                            }
+                                        },
+                                        .None => (),
                                     },
                                     .None => (),
                                 }
@@ -343,6 +526,14 @@ fn render_block_text(block: std.json.Value, entity_map: Map<i64, std.json.Value>
         },
         _ => (),
     }
+    link_ranges
+}
+
+fn append_block_text(mut out: std.bytes.Bytes, text_view: view str, mut link_ranges: Vec<(i64, i64, str)>) {
+    if link_ranges.len() == 0 {
+        out.push_str(text_view.trim_view())
+        return
+    }
     // Stable descending sort by offset (mirrors JS sort((a,b) => b.offset - a.offset)).
     for i in 1..link_ranges.len() {
         let key_range = link_ranges[i].clone()
@@ -353,23 +544,54 @@ fn render_block_text(block: std.json.Value, entity_map: Map<i64, std.json.Value>
         }
         link_ranges[mut_j.to_u64()] = key_range
     }
-    let out: str = text.clone()
+    if link_ranges.len() == 1 {
+        let offset: i64 = link_ranges[0].0
+        let length: i64 = link_ranges[0].1
+        let url: str = link_ranges[0].2.clone()
+        let total: i64 = bird.lib.jsstr.utf16_len(text_view).to_i64()
+        let s0: u64 = if offset < 0 { 0 } else { offset.to_u64() }
+        let e0: u64 = if offset + length < 0 { 0 } else { (offset + length).to_u64() }
+        let total_u: u64 = if total < 0 { 0 } else { total.to_u64() }
+        let next: std.bytes.Bytes = std.bytes.Bytes.with_capacity(text_view.len() + url.len() + 8)
+        bird.lib.jsstr.push_utf16_slice(mut next, text_view, 0, s0)
+        next.push_byte('[')
+        bird.lib.jsstr.push_utf16_slice(mut next, text_view, s0, e0)
+        next.push_str("](")
+        next.push_str(url)
+        next.push_byte(')')
+        bird.lib.jsstr.push_utf16_slice(mut next, text_view, e0, total_u)
+        let built: str = std.bytes.Bytes.into_vec(move next).to_str() ?? ""
+        out.push_str(built.trim_view())
+        return
+    }
+    append_block_text_multi(mut out, text_view, link_ranges)
+}
+
+fn append_block_text_multi(mut out: std.bytes.Bytes, text_view: view str, link_ranges: Vec<(i64, i64, str)>) {
+    let current: str = text_view.to_owned()
     for i in 0..link_ranges.len() {
         let offset: i64 = link_ranges[i].0
         let length: i64 = link_ranges[i].1
         let url: str = link_ranges[i].2.clone()
-        let link_text: str = slice_js(out.clone(), offset, length)
-        let markdown: str = "[${link_text}](${url})"
-        let total: i64 = bird.lib.jsstr.utf16_len(out.clone()).to_i64()
-        let prefix: str = js_slice(out.clone(), 0, offset)
-        let suffix: str = js_slice(out.clone(), offset + length, total)
-        out = "${prefix}${markdown}${suffix}"
+        let total: i64 = bird.lib.jsstr.utf16_len(current).to_i64()
+        let s0: u64 = if offset < 0 { 0 } else { offset.to_u64() }
+        let e0: u64 = if offset + length < 0 { 0 } else { (offset + length).to_u64() }
+        let total_u: u64 = if total < 0 { 0 } else { total.to_u64() }
+        let next: std.bytes.Bytes = std.bytes.Bytes.with_capacity(current.len() + url.len() + 8)
+        bird.lib.jsstr.push_utf16_slice(mut next, current, 0, s0)
+        next.push_byte('[')
+        bird.lib.jsstr.push_utf16_slice(mut next, current, s0, e0)
+        next.push_str("](")
+        next.push_str(url)
+        next.push_byte(')')
+        bird.lib.jsstr.push_utf16_slice(mut next, current, e0, total_u)
+        current = std.bytes.Bytes.into_vec(move next).to_str() ?? ""
     }
-    out.trim().clone()
+    out.push_str(current.trim_view())
 }
 
-fn render_atomic_block(block: std.json.Value, entity_map: Map<i64, std.json.Value>) -> Option<str> {
-    let ranges_view: view std.json.Value = match std.json.Value.get_view(block, "entityRanges") {
+fn render_atomic_block(ranges_opt: Option<view std.json.Value>, em: Option<view std.json.Value>) -> Option<str> {
+    let ranges_view: view std.json.Value = match ranges_opt {
         .Some(v) => v,
         .None => return .None,
     }
@@ -385,23 +607,59 @@ fn render_atomic_block(block: std.json.Value, entity_map: Map<i64, std.json.Valu
         .Some(r) => r,
         .None => return .None,
     }
-    let key: u64 = match field_u64(first_range, "key") { .Some(k) => k, .None => return .None }
-    let entity: view std.json.Value = match entity_map.get_view(key.to_i64()) { .Some(e) => e, .None => return .None }
-    let etype: str = field_str(entity, "type") ?? ""
-    let data_opt: Option<view std.json.Value> = field_view(entity, "data")
-    if etype == "MARKDOWN" {
-        match data_opt {
-            .Some(data) => match field_str(data, "markdown") {
-                .Some(md) => .Some(md.trim().clone()),
+    let mut_key: Option<u64> = .None
+    match first_range {
+        std.json.Value.Object { keys, values } => {
+            let ks: [str] = std.buf.view_of(keys)
+            let vs: [std.json.Value] = std.buf.view_of(values)
+            let n: u64 = if ks.len() < vs.len() { ks.len() } else { vs.len() }
+            for j in 0..n {
+                let k: view str = ks[j]
+                if k == "key" {
+                    let vj: view std.json.Value = vs[j]
+                    mut_key = number_u64_view(vj)
+                }
+            }
+        },
+        _ => (),
+    }
+    let key: u64 = match mut_key { .Some(k) => k, .None => return .None }
+    let entity: view std.json.Value = match entity_value_in(em, key.to_i64()) { .Some(e) => e, .None => return .None }
+    let mut_etype: view str = ""
+    let mut_data: Option<view std.json.Value> = .None
+    match entity {
+        std.json.Value.Object { keys, values } => {
+            let ks: [str] = std.buf.view_of(keys)
+            let vs: [std.json.Value] = std.buf.view_of(values)
+            let n: u64 = if ks.len() < vs.len() { ks.len() } else { vs.len() }
+            for j in 0..n {
+                let k: view str = ks[j]
+                let vj: view std.json.Value = vs[j]
+                if k == "type" {
+                    match vj {
+                        std.json.Value.Str { value } => mut_etype = value,
+                        _ => mut_etype = "",
+                    }
+                } else if k == "data" {
+                    mut_data = .Some(vj)
+                }
+            }
+        },
+        _ => (),
+    }
+    if mut_etype == "MARKDOWN" {
+        match mut_data {
+            .Some(data) => match field_str_view(data, "markdown") {
+                .Some(md) => .Some(md.trim_view().to_owned()),
                 .None => .None,
             },
             .None => .None,
         }
-    } else if etype == "DIVIDER" {
+    } else if mut_etype == "DIVIDER" {
         .Some("---")
-    } else if etype == "TWEET" {
-        match data_opt {
-            .Some(data) => match field_str(data, "tweetId") {
+    } else if mut_etype == "TWEET" {
+        match mut_data {
+            .Some(data) => match field_str_view(data, "tweetId") {
                 .Some(id) => {
                     if id.len() > 0 {
                         .Some("[Embedded Tweet: https://x.com/i/status/${id}]")
@@ -413,9 +671,9 @@ fn render_atomic_block(block: std.json.Value, entity_map: Map<i64, std.json.Valu
             },
             .None => .None,
         }
-    } else if etype == "LINK" {
-        match data_opt {
-            .Some(data) => match field_str(data, "url") {
+    } else if mut_etype == "LINK" {
+        match mut_data {
+            .Some(data) => match field_str_view(data, "url") {
                 .Some(url) => {
                     if url.len() > 0 {
                         .Some("[Link: ${url}]")
@@ -427,7 +685,7 @@ fn render_atomic_block(block: std.json.Value, entity_map: Map<i64, std.json.Valu
             },
             .None => .None,
         }
-    } else if etype == "IMAGE" {
+    } else if mut_etype == "IMAGE" {
         .Some("[Image]")
     } else {
         .None
@@ -447,7 +705,7 @@ fn render_content_state_view(content_state: Option<view std.json.Value>) -> Opti
         .Some(v) => v,
         .None => return .None,
     }
-    let blocks_view: view std.json.Value = match std.json.Value.get_view(cs, "blocks") {
+    let blocks_view: view std.json.Value = match obj_get(cs, "blocks") {
         .Some(b) => b,
         .None => return .None,
     }
@@ -458,60 +716,95 @@ fn render_content_state_view(content_state: Option<view std.json.Value>) -> Opti
     if block_count == 0 {
         return .None
     }
-    let entity_map: Map<i64, std.json.Value> = entity_map_from(cs)
-    let output_lines: Vec<str> = []
+    let em: Option<view std.json.Value> = obj_get(cs, "entityMap")
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(256)
+    let first_line: bool = true
     let ordered_counter: i64 = 0
-    let previous_type: Option<str> = .None
+    let prev_ordered: bool = false
     for i in 0..block_count {
         let block: view std.json.Value = match std.json.Value.at_view(blocks_view, i) {
             .Some(b) => b,
             .None => continue,
         }
-        let block_type: str = field_str(block, "type") ?? ""
-        if block_type != "ordered-list-item" && previous_type == .Some("ordered-list-item") {
+        let block_type: view str = ""
+        let text_view: view str = ""
+        let ranges_opt: Option<view std.json.Value> = .None
+        match block {
+            std.json.Value.Object { keys, values } => {
+                let ks: [str] = std.buf.view_of(keys)
+                let vs: [std.json.Value] = std.buf.view_of(values)
+                let n: u64 = if ks.len() < vs.len() { ks.len() } else { vs.len() }
+                for j in 0..n {
+                    let k: view str = ks[j]
+                    let vj: view std.json.Value = vs[j]
+                    if k == "type" {
+                        match vj {
+                            std.json.Value.Str { value } => block_type = value,
+                            _ => block_type = "",
+                        }
+                    } else if k == "text" {
+                        match vj {
+                            std.json.Value.Str { value } => text_view = value,
+                            _ => text_view = "",
+                        }
+                    } else if k == "entityRanges" {
+                        ranges_opt = .Some(vj)
+                    }
+                }
+            },
+            _ => (),
+        }
+        if block_type != "ordered-list-item" && prev_ordered {
             ordered_counter = 0
         }
-        if block_type == "unstyled" {
-            let text: str = render_block_text(block, entity_map)
-            if text.len() > 0 { output_lines.push(text) }
-        } else if block_type == "header-one" {
-            let text: str = render_block_text(block, entity_map)
-            if text.len() > 0 { output_lines.push("# ${text}") }
-        } else if block_type == "header-two" {
-            let text: str = render_block_text(block, entity_map)
-            if text.len() > 0 { output_lines.push("## ${text}") }
-        } else if block_type == "header-three" {
-            let text: str = render_block_text(block, entity_map)
-            if text.len() > 0 { output_lines.push("### ${text}") }
-        } else if block_type == "unordered-list-item" {
-            let text: str = render_block_text(block, entity_map)
-            if text.len() > 0 { output_lines.push("- ${text}") }
-        } else if block_type == "ordered-list-item" {
+        let is_ordered: bool = block_type == "ordered-list-item"
+        if is_ordered {
             ordered_counter += 1
-            let text: str = render_block_text(block, entity_map)
-            if text.len() > 0 { output_lines.push("${ordered_counter}. ${text}") }
-        } else if block_type == "blockquote" {
-            let text: str = render_block_text(block, entity_map)
-            if text.len() > 0 { output_lines.push("> ${text}") }
-        } else if block_type == "atomic" {
-            match render_atomic_block(block, entity_map) {
+        }
+        if block_type == "atomic" {
+            match render_atomic_block(ranges_opt, em) {
                 .Some(content) => {
-                    if content.len() > 0 { output_lines.push(content) }
+                    if content.len() > 0 {
+                        if !first_line {
+                            out.push_str("\n\n")
+                        }
+                        first_line = false
+                        out.push_str(content)
+                    }
                 },
                 .None => (),
             }
         } else {
-            let text: str = render_block_text(block, entity_map)
-            if text.len() > 0 { output_lines.push(text) }
+            let link_ranges: Vec<(i64, i64, str)> = collect_link_ranges(ranges_opt, em)
+            let has_content: bool = link_ranges.len() > 0 || text_view.trim_view().len() > 0
+            if has_content {
+                if !first_line {
+                    out.push_str("\n\n")
+                }
+                first_line = false
+                if block_type == "header-one" {
+                    out.push_str("# ")
+                } else if block_type == "header-two" {
+                    out.push_str("## ")
+                } else if block_type == "header-three" {
+                    out.push_str("### ")
+                } else if block_type == "unordered-list-item" {
+                    out.push_str("- ")
+                } else if is_ordered {
+                    out.push_str("${ordered_counter}. ")
+                } else if block_type == "blockquote" {
+                    out.push_str("> ")
+                }
+                append_block_text(mut out, text_view, mut link_ranges)
+            }
         }
-        previous_type = .Some(block_type)
+        prev_ordered = is_ordered
     }
-    let result: str = std.text.join(output_lines, "\n\n")
-    let trimmed: str = result.trim()
-    if trimmed.len() == 0 {
+    let result: str = std.bytes.Bytes.into_vec(move out).to_str() ?? ""
+    if result.len() == 0 {
         .None
     } else {
-        .Some(trimmed.clone())
+        .Some(result)
     }
 }
 
@@ -521,14 +814,19 @@ fn render_content_state_view(content_state: Option<view std.json.Value>) -> Opti
 
 /// Mirrors `extractArticleText`.
 pub fn extract_article_text(result: Option<bird.lib.twitter_client_types.GraphqlTweetResult>) -> Option<str> {
-    let debug: bird.lib.debug_log.DebugLog = bird.lib.debug_log.DebugLog {}
-    extract_article_text_with_debug(result, mut debug)
+    match result {
+        .Some(r) => extract_article_text_raw(r.raw),
+        .None => .None,
+    }
 }
 
 pub fn extract_article_text_with_debug(
     result: Option<bird.lib.twitter_client_types.GraphqlTweetResult>,
     mut debug: bird.lib.debug_log.DebugLog,
 ) -> Option<str> {
+    if !debug.debug_article {
+        return extract_article_text(result)
+    }
     match result {
         .Some(r) => extract_article_text_raw_with_debug(r.raw, mut debug),
         .None => .None,
@@ -555,18 +853,90 @@ fn article_debug_payload(raw: view std.json.Value, article_result: view std.json
     obj.finish()
 }
 
+fn article_debug_log(raw: view std.json.Value, article_result: view std.json.Value, mut debug: bird.lib.debug_log.DebugLog) {
+    let payload: std.json.Value = article_debug_payload(raw, article_result)
+    debug.line("[bird][debug][article] payload: ${bird.lib.jsjson.stringify_pretty(payload, 2)}")
+}
+
+fn extract_article_title(article_result: view std.json.Value, article: view std.json.Value) -> Option<str> {
+    first_text_views([field_str_view(article_result, "title"), field_str_view(article, "title")])
+}
+
+fn extract_article_body(article_result: view std.json.Value, article: view std.json.Value) -> Option<str> {
+    first_text_views([
+        field_str_view(article_result, "plain_text"),
+        field_str_view(article, "plain_text"),
+        nested_str_view(article_result, ["body", "text"]),
+        nested_str_view(article_result, ["body", "richtext", "text"]),
+        nested_str_view(article_result, ["body", "rich_text", "text"]),
+        nested_str_view(article_result, ["content", "text"]),
+        nested_str_view(article_result, ["content", "richtext", "text"]),
+        nested_str_view(article_result, ["content", "rich_text", "text"]),
+        field_str_view(article_result, "text"),
+        nested_str_view(article_result, ["richtext", "text"]),
+        nested_str_view(article_result, ["rich_text", "text"]),
+        nested_str_view(article, ["body", "text"]),
+        nested_str_view(article, ["body", "richtext", "text"]),
+        nested_str_view(article, ["body", "rich_text", "text"]),
+        nested_str_view(article, ["content", "text"]),
+        nested_str_view(article, ["content", "richtext", "text"]),
+        nested_str_view(article, ["content", "rich_text", "text"]),
+        field_str_view(article, "text"),
+        nested_str_view(article, ["richtext", "text"]),
+        nested_str_view(article, ["rich_text", "text"]),
+    ])
+}
+
+fn extract_article_collected(article_result: view std.json.Value, article: view std.json.Value, title: Option<str>) -> Option<str> {
+    let collected: Vec<str> = []
+    collect_text_fields(article_result, ["text", "title"], mut collected)
+    collect_text_fields(article, ["text", "title"], mut collected)
+    let unique: Vec<str> = unique_ordered(collected)
+    let filtered: Vec<str> = []
+    if title is .Some(_) {
+        let t: str = title ?? ""
+        for i in 0..unique.len() {
+            if unique[i] != t {
+                filtered.push(unique[i].clone())
+            }
+        }
+    } else {
+        for i in 0..unique.len() {
+            filtered.push(unique[i].clone())
+        }
+    }
+    if filtered.len() > 0 {
+        .Some(std.text.join(filtered, "\n\n"))
+    } else {
+        .None
+    }
+}
+
 pub fn extract_article_text_raw_with_debug(raw: view std.json.Value, mut debug: bird.lib.debug_log.DebugLog) -> Option<str> {
-    let article: view std.json.Value = match std.json.Value.get_view(raw, "article") { .Some(a) => a, .None => return .None }
+    let article: view std.json.Value = match obj_get(raw, "article") { .Some(a) => a, .None => return .None }
     let article_results_result: Option<view std.json.Value> = nested_view(article, ["article_results", "result"])
     let article_result: view std.json.Value = match article_results_result {
         .Some(v) => v,
         .None => article,
     }
-    if debug.debug_article {
-        let payload: std.json.Value = article_debug_payload(raw, article_result)
-        debug.line("[bird][debug][article] payload: ${bird.lib.jsjson.stringify_pretty(payload, 2)}")
+    let title: Option<str> = extract_article_title(article_result, article)
+    extract_article_text_from(raw, article, article_results_result, title, mut debug)
+}
+
+fn extract_article_text_from(
+    raw: view std.json.Value,
+    article: view std.json.Value,
+    article_results_result: Option<view std.json.Value>,
+    title: Option<str>,
+    mut debug: bird.lib.debug_log.DebugLog,
+) -> Option<str> {
+    let article_result: view std.json.Value = match article_results_result {
+        .Some(v) => v,
+        .None => article,
     }
-    let title: Option<str> = first_text([field_str(article_result, "title"), field_str(article, "title")])
+    if debug.debug_article {
+        article_debug_log(raw, article_result, mut debug)
+    }
     let content_state: Option<view std.json.Value> = match article_results_result {
         .Some(v) => field_view(v, "content_state"),
         .None => .None,
@@ -577,13 +947,14 @@ pub fn extract_article_text_raw_with_debug(raw: view std.json.Value, mut debug: 
             if rb.len() > 0 {
                 match title {
                     .Some(t) => {
-                        let normalized_title: str = t.trim().clone()
-                        let trimmed_body: str = rb.trim_start().clone()
+                        let normalized_title: view str = t.trim_view()
+                        let trimmed_body: view str = rb.trim_start_view()
+                        let nlen: u64 = normalized_title.len()
                         let has_title: bool = trimmed_body == normalized_title
-                            || trimmed_body.starts_with("${normalized_title}\n")
-                            || trimmed_body.starts_with("# ${normalized_title}")
-                            || trimmed_body.starts_with("## ${normalized_title}")
-                            || trimmed_body.starts_with("### ${normalized_title}")
+                            || (trimmed_body.starts_with(normalized_title) && trimmed_body.len() > nlen && trimmed_body.byte(nlen) == '\n')
+                            || (trimmed_body.starts_with("# ") && trimmed_body[2..].starts_with(normalized_title))
+                            || (trimmed_body.starts_with("## ") && trimmed_body[3..].starts_with(normalized_title))
+                            || (trimmed_body.starts_with("### ") && trimmed_body[4..].starts_with(normalized_title))
                         if !has_title {
                             return .Some("${t}\n\n${rb}")
                         }
@@ -595,57 +966,21 @@ pub fn extract_article_text_raw_with_debug(raw: view std.json.Value, mut debug: 
         },
         .None => (),
     }
-    let mut_body: Option<str> = first_text([
-        field_str(article_result, "plain_text"),
-        field_str(article, "plain_text"),
-        nested_str(article_result, ["body", "text"]),
-        nested_str(article_result, ["body", "richtext", "text"]),
-        nested_str(article_result, ["body", "rich_text", "text"]),
-        nested_str(article_result, ["content", "text"]),
-        nested_str(article_result, ["content", "richtext", "text"]),
-        nested_str(article_result, ["content", "rich_text", "text"]),
-        field_str(article_result, "text"),
-        nested_str(article_result, ["richtext", "text"]),
-        nested_str(article_result, ["rich_text", "text"]),
-        nested_str(article, ["body", "text"]),
-        nested_str(article, ["body", "richtext", "text"]),
-        nested_str(article, ["body", "rich_text", "text"]),
-        nested_str(article, ["content", "text"]),
-        nested_str(article, ["content", "richtext", "text"]),
-        nested_str(article, ["content", "rich_text", "text"]),
-        field_str(article, "text"),
-        nested_str(article, ["richtext", "text"]),
-        nested_str(article, ["rich_text", "text"]),
-    ])
+    extract_article_text_fallback(article_result, article, title)
+}
+
+fn extract_article_text_fallback(article_result: view std.json.Value, article: view std.json.Value, title: Option<str>) -> Option<str> {
+    let mut_body: Option<str> = extract_article_body(article_result, article)
     match (mut_body, title) {
         (.Some(b), .Some(t)) => {
-            if b.trim() == t.trim() {
+            if b.trim_view() == t.trim_view() {
                 mut_body = .None
             }
         },
         _ => (),
     }
     if mut_body is .None {
-        let collected: Vec<str> = []
-        collect_text_fields(article_result, ["text", "title"], mut collected)
-        collect_text_fields(article, ["text", "title"], mut collected)
-        let unique: Vec<str> = unique_ordered(collected)
-        let filtered: Vec<str> = []
-        if title is .Some(_) {
-            let t: str = title ?? ""
-            for i in 0..unique.len() {
-                if unique[i] != t {
-                    filtered.push(unique[i].clone())
-                }
-            }
-        } else {
-            for i in 0..unique.len() {
-                filtered.push(unique[i].clone())
-            }
-        }
-        if filtered.len() > 0 {
-            mut_body = .Some(std.text.join(filtered, "\n\n"))
-        }
+        mut_body = extract_article_collected(article_result, article, title)
     }
     match (title, mut_body) {
         (.Some(t), .Some(b)) => {
@@ -670,13 +1005,17 @@ priv fn extract_note_tweet_text(result: Option<bird.lib.twitter_client_types.Gra
 }
 
 fn extract_note_tweet_text_raw(raw: view std.json.Value) -> Option<str> {
-    first_text([
-        nested_str(raw, ["note_tweet", "note_tweet_results", "result", "text"]),
-        nested_str(raw, ["note_tweet", "note_tweet_results", "result", "richtext", "text"]),
-        nested_str(raw, ["note_tweet", "note_tweet_results", "result", "rich_text", "text"]),
-        nested_str(raw, ["note_tweet", "note_tweet_results", "result", "content", "text"]),
-        nested_str(raw, ["note_tweet", "note_tweet_results", "result", "content", "richtext", "text"]),
-        nested_str(raw, ["note_tweet", "note_tweet_results", "result", "content", "rich_text", "text"]),
+    match obj_get(raw, "note_tweet") {
+        .Some(_) => (),
+        .None => return .None,
+    }
+    first_text_views([
+        nested_str_view(raw, ["note_tweet", "note_tweet_results", "result", "text"]),
+        nested_str_view(raw, ["note_tweet", "note_tweet_results", "result", "richtext", "text"]),
+        nested_str_view(raw, ["note_tweet", "note_tweet_results", "result", "rich_text", "text"]),
+        nested_str_view(raw, ["note_tweet", "note_tweet_results", "result", "content", "text"]),
+        nested_str_view(raw, ["note_tweet", "note_tweet_results", "result", "content", "richtext", "text"]),
+        nested_str_view(raw, ["note_tweet", "note_tweet_results", "result", "content", "rich_text", "text"]),
     ])
 }
 
@@ -701,12 +1040,19 @@ fn extract_tweet_text_raw(raw: view std.json.Value) -> Option<str> {
     extract_tweet_text_raw_with_debug(raw, mut debug)
 }
 
-fn extract_tweet_text_raw_with_debug(raw: view std.json.Value, mut debug: bird.lib.debug_log.DebugLog) -> Option<str> {
+priv fn extract_tweet_text_raw_with_debug(raw: view std.json.Value, mut debug: bird.lib.debug_log.DebugLog) -> Option<str> {
+    extract_tweet_text_with_legacy(raw, field_view(raw, "legacy"), mut debug)
+}
+
+priv fn extract_tweet_text_with_legacy(raw: view std.json.Value, legacy: Option<view std.json.Value>, mut debug: bird.lib.debug_log.DebugLog) -> Option<str> {
     match extract_article_text_raw_with_debug(raw, mut debug) {
         .Some(v) => .Some(v),
         .None => match extract_note_tweet_text_raw(raw) {
             .Some(v) => .Some(v),
-            .None => first_text([nested_str(raw, ["legacy", "full_text"])]),
+            .None => match legacy {
+                .Some(l) => first_text_views([field_str_view(l, "full_text")]),
+                .None => .None,
+            },
         },
     }
 }
@@ -719,21 +1065,23 @@ priv fn extract_article_metadata(result: Option<bird.lib.twitter_client_types.Gr
     }
 }
 
-fn extract_article_metadata_raw(raw: view std.json.Value) -> Option<bird.types.tweet.Article> {
-    let article: view std.json.Value = match std.json.Value.get_view(raw, "article") { .Some(a) => a, .None => return .None }
+priv fn extract_article_metadata_raw(raw: view std.json.Value) -> Option<bird.types.tweet.Article> {
+    let article: view std.json.Value = match obj_get(raw, "article") { .Some(a) => a, .None => return .None }
     let article_result: view std.json.Value = match nested_view(article, ["article_results", "result"]) {
         .Some(v) => v,
         .None => article,
     }
-    let title: str = match first_text([field_str(article_result, "title"), field_str(article, "title")]) {
-        .Some(t) => t,
-        .None => return .None,
-    }
-    let preview: Option<str> = first_text([field_str(article_result, "preview_text"), field_str(article, "preview_text")])
-    .Some(bird.types.tweet.Article { title, preview_text: preview })
+    let title: Option<str> = extract_article_title(article_result, article)
+    extract_article_metadata_from(article, article_result, title)
 }
 
-fn media_kind(type_name: str) -> Option<bird.types.tweet.MediaKind> {
+fn extract_article_metadata_from(article: view std.json.Value, article_result: view std.json.Value, title: Option<str>) -> Option<bird.types.tweet.Article> {
+    let title_str: str = match title { .Some(t) => t.clone(), .None => return .None }
+    let preview: Option<str> = first_text_views([field_str_view(article_result, "preview_text"), field_str_view(article, "preview_text")])
+    .Some(bird.types.tweet.Article { title: title_str, preview_text: preview })
+}
+
+fn media_kind(type_name: view str) -> Option<bird.types.tweet.MediaKind> {
     if type_name == "photo" {
         .Some(bird.types.tweet.MediaKind.Photo)
     } else if type_name == "video" {
@@ -757,16 +1105,311 @@ fn extract_media_r(r: bird.lib.twitter_client_types.GraphqlTweetResult) -> Vec<b
     extract_media_raw(r.raw)
 }
 
-fn extract_media_raw(raw: view std.json.Value) -> Vec<bird.types.tweet.TweetMedia> {
-    let out: Vec<bird.types.tweet.TweetMedia> = []
-    let media_view: Option<view std.json.Value> = match nested_view(raw, ["legacy", "extended_entities", "media"]) {
-        .Some(v) => match v {
-            std.json.Value.Null => nested_view(raw, ["legacy", "entities", "media"]),
-            _ => .Some(v),
+priv fn extract_media_raw(raw: view std.json.Value) -> Vec<bird.types.tweet.TweetMedia> {
+    extract_media_from_legacy(field_view(raw, "legacy"))
+}
+
+fn media_from_item(item: view std.json.Value) -> Option<bird.types.tweet.TweetMedia> {
+    match item {
+        std.json.Value.Object { keys, values } => {
+            let ks: [str] = std.buf.view_of(keys)
+            let vs: [std.json.Value] = std.buf.view_of(values)
+            let n: u64 = if ks.len() < vs.len() { ks.len() } else { vs.len() }
+            let mut_type: view str = ""
+            let mut_url: view str = ""
+            let mut_sizes: Option<view std.json.Value> = .None
+            let mut_video_info: Option<view std.json.Value> = .None
+            for j in 0..n {
+                let k: view str = ks[j]
+                let vj: view std.json.Value = vs[j]
+                if k == "type" {
+                    match vj {
+                        std.json.Value.Str { value } => mut_type = value,
+                        _ => (),
+                    }
+                } else if k == "media_url_https" {
+                    match vj {
+                        std.json.Value.Str { value } => mut_url = value,
+                        _ => (),
+                    }
+                } else if k == "sizes" {
+                    mut_sizes = .Some(vj)
+                } else if k == "video_info" {
+                    mut_video_info = .Some(vj)
+                }
+            }
+            if mut_type.len() == 0 || mut_url.len() == 0 {
+                return .None
+            }
+            let kind: bird.types.tweet.MediaKind = match media_kind(mut_type) { .Some(k) => k, .None => return .None }
+            let mut_width: Option<std.json.Value> = .None
+            let mut_height: Option<std.json.Value> = .None
+            let mut_preview: Option<str> = .None
+            match mut_sizes {
+                .Some(sizes) => {
+                    let mut_large: Option<view std.json.Value> = .None
+                    let mut_medium: Option<view std.json.Value> = .None
+                    let mut_small: Option<view std.json.Value> = .None
+                    match sizes {
+                        std.json.Value.Object { keys, values } => {
+                            let sks: [str] = std.buf.view_of(keys)
+                            let svs: [std.json.Value] = std.buf.view_of(values)
+                            let sn: u64 = if sks.len() < svs.len() { sks.len() } else { svs.len() }
+                            for j in 0..sn {
+                                let k: view str = sks[j]
+                                let vj: view std.json.Value = svs[j]
+                                if k == "large" {
+                                    mut_large = .Some(vj)
+                                } else if k == "medium" {
+                                    mut_medium = .Some(vj)
+                                } else if k == "small" {
+                                    mut_small = .Some(vj)
+                                }
+                            }
+                        },
+                        _ => (),
+                    }
+                    let mut_size: Option<view std.json.Value> = match mut_large {
+                        .Some(large) => {
+                            if truthy(large) {
+                                .Some(large)
+                            } else {
+                                match mut_medium {
+                                    .Some(medium) => if truthy(medium) { .Some(medium) } else { .None },
+                                    .None => .None,
+                                }
+                            }
+                        },
+                        .None => match mut_medium {
+                            .Some(medium) => if truthy(medium) { .Some(medium) } else { .None },
+                            .None => .None,
+                        },
+                    }
+                    match mut_size {
+                        .Some(sz) => match sz {
+                            std.json.Value.Object { keys, values } => {
+                                let wks: [str] = std.buf.view_of(keys)
+                                let wvs: [std.json.Value] = std.buf.view_of(values)
+                                let wn: u64 = if wks.len() < wvs.len() { wks.len() } else { wvs.len() }
+                                for j in 0..wn {
+                                    let k: view str = wks[j]
+                                    let vj: view std.json.Value = wvs[j]
+                                    if k == "w" {
+                                        mut_width = .Some(vj.to_owned())
+                                    } else if k == "h" {
+                                        mut_height = .Some(vj.to_owned())
+                                    }
+                                }
+                            },
+                            _ => (),
+                        },
+                        .None => (),
+                    }
+                    match mut_small {
+                        .Some(small) => {
+                            if truthy(small) {
+                                mut_preview = .Some("${mut_url}:small")
+                            }
+                        },
+                        .None => (),
+                    }
+                },
+                .None => (),
+            }
+            let mut_video_url: Option<str> = .None
+            let mut_duration: Option<std.json.Value> = .None
+            let is_video: bool = kind == bird.types.tweet.MediaKind.Video || kind == bird.types.tweet.MediaKind.AnimatedGif
+            if is_video {
+                match mut_video_info {
+                    .Some(video_info) => {
+                        if truthy(video_info) {
+                            let mut_variants: Option<view std.json.Value> = .None
+                            let mut_duration_view: Option<view std.json.Value> = .None
+                            match video_info {
+                                std.json.Value.Object { keys, values } => {
+                                    let vks: [str] = std.buf.view_of(keys)
+                                    let vvs: [std.json.Value] = std.buf.view_of(values)
+                                    let vn: u64 = if vks.len() < vvs.len() { vks.len() } else { vvs.len() }
+                                    for j in 0..vn {
+                                        let k: view str = vks[j]
+                                        let vj: view std.json.Value = vvs[j]
+                                        if k == "variants" {
+                                            mut_variants = .Some(vj)
+                                        } else if k == "duration_millis" {
+                                            mut_duration_view = .Some(vj)
+                                        }
+                                    }
+                                },
+                                _ => (),
+                            }
+                            match mut_variants {
+                                .Some(variants_view) => {
+                                    if truthy(variants_view) {
+                                        let variant_count: u64 = match variants_view {
+                                            std.json.Value.List { items } => std.buf.len(items),
+                                            _ => 0,
+                                        }
+                                        let first_mp4_idx: Option<u64> = .None
+                                        let best_mp4_idx: Option<u64> = .None
+                                        let best_bitrate: f64 = 0.0
+                                        let has_best: bool = false
+                                        for v in 0..variant_count {
+                                            let variant: view std.json.Value = match std.json.Value.at_view(variants_view, v) {
+                                                .Some(x) => x,
+                                                .None => continue,
+                                            }
+                                            let mut_ct: view str = ""
+                                            let mut_has_url: bool = false
+                                            let mut_bitrate: Option<f64> = .None
+                                            match variant {
+                                                std.json.Value.Object { keys, values } => {
+                                                    let vks: [str] = std.buf.view_of(keys)
+                                                    let vvs: [std.json.Value] = std.buf.view_of(values)
+                                                    let vn: u64 = if vks.len() < vvs.len() { vks.len() } else { vvs.len() }
+                                                    for j in 0..vn {
+                                                        let k: view str = vks[j]
+                                                        let vj: view std.json.Value = vvs[j]
+                                                        if k == "content_type" {
+                                                            match vj {
+                                                                std.json.Value.Str { value } => mut_ct = value,
+                                                                _ => mut_ct = "",
+                                                            }
+                                                        } else if k == "url" {
+                                                            match vj {
+                                                                std.json.Value.Str { .. } => mut_has_url = true,
+                                                                _ => mut_has_url = false,
+                                                            }
+                                                        } else if k == "bitrate" {
+                                                            mut_bitrate = number_f64_view(vj)
+                                                        }
+                                                    }
+                                                },
+                                                _ => (),
+                                            }
+                                            if mut_ct == "video/mp4" && mut_has_url {
+                                                match first_mp4_idx {
+                                                    .None => first_mp4_idx = .Some(v),
+                                                    .Some(_) => (),
+                                                }
+                                                match mut_bitrate {
+                                                    .Some(b) => {
+                                                        if !has_best || b > best_bitrate {
+                                                            best_bitrate = b
+                                                            best_mp4_idx = .Some(v)
+                                                            has_best = true
+                                                        }
+                                                    },
+                                                    .None => (),
+                                                }
+                                            }
+                                        }
+                                        // Stable descending sort by bitrate: the first variant with the max bitrate wins.
+                                        match best_mp4_idx {
+                                            .Some(idx) => match std.json.Value.at_view(variants_view, idx) {
+                                                .Some(bv) => match field_str_view(bv, "url") {
+                                                    .Some(u) => mut_video_url = .Some(u.to_owned()),
+                                                    .None => (),
+                                                },
+                                                .None => (),
+                                            },
+                                            .None => match first_mp4_idx {
+                                                .Some(idx) => match std.json.Value.at_view(variants_view, idx) {
+                                                    .Some(fv) => match field_str_view(fv, "url") {
+                                                        .Some(u) => mut_video_url = .Some(u.to_owned()),
+                                                        .None => (),
+                                                    },
+                                                    .None => (),
+                                                },
+                                                .None => (),
+                                            },
+                                        }
+                                        match mut_duration_view {
+                                            .Some(d) => {
+                                                if d is std.json.Value.Number { .. } {
+                                                    mut_duration = .Some(d.to_owned())
+                                                }
+                                            },
+                                            .None => (),
+                                        }
+                                    }
+                                },
+                                .None => (),
+                            }
+                        }
+                    },
+                    .None => (),
+                }
+            }
+            .Some(bird.types.tweet.TweetMedia {
+                kind,
+                url: mut_url.to_owned(),
+                preview_url: mut_preview,
+                width: mut_width,
+                height: mut_height,
+                video_url: mut_video_url,
+                duration_ms: mut_duration,
+            })
         },
-        .None => nested_view(raw, ["legacy", "entities", "media"]),
+        _ => .None,
     }
-    let media_list: view std.json.Value = match media_view {
+}
+
+priv fn extract_media_from_legacy(legacy: Option<view std.json.Value>) -> Vec<bird.types.tweet.TweetMedia> {
+    let legacy_view: view std.json.Value = match legacy {
+        .Some(v) => v,
+        .None => return [],
+    }
+    let mut_ext: Option<view std.json.Value> = .None
+    let mut_ent: Option<view std.json.Value> = .None
+    match legacy_view {
+        std.json.Value.Object { keys, values } => {
+            let ks: [str] = std.buf.view_of(keys)
+            let vs: [std.json.Value] = std.buf.view_of(values)
+            let n: u64 = if ks.len() < vs.len() { ks.len() } else { vs.len() }
+            for i in 0..n {
+                let k: view str = ks[i]
+                if k == "extended_entities" {
+                    mut_ext = .Some(vs[i])
+                } else if k == "entities" {
+                    mut_ent = .Some(vs[i])
+                }
+            }
+        },
+        _ => (),
+    }
+    extract_media_from_views(mut_ext, mut_ent)
+}
+
+fn extract_media_from_views(mut_ext: Option<view std.json.Value>, mut_ent: Option<view std.json.Value>) -> Vec<bird.types.tweet.TweetMedia> {
+    let out: Vec<bird.types.tweet.TweetMedia> = []
+    let mut_media: Option<view std.json.Value> = .None
+    match mut_ext {
+        .Some(ext) => match field_view(ext, "media") {
+            .Some(m) => {
+                if m is std.json.Value.Null {
+                    mut_media = match mut_ent {
+                        .Some(ent) => field_view(ent, "media"),
+                        .None => .None,
+                    }
+                } else {
+                    mut_media = .Some(m)
+                }
+            },
+            .None => {
+                mut_media = match mut_ent {
+                    .Some(ent) => field_view(ent, "media"),
+                    .None => .None,
+                }
+            },
+        },
+        .None => {
+            mut_media = match mut_ent {
+                .Some(ent) => field_view(ent, "media"),
+                .None => .None,
+            }
+        },
+    }
+    let media_list: view std.json.Value = match mut_media {
         .Some(v) => v,
         .None => return out,
     }
@@ -782,137 +1425,18 @@ fn extract_media_raw(raw: view std.json.Value) -> Vec<bird.types.tweet.TweetMedi
             .Some(v) => v,
             .None => continue,
         }
-        let type_name: str = field_str(item, "type") ?? ""
-        let url: str = field_str(item, "media_url_https") ?? ""
-        if type_name.len() == 0 || url.len() == 0 {
-            continue
-        }
-        let kind: bird.types.tweet.MediaKind = match media_kind(type_name) { .Some(k) => k, .None => continue }
-        let mut_width: Option<std.json.Value> = .None
-        let mut_height: Option<std.json.Value> = .None
-        let mut_preview: Option<str> = .None
-        match std.json.Value.get_view(item, "sizes") {
-            .Some(sizes) => {
-                match std.json.Value.get_view(sizes, "large") {
-                    .Some(large) => {
-                        if truthy(large) {
-                            mut_width = field(large, "w")
-                            mut_height = field(large, "h")
-                        } else {
-                            match std.json.Value.get_view(sizes, "medium") {
-                                .Some(medium) => {
-                                    if truthy(medium) {
-                                        mut_width = field(medium, "w")
-                                        mut_height = field(medium, "h")
-                                    }
-                                },
-                                .None => (),
-                            }
-                        }
-                    },
-                    .None => match std.json.Value.get_view(sizes, "medium") {
-                        .Some(medium) => {
-                            if truthy(medium) {
-                                mut_width = field(medium, "w")
-                                mut_height = field(medium, "h")
-                            }
-                        },
-                        .None => (),
-                    },
-                }
-                match std.json.Value.get_view(sizes, "small") {
-                    .Some(small) => {
-                        if truthy(small) {
-                            mut_preview = .Some("${url}:small")
-                        }
-                    },
-                    .None => (),
-                }
-            },
+        match media_from_item(item) {
+            .Some(m) => out.push(m),
             .None => (),
         }
-        let mut_video_url: Option<str> = .None
-        let mut_duration: Option<std.json.Value> = .None
-        let is_video: bool = kind == bird.types.tweet.MediaKind.Video || kind == bird.types.tweet.MediaKind.AnimatedGif
-        if is_video {
-            match std.json.Value.get_view(item, "video_info") {
-                .Some(video_info) => {
-                    if truthy(video_info) {
-                        match std.json.Value.get_view(video_info, "variants") {
-                            .Some(variants_view) => {
-                                if truthy(variants_view) {
-                                    let variant_count: u64 = match variants_view {
-                                        std.json.Value.List { items } => std.buf.len(items),
-                                        _ => 0,
-                                    }
-                                    let mp4_variants: Vec<(Option<f64>, str)> = []
-                                    for v in 0..variant_count {
-                                        let variant: view std.json.Value = match std.json.Value.at_view(variants_view, v) {
-                                            .Some(x) => x,
-                                            .None => continue,
-                                        }
-                                        let ct: Option<str> = field_str(variant, "content_type")
-                                        let vurl: Option<str> = field_str(variant, "url")
-                                        if ct == .Some("video/mp4") && vurl is .Some(_) {
-                                            mp4_variants.push((field_f64(variant, "bitrate"), vurl ?? ""))
-                                        }
-                                    }
-                                    let with_bitrate: Vec<(f64, str)> = []
-                                    for v in 0..mp4_variants.len() {
-                                        match mp4_variants[v].0 {
-                                            .Some(b) => with_bitrate.push((b, mp4_variants[v].1.clone())),
-                                            .None => (),
-                                        }
-                                    }
-                                    // Stable descending sort by bitrate.
-                                    for v in 1..with_bitrate.len() {
-                                        let key = with_bitrate[v].clone()
-                                        let mut_j: i64 = v.to_i64()
-                                        while mut_j > 0 && with_bitrate[(mut_j - 1).to_u64()].0 < key.0 {
-                                            with_bitrate[mut_j.to_u64()] = with_bitrate[(mut_j - 1).to_u64()].clone()
-                                            mut_j -= 1
-                                        }
-                                        with_bitrate[mut_j.to_u64()] = key
-                                    }
-                                    if with_bitrate.len() > 0 {
-                                        mut_video_url = .Some(with_bitrate[0].1.clone())
-                                    } else if mp4_variants.len() > 0 {
-                                        mut_video_url = .Some(mp4_variants[0].1.clone())
-                                    }
-                                    match field(video_info, "duration_millis") {
-                                        .Some(d) => {
-                                            if d is std.json.Value.Number { .. } {
-                                                mut_duration = .Some(d)
-                                            }
-                                        },
-                                        .None => (),
-                                    }
-                                }
-                            },
-                            .None => (),
-                        }
-                    }
-                },
-                .None => (),
-            }
-        }
-        out.push(bird.types.tweet.TweetMedia {
-            kind,
-            url,
-            preview_url: mut_preview,
-            width: mut_width,
-            height: mut_height,
-            video_url: mut_video_url,
-            duration_ms: mut_duration,
-        })
     }
     out
 }
 
 fn unwrap_tweet_view(raw: view std.json.Value) -> view std.json.Value {
-    match std.json.Value.get_view(raw, "tweet") {
+    match obj_get(raw, "tweet") {
         .Some(inner) => {
-            if bird.lib.jsjson.js_truthy(inner.to_owned()) { inner } else { raw }
+            if bird.lib.jsjson.js_truthy_view(inner) { inner } else { raw }
         },
         .None => raw,
     }
@@ -931,7 +1455,10 @@ pub fn map_tweet_result(
     options: bird.lib.twitter_client_types.MapTweetOptions,
 ) -> Option<bird.types.tweet.Tweet> {
     let debug: bird.lib.debug_log.DebugLog = bird.lib.debug_log.DebugLog {}
-    map_tweet_result_with_debug(result, options, mut debug)
+    match result {
+        .Some(r) => map_tweet_result_raw_with_debug(r.raw, options, mut debug),
+        .None => .None,
+    }
 }
 
 pub fn map_tweet_result_with_debug(
@@ -939,10 +1466,95 @@ pub fn map_tweet_result_with_debug(
     options: bird.lib.twitter_client_types.MapTweetOptions,
     mut debug: bird.lib.debug_log.DebugLog,
 ) -> Option<bird.types.tweet.Tweet> {
+    if !debug.debug_article {
+        return map_tweet_result(result, options)
+    }
     match result {
         .Some(r) => map_tweet_result_raw_with_debug(r.raw, options, mut debug),
         .None => .None,
     }
+}
+
+struct UserFields {
+    username: Option<view std.json.Value> = .None
+    name: Option<view std.json.Value> = .None
+    user_id: Option<std.json.Value> = .None
+}
+
+fn user_fields(user_result: Option<view std.json.Value>) -> UserFields {
+    let f: UserFields = UserFields {}
+    let ur: view std.json.Value = match user_result {
+        .Some(v) => v,
+        .None => return f,
+    }
+    let mut_legacy: Option<view std.json.Value> = .None
+    let mut_core: Option<view std.json.Value> = .None
+    match ur {
+        std.json.Value.Object { keys, values } => {
+            let ks: [str] = std.buf.view_of(keys)
+            let vs: [std.json.Value] = std.buf.view_of(values)
+            let n: u64 = if ks.len() < vs.len() { ks.len() } else { vs.len() }
+            for i in 0..n {
+                let k: view str = ks[i]
+                let vj: view std.json.Value = vs[i]
+                if k == "legacy" {
+                    mut_legacy = .Some(vj)
+                } else if k == "core" {
+                    mut_core = .Some(vj)
+                } else if k == "rest_id" {
+                    f.user_id = .Some(vj.to_owned())
+                }
+            }
+        },
+        _ => (),
+    }
+    match mut_legacy {
+        .Some(leg) => match leg {
+            std.json.Value.Object { keys, values } => {
+                let ks: [str] = std.buf.view_of(keys)
+                let vs: [std.json.Value] = std.buf.view_of(values)
+                let n: u64 = if ks.len() < vs.len() { ks.len() } else { vs.len() }
+                for i in 0..n {
+                    let k: view str = ks[i]
+                    let vj: view std.json.Value = vs[i]
+                    if k == "screen_name" {
+                        f.username = .Some(vj)
+                    } else if k == "name" {
+                        f.name = .Some(vj)
+                    }
+                }
+            },
+            _ => (),
+        },
+        .None => (),
+    }
+    match mut_core {
+        .Some(core) => match core {
+            std.json.Value.Object { keys, values } => {
+                let ks: [str] = std.buf.view_of(keys)
+                let vs: [std.json.Value] = std.buf.view_of(values)
+                let n: u64 = if ks.len() < vs.len() { ks.len() } else { vs.len() }
+                for i in 0..n {
+                    let k: view str = ks[i]
+                    let vj: view std.json.Value = vs[i]
+                    if k == "screen_name" {
+                        match f.username {
+                            .Some(v) => if v is std.json.Value.Null { f.username = .Some(vj) },
+                            .None => f.username = .Some(vj),
+                        }
+                    } else if k == "name" {
+                        match f.name {
+                            .Some(v) => if v is std.json.Value.Null { f.name = .Some(vj) },
+                            .None => f.name = .Some(vj),
+                        }
+                    }
+                }
+            },
+            _ => (),
+        },
+        .None => (),
+    }
+    f
 }
 
 fn map_tweet_result_raw_with_debug(
@@ -950,52 +1562,143 @@ fn map_tweet_result_raw_with_debug(
     options: bird.lib.twitter_client_types.MapTweetOptions,
     mut debug: bird.lib.debug_log.DebugLog,
 ) -> Option<bird.types.tweet.Tweet> {
-    let username_val: Option<std.json.Value> = match nested_value(raw, ["core", "user_results", "result", "legacy", "screen_name"]) {
-        .Some(v) => {
-            if v is std.json.Value.Null {
-                nested_value(raw, ["core", "user_results", "result", "core", "screen_name"])
-            } else {
-                .Some(v)
+    let mut_legacy_v: Option<view std.json.Value> = .None
+    let mut_core_v: Option<view std.json.Value> = .None
+    let mut_rest_id_v: Option<view std.json.Value> = .None
+    let mut_article_v: Option<view std.json.Value> = .None
+    let mut_quoted_v: Option<view std.json.Value> = .None
+    match raw {
+        std.json.Value.Object { keys, values } => {
+            let ks: [str] = std.buf.view_of(keys)
+            let vs: [std.json.Value] = std.buf.view_of(values)
+            let n: u64 = if ks.len() < vs.len() { ks.len() } else { vs.len() }
+            for i in 0..n {
+                let k: view str = ks[i]
+                let vj: view std.json.Value = vs[i]
+                if k == "legacy" {
+                    mut_legacy_v = .Some(vj)
+                } else if k == "core" {
+                    mut_core_v = .Some(vj)
+                } else if k == "rest_id" {
+                    mut_rest_id_v = .Some(vj)
+                } else if k == "article" {
+                    mut_article_v = .Some(vj)
+                } else if k == "quoted_status_result" {
+                    mut_quoted_v = .Some(vj)
+                }
             }
         },
-        .None => nested_value(raw, ["core", "user_results", "result", "core", "screen_name"]),
+        _ => (),
     }
-    let name_val: Option<std.json.Value> = match nested_value(raw, ["core", "user_results", "result", "legacy", "name"]) {
-        .Some(v) => {
-            if v is std.json.Value.Null {
-                nested_value(raw, ["core", "user_results", "result", "core", "name"])
-            } else {
-                .Some(v)
-            }
+    let legacy_view: Option<view std.json.Value> = mut_legacy_v
+    let mut_created_at: Option<str> = .None
+    let mut_reply_count: Option<std.json.Value> = .None
+    let mut_retweet_count: Option<std.json.Value> = .None
+    let mut_like_count: Option<std.json.Value> = .None
+    let mut_conversation_id: Option<str> = .None
+    let mut_in_reply_to: Option<str> = .None
+    let mut_full_text: Option<view str> = .None
+    let mut_ext: Option<view std.json.Value> = .None
+    let mut_ent: Option<view std.json.Value> = .None
+    match legacy_view {
+        .Some(lv) => match lv {
+            std.json.Value.Object { keys, values } => {
+                let ks: [str] = std.buf.view_of(keys)
+                let vs: [std.json.Value] = std.buf.view_of(values)
+                let n: u64 = if ks.len() < vs.len() { ks.len() } else { vs.len() }
+                for i in 0..n {
+                    let k: view str = ks[i]
+                    let vj: view std.json.Value = vs[i]
+                    if k == "created_at" {
+                        match vj {
+                            std.json.Value.Str { value } => mut_created_at = .Some(value.clone()),
+                            _ => mut_created_at = .None,
+                        }
+                    } else if k == "reply_count" {
+                        mut_reply_count = .Some(vj.to_owned())
+                    } else if k == "retweet_count" {
+                        mut_retweet_count = .Some(vj.to_owned())
+                    } else if k == "favorite_count" {
+                        mut_like_count = .Some(vj.to_owned())
+                    } else if k == "conversation_id_str" {
+                        match vj {
+                            std.json.Value.Str { value } => mut_conversation_id = .Some(value.clone()),
+                            _ => mut_conversation_id = .None,
+                        }
+                    } else if k == "in_reply_to_status_id_str" {
+                        match vj {
+                            std.json.Value.Str { value } => mut_in_reply_to = .Some(value.clone()),
+                            _ => mut_in_reply_to = .None,
+                        }
+                    } else if k == "full_text" {
+                        match vj {
+                            std.json.Value.Str { value } => mut_full_text = .Some(value),
+                            _ => mut_full_text = .None,
+                        }
+                    } else if k == "extended_entities" {
+                        mut_ext = .Some(vj)
+                    } else if k == "entities" {
+                        mut_ent = .Some(vj)
+                    }
+                }
+            },
+            _ => (),
         },
-        .None => nested_value(raw, ["core", "user_results", "result", "core", "name"]),
+        .None => (),
     }
-    let rest_id_val: std.json.Value = match field(raw, "rest_id") {
+    let user_result: Option<view std.json.Value> = nested_view_opt(mut_core_v, ["user_results", "result"])
+    let uf: UserFields = user_fields(user_result)
+    let username_view: Option<view std.json.Value> = uf.username
+    let name_view: Option<view std.json.Value> = uf.name
+    let rest_id_view: view std.json.Value = match mut_rest_id_v {
         .Some(v) => {
-            if !bird.lib.jsjson.js_truthy(v.clone()) { return .None }
+            if !bird.lib.jsjson.js_truthy_view(v) { return .None }
             v
         },
         .None => return .None,
     }
-    let rest_id: str = bird.lib.jsjson.js_string(rest_id_val.clone())
-    let rest_id_json: Option<std.json.Value> = if rest_id_val is std.json.Value.Str { .. } { .None } else { .Some(rest_id_val) }
-    let username_str: str = match username_val {
+    let rest_id: str = bird.lib.jsjson.js_string_view(rest_id_view)
+    let rest_id_json: Option<std.json.Value> = if rest_id_view is std.json.Value.Str { .. } { .None } else { .Some(rest_id_view.to_owned()) }
+    let username_str: str = match username_view {
         .Some(v) => {
-            if !bird.lib.jsjson.js_truthy(v.clone()) { return .None }
-            bird.lib.jsjson.js_string(v)
+            if !bird.lib.jsjson.js_truthy_view(v) { return .None }
+            bird.lib.jsjson.js_string_view(v)
         },
         .None => return .None,
     }
-    let text: str = match extract_tweet_text_raw_with_debug(raw, mut debug) {
-        .Some(v) => {
-            if v.len() == 0 { return .None }
-            v
+    let mut_article_text: Option<str> = .None
+    let mut_article_meta: Option<bird.types.tweet.Article> = .None
+    match mut_article_v {
+        .Some(article) => {
+            let arr: Option<view std.json.Value> = nested_view(article, ["article_results", "result"])
+            let ar: view std.json.Value = match arr {
+                .Some(v) => v,
+                .None => article,
+            }
+            let title: Option<str> = extract_article_title(ar, article)
+            mut_article_text = extract_article_text_from(raw, article, arr, title.clone(), mut debug)
+            mut_article_meta = extract_article_metadata_from(article, ar, title)
         },
-        .None => return .None,
+        .None => (),
     }
+    let text: str = match mut_article_text {
+        .Some(v) => v,
+        .None => match extract_note_tweet_text_raw(raw) {
+            .Some(v) => v,
+            .None => match mut_full_text {
+                .Some(raw_ft) => {
+                    let trimmed: view str = raw_ft.trim_view()
+                    if trimmed.len() == 0 { return .None }
+                    trimmed.to_owned()
+                },
+                .None => return .None,
+            },
+        },
+    }
+    if text.len() == 0 { return .None }
     let mut_quoted: Option<Box<bird.types.tweet.Tweet>> = .None
     if options.quote_depth > 0 {
-        match nested_view(raw, ["quoted_status_result", "result"]) {
+        match nested_view_opt(mut_quoted_v, ["result"]) {
             .Some(v) => {
                 let quoted_view: view std.json.Value = unwrap_tweet_view(v)
                 match map_tweet_result_raw_with_debug(quoted_view, bird.lib.twitter_client_types.MapTweetOptions {
@@ -1009,27 +1712,26 @@ fn map_tweet_result_raw_with_debug(
             .None => (),
         }
     }
-    let media: Vec<bird.types.tweet.TweetMedia> = extract_media_raw(raw)
-    let article: Option<bird.types.tweet.Article> = extract_article_metadata_raw(raw)
-    let author_name: str = match name_val {
+    let media: Vec<bird.types.tweet.TweetMedia> = extract_media_from_views(mut_ext, mut_ent)
+    let article: Option<bird.types.tweet.Article> = mut_article_meta
+    let author_name: str = match name_view {
         .Some(n) => {
-            if bird.lib.jsjson.js_truthy(n.clone()) { bird.lib.jsjson.js_string(n) } else { username_str.clone() }
+            if bird.lib.jsjson.js_truthy_view(n) { bird.lib.jsjson.js_string_view(n) } else { username_str.clone() }
         },
         .None => username_str.clone(),
     }
-    let user_id: Option<std.json.Value> = nested_value(raw, ["core", "user_results", "result", "rest_id"])
     let tweet: bird.types.tweet.Tweet = bird.types.tweet.Tweet {
         id: rest_id,
         id_json: rest_id_json,
         text,
         author: bird.types.tweet.Author { username: username_str, name: author_name },
-        author_id: user_id,
-        created_at: nested_str(raw, ["legacy", "created_at"]),
-        reply_count: nested_value(raw, ["legacy", "reply_count"]),
-        retweet_count: nested_value(raw, ["legacy", "retweet_count"]),
-        like_count: nested_value(raw, ["legacy", "favorite_count"]),
-        conversation_id: nested_str(raw, ["legacy", "conversation_id_str"]),
-        in_reply_to_status_id: nested_str(raw, ["legacy", "in_reply_to_status_id_str"]),
+        author_id: uf.user_id,
+        created_at: mut_created_at,
+        reply_count: mut_reply_count,
+        retweet_count: mut_retweet_count,
+        like_count: mut_like_count,
+        conversation_id: mut_conversation_id,
+        in_reply_to_status_id: mut_in_reply_to,
         quoted_tweet: mut_quoted,
         media,
         article,
@@ -1039,7 +1741,7 @@ fn map_tweet_result_raw_with_debug(
 }
 
 fn entries_view(instruction: std.json.Value) -> Option<view std.json.Value> {
-    match std.json.Value.get_view(instruction, "entries") {
+    match obj_get(instruction, "entries") {
         .Some(v) => match v {
             std.json.Value.List { .. } => .Some(v),
             _ => .None,
@@ -1108,7 +1810,7 @@ pub fn find_tweet_in_instructions_view(
     .None
 }
 
-fn push_result(mut results: Vec<bird.lib.twitter_client_types.GraphqlTweetResult>, result: Option<view std.json.Value>) {
+priv fn push_result(mut results: Vec<bird.lib.twitter_client_types.GraphqlTweetResult>, result: Option<view std.json.Value>) {
     match result {
         .Some(r) => {
             match field(r, "rest_id") {
@@ -1124,16 +1826,58 @@ fn push_result(mut results: Vec<bird.lib.twitter_client_types.GraphqlTweetResult
     }
 }
 
+fn push_result_view(mut results: Vec<view std.json.Value>, result: Option<view std.json.Value>) {
+    match result {
+        .Some(r) => {
+            match field_view(r, "rest_id") {
+                .Some(id) => {
+                    if bird.lib.jsjson.js_truthy_view(id) {
+                        results.push(move r)
+                    }
+                },
+                .None => (),
+            }
+        },
+        .None => (),
+    }
+}
+
+fn collect_tweet_result_views(entry: view std.json.Value) -> Vec<view std.json.Value> {
+    let results: Vec<view std.json.Value> = []
+    let content: view std.json.Value = match obj_get(entry, "content") {
+        .Some(v) => v,
+        .None => return results,
+    }
+    push_result_view(mut results, nested_view(content, ["itemContent", "tweet_results", "result"]))
+    push_result_view(mut results, nested_view(content, ["item", "itemContent", "tweet_results", "result"]))
+    match obj_get(content, "items") {
+        .Some(items_view) => {
+            let item_count: u64 = list_count(items_view)
+            for i in 0..item_count {
+                let item: view std.json.Value = match std.json.Value.at_view(items_view, i) {
+                    .Some(v) => v,
+                    .None => continue,
+                }
+                push_result_view(mut results, nested_view(item, ["item", "itemContent", "tweet_results", "result"]))
+                push_result_view(mut results, nested_view(item, ["itemContent", "tweet_results", "result"]))
+                push_result_view(mut results, nested_view(item, ["content", "itemContent", "tweet_results", "result"]))
+            }
+        },
+        .None => (),
+    }
+    results
+}
+
 /// Mirrors `collectTweetResultsFromEntry`.
-pub fn collect_tweet_results_from_entry(entry: std.json.Value) -> Vec<bird.lib.twitter_client_types.GraphqlTweetResult> {
+priv fn collect_tweet_results_from_entry(entry: std.json.Value) -> Vec<bird.lib.twitter_client_types.GraphqlTweetResult> {
     let results: Vec<bird.lib.twitter_client_types.GraphqlTweetResult> = []
-    let content: view std.json.Value = match std.json.Value.get_view(entry, "content") {
+    let content: view std.json.Value = match obj_get(entry, "content") {
         .Some(v) => v,
         .None => return results,
     }
     push_result(mut results, nested_view(content, ["itemContent", "tweet_results", "result"]))
     push_result(mut results, nested_view(content, ["item", "itemContent", "tweet_results", "result"]))
-    match std.json.Value.get_view(content, "items") {
+    match obj_get(content, "items") {
         .Some(items_view) => {
             let item_count: u64 = list_count(items_view)
             for i in 0..item_count {
@@ -1157,10 +1901,21 @@ pub fn parse_tweets_from_instructions(
     options: bird.lib.twitter_client_types.ParseTweetsOptions,
 ) -> Vec<bird.types.tweet.Tweet> {
     let debug: bird.lib.debug_log.DebugLog = bird.lib.debug_log.DebugLog {}
-    parse_tweets_from_instructions_with_debug(instructions, options, mut debug)
+    parse_tweets_from_instructions_core(instructions, options, mut debug)
 }
 
 pub fn parse_tweets_from_instructions_with_debug(
+    instructions: Option<std.json.Value>,
+    options: bird.lib.twitter_client_types.ParseTweetsOptions,
+    mut debug: bird.lib.debug_log.DebugLog,
+) -> Vec<bird.types.tweet.Tweet> {
+    if !debug.debug_article {
+        return parse_tweets_from_instructions(instructions, options)
+    }
+    parse_tweets_from_instructions_core(instructions, options, mut debug)
+}
+
+priv fn parse_tweets_from_instructions_core(
     instructions: Option<std.json.Value>,
     options: bird.lib.twitter_client_types.ParseTweetsOptions,
     mut debug: bird.lib.debug_log.DebugLog,
@@ -1185,9 +1940,9 @@ pub fn parse_tweets_from_instructions_with_debug(
                         .Some(v) => v,
                         .None => continue,
                     }
-                    let results: Vec<bird.lib.twitter_client_types.GraphqlTweetResult> = collect_tweet_results_from_entry(entry)
+                    let results: Vec<view std.json.Value> = collect_tweet_result_views(entry)
                     for k in 0..results.len() {
-                        let mapped: Option<bird.types.tweet.Tweet> = map_tweet_result_raw_with_debug(results[k].raw, bird.lib.twitter_client_types.MapTweetOptions {
+                        let mapped: Option<bird.types.tweet.Tweet> = map_tweet_result_raw_with_debug(results[k], bird.lib.twitter_client_types.MapTweetOptions {
                             quote_depth: options.quote_depth,
                             include_raw: options.include_raw,
                         }, mut debug)

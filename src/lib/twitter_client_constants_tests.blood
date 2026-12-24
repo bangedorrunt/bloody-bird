@@ -35,7 +35,7 @@ test "constants: fallback query ids and baked overlay" {
 }
 
 test "constants: target operations preserve fallback source order" {
-    let ops = bird.lib.twitter_client_constants.target_query_id_operations()
+    let ops = bird.lib.twitter_client_constants.TARGET_QUERY_ID_OPERATIONS
     assert ops.len() == 29
     assert ops[0] == "CreateTweet"
     assert ops[1] == "CreateRetweet"

@@ -59,69 +59,110 @@ fn media_type(kind: bird.types.tweet.MediaKind) -> str {
     }
 }
 
-fn media_json(m: bird.types.tweet.TweetMedia) -> str {
-    let out: str = "{\"type\":${q(media_type(m.kind))},\"url\":${q(m.url)}"
-    out.push(opt_json_field("width", m.width))
-    out.push(opt_json_field("height", m.height))
-    out.push(opt_str_field("previewUrl", m.preview_url))
-    out.push(opt_str_field("videoUrl", m.video_url))
-    out.push(opt_json_field("durationMs", m.duration_ms))
-    out.push("}")
-    out
+fn push_opt_str(mut out: std.bytes.Bytes, name: str, value: Option<str>) {
+    match value {
+        .Some(v) => {
+            out.push_str(",\"")
+            out.push_str(name)
+            out.push_str("\":")
+            bird.lib.twitter_client_base.push_json_string(mut out, v)
+        },
+        .None => (),
+    }
 }
 
-fn article_json(a: bird.types.tweet.Article) -> str {
-    let out: str = "{\"title\":${q(a.title)}"
-    out.push(opt_str_field("previewText", a.preview_text))
-    out.push("}")
-    out
+fn push_opt_json(mut out: std.bytes.Bytes, name: str, value: Option<std.json.Value>) {
+    match value {
+        .Some(v) => {
+            out.push_str(",\"")
+            out.push_str(name)
+            out.push_str("\":")
+            out.push_str(bird.lib.jsjson.stringify(v))
+        },
+        .None => (),
+    }
 }
 
-/// Field order follows the object literal in the reference's `mapTweetResult`.
-pub fn tweet_json(tweet: bird.types.tweet.Tweet) -> str {
-    let out: str = "{\"id\":${id_json_value(tweet.id, tweet.id_json)},\"text\":${q(tweet.text)}"
-    out.push(opt_str_field("createdAt", tweet.created_at))
-    out.push(opt_json_field("replyCount", tweet.reply_count))
-    out.push(opt_json_field("retweetCount", tweet.retweet_count))
-    out.push(opt_json_field("likeCount", tweet.like_count))
-    out.push(opt_str_field("conversationId", tweet.conversation_id))
-    out.push(opt_str_field("inReplyToStatusId", tweet.in_reply_to_status_id))
-    out.push(",\"author\":{\"username\":${q(tweet.author.username)},\"name\":${q(tweet.author.name)}}")
-    out.push(opt_json_field("authorId", tweet.author_id))
+fn push_media_json(mut out: std.bytes.Bytes, m: bird.types.tweet.TweetMedia) {
+    out.push_str("{\"type\":")
+    bird.lib.twitter_client_base.push_json_string(mut out, media_type(m.kind))
+    out.push_str(",\"url\":")
+    bird.lib.twitter_client_base.push_json_string(mut out, m.url)
+    push_opt_json(mut out, "width", m.width)
+    push_opt_json(mut out, "height", m.height)
+    push_opt_str(mut out, "previewUrl", m.preview_url)
+    push_opt_str(mut out, "videoUrl", m.video_url)
+    push_opt_json(mut out, "durationMs", m.duration_ms)
+    out.push_byte('}')
+}
+
+fn push_article_json(mut out: std.bytes.Bytes, a: bird.types.tweet.Article) {
+    out.push_str("{\"title\":")
+    bird.lib.twitter_client_base.push_json_string(mut out, a.title)
+    push_opt_str(mut out, "previewText", a.preview_text)
+    out.push_byte('}')
+}
+
+fn push_tweet_json(mut out: std.bytes.Bytes, tweet: view bird.types.tweet.Tweet) {
+    out.push_str("{\"id\":")
+    match tweet.id_json {
+        .Some(v) => out.push_str(bird.lib.jsjson.stringify(v)),
+        .None => bird.lib.twitter_client_base.push_json_string(mut out, tweet.id),
+    }
+    out.push_str(",\"text\":")
+    bird.lib.twitter_client_base.push_json_string(mut out, tweet.text)
+    push_opt_str(mut out, "createdAt", tweet.created_at)
+    push_opt_json(mut out, "replyCount", tweet.reply_count)
+    push_opt_json(mut out, "retweetCount", tweet.retweet_count)
+    push_opt_json(mut out, "likeCount", tweet.like_count)
+    push_opt_str(mut out, "conversationId", tweet.conversation_id)
+    push_opt_str(mut out, "inReplyToStatusId", tweet.in_reply_to_status_id)
+    out.push_str(",\"author\":{\"username\":")
+    bird.lib.twitter_client_base.push_json_string(mut out, tweet.author.username)
+    out.push_str(",\"name\":")
+    bird.lib.twitter_client_base.push_json_string(mut out, tweet.author.name)
+    out.push_byte('}')
+    push_opt_json(mut out, "authorId", tweet.author_id)
     match tweet.quoted_tweet {
         .Some(qt) => {
             let qv: view bird.types.tweet.Tweet = std.Box.view(qt)
-            out.push(",\"quotedTweet\":")
-            out.push(tweet_json(qv))
+            out.push_str(",\"quotedTweet\":")
+            push_tweet_json(mut out, qv)
         },
         .None => (),
     }
     if tweet.media.len() > 0 {
-        out.push(",\"media\":[")
+        out.push_str(",\"media\":[")
         for i in 0..tweet.media.len() {
             if i > 0 {
-                out.push(",")
+                out.push_byte(',')
             }
-            out.push(media_json(tweet.media[i]))
+            push_media_json(mut out, tweet.media[i])
         }
-        out.push("]")
+        out.push_byte(']')
     }
     match tweet.article {
         .Some(a) => {
-            out.push(",\"article\":")
-            out.push(article_json(a))
+            out.push_str(",\"article\":")
+            push_article_json(mut out, a)
         },
         .None => (),
     }
     match tweet.raw {
         .Some(raw) => {
-            out.push(",\"_raw\":")
-            out.push(bird.lib.jsjson.stringify(raw))
+            out.push_str(",\"_raw\":")
+            out.push_str(bird.lib.jsjson.stringify(raw))
         },
         .None => (),
     }
-    out.push("}")
-    out
+    out.push_byte('}')
+}
+
+/// Field order follows the object literal in the reference's `mapTweetResult`.
+pub fn tweet_json(tweet: bird.types.tweet.Tweet) -> str {
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(256)
+    push_tweet_json(mut out, tweet)
+    std.bytes.Bytes.into_str(move out) ?? ""
 }
 
 fn thread_position_str(pos: bird.types.tweet.ThreadPosition) -> str {

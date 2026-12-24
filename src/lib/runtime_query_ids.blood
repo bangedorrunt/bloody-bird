@@ -562,6 +562,27 @@ priv fn store_clear_memory(state: QueryIdStoreState) -> QueryIdStoreState {
 // Bundle URL and operation extraction (pure scanners mirroring the TS regexes)
 // ---------------------------------------------------------------------------
 
+fn find_from(s: str, needle: str, from: u64) -> Option<u64> {
+    let b: [u8] = s
+    let nb: [u8] = needle
+    let n: u64 = nb.len()
+    if n == 0 {
+        return .Some(from)
+    }
+    if from >= b.len() || n > b.len() - from {
+        return .None
+    }
+    let first: u8 = nb[0]
+    let i: u64 = from
+    while i + n <= b.len() {
+        if b[i] == first && std.text.matches_at(s, i, needle) {
+            return .Some(i)
+        }
+        i += 1
+    }
+    .None
+}
+
 fn is_js_space(b: u8) -> bool {
     b == ' ' || b == '\t' || b == '\n' || b == '\r' || b == 0x0bu8 || b == 0x0cu8
 }
@@ -582,17 +603,28 @@ fn is_bundle_char(b: u8) -> bool {
 /// Mirrors `BUNDLE_URL_REGEX`: finds `https://abs.twimg.com/responsive-web/client-web(-legacy)?/<name>.js`.
 pub fn extract_bundle_urls(html: str) -> Vec<str> {
     let out: Vec<str> = []
-    let seen: Map<str, bool> = Map.new()
     let b: [u8] = html
     let prefix: str = "https://abs.twimg.com/responsive-web/client-web"
+    let plen: u64 = prefix.len()
     let at: u64 = 0
-    while at < b.len() {
-        let found: u64 = try {
-            html.find_from(prefix, at)?
-        } catch {
-            NotFound { .. } => break,
+    while at + plen <= b.len() {
+        let found: Option<u64> = {
+            let hit: Option<u64> = .None
+            let i: u64 = at
+            while i + plen <= b.len() {
+                if b[i] == 'h' && std.text.matches_at(html, i, prefix) {
+                    hit = .Some(i)
+                    break
+                }
+                i += 1
+            }
+            hit
         }
-        let p: u64 = found + prefix.len()
+        let found_at: u64 = match found {
+            .Some(v) => v,
+            .None => break,
+        }
+        let p: u64 = found_at + plen
         if p + 7 <= b.len() && b[p] == '-' && b[p + 1] == 'l' && b[p + 2] == 'e' && b[p + 3] == 'g' && b[p + 4] == 'a' && b[p + 5] == 'c' && b[p + 6] == 'y' {
             p += 7
         }
@@ -617,9 +649,15 @@ pub fn extract_bundle_urls(html: str) -> Vec<str> {
                 }
                 match last_js {
                     .Some(j) => {
-                        let url: str = html[found..j + 3].clone()
-                        if !seen.contains(url) {
-                            seen.insert(url.clone(), true)
+                        let url: str = html[found_at..j + 3].clone()
+                        let dup: bool = false
+                        for k in 0..out.len() {
+                            if out[k] == url {
+                                dup = true
+                                break
+                            }
+                        }
+                        if !dup {
                             out.push(url)
                         }
                         at = j + 3
@@ -629,7 +667,7 @@ pub fn extract_bundle_urls(html: str) -> Vec<str> {
                 }
             }
         }
-        at = found + 1
+        at = found_at + 1
     }
     out
 }
@@ -722,10 +760,9 @@ fn scan_pattern1(s: str, bundle_label: str, targets: Map<str, bool>, mut d: Map<
     let prefix: str = "e.exports={"
     let at: u64 = 0
     while at < b.len() && d.len() < targets.len() {
-        let found: u64 = try {
-            s.find_from(prefix, at)?
-        } catch {
-            NotFound { .. } => break,
+        let found: u64 = match find_from(s, prefix, at) {
+            .Some(v) => v,
+            .None => break,
         }
         let p: u64 = found + prefix.len()
         match match_key_value(s, p, "queryId", false) {
@@ -754,10 +791,9 @@ fn scan_pattern2(s: str, bundle_label: str, targets: Map<str, bool>, mut d: Map<
     let prefix: str = "e.exports={"
     let at: u64 = 0
     while at < b.len() && d.len() < targets.len() {
-        let found: u64 = try {
-            s.find_from(prefix, at)?
-        } catch {
-            NotFound { .. } => break,
+        let found: u64 = match find_from(s, prefix, at) {
+            .Some(v) => v,
+            .None => break,
         }
         let p: u64 = found + prefix.len()
         match match_key_value(s, p, "operationName", false) {
@@ -790,10 +826,9 @@ fn find_key_value_within(
     let b: [u8] = s
     let at: u64 = from
     while at <= limit && at < b.len() {
-        let found: u64 = try {
-            s.find_from(key, at)?
-        } catch {
-            NotFound { .. } => return .None,
+        let found: u64 = match find_from(s, key, at) {
+            .Some(v) => v,
+            .None => return .None,
         }
         if found > limit {
             return .None
@@ -810,10 +845,9 @@ fn scan_pattern3(s: str, bundle_label: str, targets: Map<str, bool>, mut d: Map<
     let b: [u8] = s
     let at: u64 = 0
     while at < b.len() && d.len() < targets.len() {
-        let found: u64 = try {
-            s.find_from("operationName", at)?
-        } catch {
-            NotFound { .. } => break,
+        let found: u64 = match find_from(s, "operationName", at) {
+            .Some(v) => v,
+            .None => break,
         }
         match match_key_value(s, found, "operationName", true) {
             .Some((op, after_op)) => {
@@ -837,10 +871,9 @@ fn scan_pattern4(s: str, bundle_label: str, targets: Map<str, bool>, mut d: Map<
     let b: [u8] = s
     let at: u64 = 0
     while at < b.len() && d.len() < targets.len() {
-        let found: u64 = try {
-            s.find_from("queryId", at)?
-        } catch {
-            NotFound { .. } => break,
+        let found: u64 = match find_from(s, "queryId", at) {
+            .Some(v) => v,
+            .None => break,
         }
         match match_key_value(s, found, "queryId", true) {
             .Some((qid, after_qid)) => {
@@ -963,7 +996,7 @@ fn fetch_and_extract(
             let label: str = bundle_label(url.clone())
             match fetch_text(url) {
                 .Ok(js) => {
-                    discovered = extract_operations(js, label, targets.clone(), discovered)
+                    discovered = extract_operations(js, label, targets, discovered)
                 },
                 .Err(_) => (),
             }

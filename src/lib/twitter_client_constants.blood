@@ -7,7 +7,24 @@ pub const TWITTER_MEDIA_METADATA_URL: str = "https://x.com/i/api/1.1/media/metad
 pub const TWITTER_STATUS_UPDATE_URL: str = "https://x.com/i/api/1.1/statuses/update.json"
 
 fn find_from(html: str, needle: str, from: u64) -> Option<u64> {
-    std.text.find_sub_in(html, from, html.len(), needle)
+    let b: [u8] = html
+    let nb: [u8] = needle
+    let n: u64 = nb.len()
+    if n == 0 {
+        return .Some(from)
+    }
+    if from >= b.len() || n > b.len() - from {
+        return .None
+    }
+    let first: u8 = nb[0]
+    let i: u64 = from
+    while i + n <= b.len() {
+        if b[i] == first && std.text.matches_at(html, i, needle) {
+            return .Some(i)
+        }
+        i += 1
+    }
+    .None
 }
 
 fn utf8_len_at(b: [u8], i: u64) -> u64 {
@@ -138,10 +155,38 @@ pub fn extract_name_raw(html: str) -> Option<str> {
     .None
 }
 
+fn replace_escaped_quote(raw: str) -> str {
+    let b: [u8] = raw
+    let has: bool = false
+    let i: u64 = 0
+    while i + 1 < b.len() {
+        if b[i] == '\\' && b[i + 1] == '"' {
+            has = true
+            break
+        }
+        i += 1
+    }
+    if !has {
+        return raw.clone()
+    }
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(b.len())
+    let j: u64 = 0
+    while j < b.len() {
+        if j + 1 < b.len() && b[j] == '\\' && b[j + 1] == '"' {
+            out.push_byte('"')
+            j += 2
+        } else {
+            out.push_byte(b[j])
+            j += 1
+        }
+    }
+    std.bytes.Bytes.into_str(move out) ?? ""
+}
+
 /// Mirrors `nameMatch?.[1]?.replace(/\\"/g, '"')`.
 pub fn extract_settings_name(html: str) -> Option<str> {
     match extract_name_raw(html) {
-        .Some(raw) => .Some(raw.replace("\\\"", "\"")),
+        .Some(raw) => .Some(replace_escaped_quote(raw)),
         .None => .None,
     }
 }
@@ -285,22 +330,22 @@ pub fn query_ids() -> Map<str, str> {
 pub fn query_id(operation: str) -> Option<str> {
     match bird.data.query_ids.query_id(operation) {
         .Some(id) => .Some(id),
-        .None => {
-            for i in 0..FALLBACK_IDS.len() {
-                if FALLBACK_IDS[i].0 == operation {
-                    return .Some(FALLBACK_IDS[i].1.clone())
-                }
-            }
-            query_ids().get_cloned(operation)
+        .None => match operation {
+            "DeleteRetweet" => .Some("iQtK4dl5hBmXewYZuEOKVw"),
+            "UnfavoriteTweet" => .Some("ZYKSe-w7KEslx3JhSIk5LA"),
+            "CreateBookmark" => .Some("aoDbu3RHznuiSkQ9aNM67Q"),
+            "UserArticlesTweets" => .Some("8zBy9h4L90aDL02RsBcCFg"),
+            "UserTweets" => .Some("Wms1GvIiHXAPBaCr9KblaA"),
+            "ListOwnerships" => .Some("wQcOSjSQ8NtgxIwvYl1lMg"),
+            "ListMemberships" => .Some("BlEXXdARdSeL_0KyKHHvvg"),
+            "ListLatestTweetsTimeline" => .Some("2TemLyqrMpTeAmysdbnVqw"),
+            "ListByRestId" => .Some("wXzyA5vM_aVkBL9G8Vp3kw"),
+            "HomeTimeline" => .Some("edseUwk9sP5Phz__9TIRnA"),
+            "HomeLatestTimeline" => .Some("iOEZpOdfekFsxSlPQCQtPg"),
+            _ => query_ids().get_cloned(operation),
         },
     }
 }
 
 /// Mirrors `TARGET_QUERY_ID_OPERATIONS`: keys of `FALLBACK_QUERY_IDS` in source order.
-pub fn target_query_id_operations() -> Vec<str> {
-    let out: Vec<str> = []
-    for i in 0..FALLBACK_IDS.len() {
-        out.push(FALLBACK_IDS[i].0.clone())
-    }
-    out
-}
+pub const TARGET_QUERY_ID_OPERATIONS: [str; 29] = ["CreateTweet", "CreateRetweet", "DeleteRetweet", "CreateFriendship", "DestroyFriendship", "FavoriteTweet", "UnfavoriteTweet", "CreateBookmark", "DeleteBookmark", "TweetDetail", "SearchTimeline", "UserArticlesTweets", "UserTweets", "Bookmarks", "Following", "Followers", "Likes", "BookmarkFolderTimeline", "ListOwnerships", "ListMemberships", "ListLatestTweetsTimeline", "ListByRestId", "HomeTimeline", "HomeLatestTimeline", "ExploreSidebar", "ExplorePage", "GenericTimelineById", "TrendHistory", "AboutAccountQuery"]

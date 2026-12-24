@@ -3,7 +3,7 @@ namespace bird.lib.jsnum
 /// Mimics JavaScript `Number.parseInt(raw, 10)`: skips leading whitespace, accepts an
 /// optional sign, consumes ASCII digits, and stops at the first non-digit. Returns None
 /// when no digit is present (NaN). Values beyond i64 saturate to preserve sign.
-pub fn parse_int_prefix(raw: str) -> Option<i64> {
+pub fn parse_int_prefix(raw: view str) -> Option<i64> {
     let i: u64 = 0
     while i < raw.len() && bird.lib.ascii.is_space(raw.byte(i)) {
         i += 1

@@ -506,6 +506,32 @@ pub fn number_json(v: f64) -> str {
 
 /// Mirrors `JSON.stringify` for a single JSON number literal.
 pub fn stringify_number_text(text: str) -> str {
+    let b: [u8] = text
+    if b.len() > 0 && b.len() <= 15 {
+        let i: u64 = 0
+        let neg: bool = false
+        if b[0] == '-' {
+            neg = true
+            i = 1
+        }
+        let ok: bool = i < b.len()
+        if ok && b[i] == '0' && b.len() > i + 1 {
+            ok = false
+        }
+        let j: u64 = i
+        let nonzero: bool = false
+        while ok && j < b.len() {
+            if b[j] < '0' || b[j] > '9' {
+                ok = false
+            } else if b[j] != '0' {
+                nonzero = true
+            }
+            j += 1
+        }
+        if ok && !(neg && !nonzero) {
+            return text.clone()
+        }
+    }
     let v: f64 = try {
         std.num.parse_f64(text)?
     } catch {
@@ -554,12 +580,17 @@ pub fn encode_string(s: str) -> str {
 
 /// Mirrors JS `String(value)` for JSON scalars (used for display and URL interpolation).
 pub fn js_string(v: std.json.Value) -> str {
+    js_string_view(v)
+}
+
+/// Mirrors JS `String(value)` for JSON scalars, reading through a view.
+pub fn js_string_view(v: view std.json.Value) -> str {
     match v {
         std.json.Value.Null => "null",
         std.json.Value.Bool { value } => if value { "true" } else { "false" },
         std.json.Value.Number { value } => {
             let f: f64 = try {
-                std.num.parse_f64(value.text.clone())?
+                std.num.parse_f64(value.text)?
             } catch {
                 std.Malformed { .. } => return "NaN",
             }
@@ -572,7 +603,7 @@ pub fn js_string(v: std.json.Value) -> str {
             for i in 0..xs.len() {
                 match xs[i] {
                     std.json.Value.Null => parts.push(""),
-                    _ => parts.push(js_string(xs[i].clone())),
+                    _ => parts.push(js_string_view(xs[i])),
                 }
             }
             std.text.join(parts, ",")
@@ -583,12 +614,17 @@ pub fn js_string(v: std.json.Value) -> str {
 
 /// Mirrors JS truthiness (`if (value)`).
 pub fn js_truthy(v: std.json.Value) -> bool {
+    js_truthy_view(v)
+}
+
+/// Mirrors JS truthiness (`if (value)`), reading through a view.
+pub fn js_truthy_view(v: view std.json.Value) -> bool {
     match v {
         std.json.Value.Null => false,
         std.json.Value.Bool { value } => value,
         std.json.Value.Number { value } => {
             let f: f64 = try {
-                std.num.parse_f64(value.text.clone())?
+                std.num.parse_f64(value.text)?
             } catch {
                 std.Malformed { .. } => return false,
             }
