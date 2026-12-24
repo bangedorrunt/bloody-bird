@@ -1067,11 +1067,64 @@ fn cell_is_blob(rows: bsqlite.RowSet, row: u64, col: u64) -> bool {
     }
 }
 
-fn query_rows(mut db: bsqlite.Database, sql: str) -> Result<bsqlite.RowSet, str> needs { std.sys.Fs } {
+fn query_rows(mut db: bsqlite.Database, sql: str) -> Result<bsqlite.RowSet, bsqlite.Error> needs { std.sys.Fs } {
     try {
         .Ok(bsqlite.Database.query(mut db, sql)?)
     } catch {
-        e => .Err(bsqlite.error_text(e)),
+        e => .Err(e),
+    }
+}
+
+/// Maps a bsqlite open failure to node:sqlite's message text.
+fn node_sqlite_open_error(e: bsqlite.Error) -> str {
+    match e {
+        bsqlite.Error.Truncated | bsqlite.Error.Corrupt | bsqlite.Error.InvalidHeader => "file is not a database",
+        _ => bsqlite.error_text(e),
+    }
+}
+
+/// Maps a bsqlite query failure to node:sqlite's message text (`no such table: ...`,
+/// `no such column: ...`, `file is not a database`).
+fn node_sqlite_query_error(mut db: bsqlite.Database, e: bsqlite.Error, table: str, columns: Vec<str>) -> str needs { std.sys.Fs } {
+    match e {
+        bsqlite.Error.Truncated | bsqlite.Error.Corrupt | bsqlite.Error.InvalidHeader => "file is not a database",
+        bsqlite.Error.NotFound => {
+            let has_table: bool = try {
+                let rows = bsqlite.Database.query(mut db, "SELECT name FROM sqlite_master WHERE type='table' AND name='${table}'")?
+                rows.len() > 0
+            } catch {
+                _ => false,
+            }
+            if !has_table {
+                return "no such table: ${table}"
+            }
+            let present: Vec<str> = try {
+                let rows = bsqlite.Database.query(mut db, "PRAGMA table_info(${table})")?
+                let names: Vec<str> = []
+                for r in 0..rows.len() {
+                    match cell_str(rows, r, 1) {
+                        .Some(n) => names.push(n),
+                        .None => (),
+                    }
+                }
+                names
+            } catch {
+                _ => [],
+            }
+            for i in 0..columns.len() {
+                let found: bool = false
+                for j in 0..present.len() {
+                    if std.text.eq_ignore_ascii_case(present[j].clone(), columns[i].clone()) {
+                        found = true
+                    }
+                }
+                if !found {
+                    return "no such column: ${columns[i]}"
+                }
+            }
+            "no such table: ${table}"
+        },
+        _ => bsqlite.error_text(e),
     }
 }
 
@@ -1095,7 +1148,7 @@ fn query_chrome_db(path: str) -> ChromeDbRead needs { std.sys.Fs } {
         e => return ChromeDbRead {
             meta_version: 0,
             rows: [],
-            error: .Some("bsqlite failed reading Chrome cookies (requires modern Chromium, e.g. Chrome >= 100): ${bsqlite.error_text(e)}"),
+            error: .Some("node:sqlite failed reading Chrome cookies (requires modern Chromium, e.g. Chrome >= 100): ${node_sqlite_open_error(e)}"),
         },
     }
     defer bsqlite.Database.close(move db)
@@ -1137,7 +1190,7 @@ fn query_chrome_db(path: str) -> ChromeDbRead needs { std.sys.Fs } {
         .Err(e) => ChromeDbRead {
             meta_version,
             rows: [],
-            error: .Some("bsqlite failed reading Chrome cookies (requires modern Chromium, e.g. Chrome >= 100): ${e}"),
+            error: .Some("node:sqlite failed reading Chrome cookies (requires modern Chromium, e.g. Chrome >= 100): ${node_sqlite_query_error(mut db, e, "cookies", ["name", "value", "host_key", "path", "expires_utc", "samesite", "encrypted_value", "is_secure", "is_httponly"])}"),
         },
     }
 }
@@ -1161,7 +1214,7 @@ fn query_firefox_db(path: str, now_s: i64) -> FirefoxDbRead needs { std.sys.Fs }
     } catch {
         e => return FirefoxDbRead {
             rows: [],
-            error: .Some("bsqlite failed reading Firefox cookies: ${bsqlite.error_text(e)}"),
+            error: .Some("node:sqlite failed reading Firefox cookies: ${node_sqlite_open_error(e)}"),
         },
     }
     defer bsqlite.Database.close(move db)
@@ -1183,7 +1236,7 @@ fn query_firefox_db(path: str, now_s: i64) -> FirefoxDbRead needs { std.sys.Fs }
         },
         .Err(e) => FirefoxDbRead {
             rows: [],
-            error: .Some("bsqlite failed reading Firefox cookies: ${e}"),
+            error: .Some("node:sqlite failed reading Firefox cookies: ${node_sqlite_query_error(mut db, e, "moz_cookies", ["name", "value", "host", "path", "expiry", "isSecure", "isHttpOnly", "sameSite"])}"),
         },
     }
 }
@@ -1461,9 +1514,9 @@ fn read_file(path: str) -> Result<Vec<u8>, str> needs { std.sys.Fs } {
 fn copy_cookie_db(path: str, dir: str, name: str) -> Result<str, str> needs { std.sys.Fs } {
     let copy: str = std.path.join(dir, name)
     try {
-        let _ = std.sys.Fs.copy_file(path, copy.clone())?
+        let _ = std.sys.Fs.copy_file(path.clone(), copy.clone())?
     } catch {
-        e => return .Err("${e}"),
+        e => return .Err(bird.lib.nodefs.copy_error_message(e, path.clone(), copy.clone())),
     }
     for suffix in ["-wal", "-shm"] {
         let sidecar: str = "${path}${suffix}"

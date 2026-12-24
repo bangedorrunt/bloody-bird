@@ -41,7 +41,13 @@ pub fn write_error_message(e: std.sys.IoError, path: str) -> str {
 /// Mirrors Node's `copyFileSync` error message (`<src> -> <dst>`).
 pub fn copy_error_message(e: std.sys.IoError, src: str, dst: str) -> str {
     match e.kind {
-        std.sys.IoKind.IsDir => "EISDIR: illegal operation on a directory, copyfile '${src}' -> '${dst}'",
+        std.sys.IoKind.IsDir => {
+            if std.os.target() == .MacOs {
+                "ENOTSUP: operation not supported on socket, copyfile '${src}' -> '${dst}'"
+            } else {
+                "EISDIR: illegal operation on a directory, copyfile '${src}' -> '${dst}'"
+            }
+        },
         std.sys.IoKind.Other { code } => {
             if code == 45i32 || code == 95i32 {
                 "ENOTSUP: operation not supported on socket, copyfile '${src}' -> '${dst}'"

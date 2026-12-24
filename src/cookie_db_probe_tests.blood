@@ -1,27 +1,125 @@
 namespace bird.cookie_db_probe_tests
 
-test "probe: corrupt cookie DB error text and config profile precedence" {
+// m11: Chrome/Firefox cookie DB error text matches node:sqlite and Node copyFileSync errors.
+// m6: config profile defaults injected into commander options take precedence like the reference.
+
+test "cookie db: corrupt files report node:sqlite file is not a database" {
     provide { std.sys.SystemFs, std.sys.SystemEnv } {
-        let t = std.r#test.TempDir.with_prefix("probe-cookie-db")?
+        let t = std.r#test.TempDir.with_prefix("cookie-db-corrupt")?
         defer t.close_quiet()
         let dir: str = t.path()
         let bad: str = std.path.join(dir, "cookies.sqlite")
         let _ = std.sys.Fs.write(bad.clone(), std.bytes.of_str("this is not a sqlite database"))?
         let chrome = bird.lib.cookies.read_chrome_db(bad.clone())
-        dbg("CHROME_ERR=${chrome.error.unwrap_or("<none>")}")
+        assert chrome.error == .Some("node:sqlite failed reading Chrome cookies (requires modern Chromium, e.g. Chrome >= 100): file is not a database")
         let ff = bird.lib.cookies.read_firefox_db(bad.clone(), 1_700_000_000)
-        dbg("FIREFOX_ERR=${ff.error.unwrap_or("<none>")}")
-        let cfg = bird.lib.config.BirdConfig {
-            chrome_profile: .Some("A"),
-            chrome_profile_dir: .Some("B"),
-            firefox_profile: .Some("F"),
+        assert ff.error == .Some("node:sqlite failed reading Firefox cookies: file is not a database")
+    }
+}
+
+test "cookie db: empty and schema-mismatched files report no such table or column" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let t = std.r#test.TempDir.with_prefix("cookie-db-schema")?
+        defer t.close_quiet()
+        let dir: str = t.path()
+        let empty: str = std.path.join(dir, "empty.sqlite")
+        let _ = std.sys.Fs.write(empty.clone(), [])?
+        let chrome_empty = bird.lib.cookies.read_chrome_db(empty.clone())
+        assert chrome_empty.error == .Some("node:sqlite failed reading Chrome cookies (requires modern Chromium, e.g. Chrome >= 100): no such table: cookies")
+        let ff_empty = bird.lib.cookies.read_firefox_db(empty.clone(), 1_700_000_000)
+        assert ff_empty.error == .Some("node:sqlite failed reading Firefox cookies: no such table: moz_cookies")
+        let partial: str = std.path.join(dir, "partial.sqlite")
+        let db: bsqlite.Database = bsqlite.Database.open_writer(partial.clone(), std.path.join(dir, "scratch"))?
+        defer bsqlite.Database.close(move db)
+        let _ = bsqlite.Database.exec(mut db, "CREATE TABLE cookies (name TEXT)")?
+        let chrome_partial = bird.lib.cookies.read_chrome_db(partial.clone())
+        assert chrome_partial.error == .Some("node:sqlite failed reading Chrome cookies (requires modern Chromium, e.g. Chrome >= 100): no such column: value")
+        let ff_partial = bird.lib.cookies.read_firefox_db(partial.clone(), 1_700_000_000)
+        assert ff_partial.error == .Some("node:sqlite failed reading Firefox cookies: no such table: moz_cookies")
+    }
+}
+
+test "cookie db: copy failures use Node copyfile error text" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let t = std.r#test.TempDir.with_prefix("cookie-db-copy")?
+        defer t.close_quiet()
+        let dir: str = t.path()
+        let chrome_dir = bird.lib.cookies.read_chrome_db(dir.clone())
+        let expected_dir_code: str = if std.os.target() == .MacOs {
+            "ENOTSUP: operation not supported on socket"
+        } else {
+            "EISDIR: illegal operation on a directory"
         }
-        let opts = bird.lib.config.CredentialsOptions {
-            chrome_profile: .Some("C"),
+        match chrome_dir.error {
+            .Some(msg) => {
+                                assert msg.starts_with("Failed to copy Chrome cookie DB: ${expected_dir_code}, copyfile '${dir}' -> '")
+                assert msg.ends_with("/Cookies'")
+            },
+            .None => assert false,
         }
-        match bird.lib.config.resolve_credential_options(opts, cfg, Map.new()) {
-            .Ok(resolved) => { let _ = dbg("RESOLVED_CHROME=${resolved.chrome_profile.unwrap_or("<none>")}") },
-            .Err(e) => { let _ = dbg("RESOLVED_ERR=${e}") },
+        let ff_dir = bird.lib.cookies.read_firefox_db(dir.clone(), 1_700_000_000)
+        match ff_dir.error {
+            .Some(msg) => {
+                assert msg.starts_with("Failed to copy Firefox cookie DB: ${expected_dir_code}, copyfile '${dir}' -> '")
+                assert msg.ends_with("/cookies.sqlite'")
+            },
+            .None => assert false,
         }
+        let missing: str = std.path.join(dir, "absent")
+        let chrome_missing = bird.lib.cookies.read_chrome_db(missing.clone())
+        match chrome_missing.error {
+            .Some(msg) => {
+                assert msg.starts_with("Failed to copy Chrome cookie DB: ENOENT: no such file or directory, copyfile '${missing}' -> '")
+                assert msg.ends_with("/Cookies'")
+            },
+            .None => assert false,
+        }
+        let ff_missing = bird.lib.cookies.read_firefox_db(missing.clone(), 1_700_000_000)
+        match ff_missing.error {
+            .Some(msg) => {
+                assert msg.starts_with("Failed to copy Firefox cookie DB: ENOENT: no such file or directory, copyfile '${missing}' -> '")
+                assert msg.ends_with("/cookies.sqlite'")
+            },
+            .None => assert false,
+        }
+    }
+}
+
+test "config: commander-injected profile defaults beat explicit --chrome-profile" {
+    let cfg = bird.lib.config.BirdConfig {
+        chrome_profile: .Some("A"),
+        chrome_profile_dir: .Some("B"),
+        firefox_profile: .Some("F"),
+    }
+    let defaults: bird.cli.program.GlobalDefaults = bird.cli.program.global_defaults_from_config(cfg.clone())
+    let parsed = match bird.cli.program.parse_args_with_defaults(["read", "123", "--chrome-profile", "C"], defaults) {
+        .Ok(p) => p,
+        .Err(_) => return,
+    }
+    let opts: bird.lib.config.CredentialsOptions = bird.cli.shared.credentials_options_from_parsed(parsed)
+    match bird.lib.config.resolve_credential_options(opts, cfg.clone(), Map.new()) {
+        .Ok(resolved) => assert resolved.chrome_profile == .Some("B"),
+        .Err(_) => assert false,
+    }
+    let defaults2: bird.cli.program.GlobalDefaults = bird.cli.program.global_defaults_from_config(cfg.clone())
+    let parsed2 = match bird.cli.program.parse_args_with_defaults(["read", "123", "--chrome-profile-dir", "D"], defaults2) {
+        .Ok(p) => p,
+        .Err(_) => return,
+    }
+    let opts2: bird.lib.config.CredentialsOptions = bird.cli.shared.credentials_options_from_parsed(parsed2)
+    match bird.lib.config.resolve_credential_options(opts2, cfg.clone(), Map.new()) {
+        .Ok(resolved) => assert resolved.chrome_profile == .Some("D"),
+        .Err(_) => assert false,
+    }
+    let only_profile = bird.lib.config.BirdConfig { chrome_profile: .Some("A") }
+    let defaults3: bird.cli.program.GlobalDefaults = bird.cli.program.global_defaults_from_config(only_profile.clone())
+    let parsed3 = match bird.cli.program.parse_args_with_defaults(["read", "123"], defaults3) {
+        .Ok(p) => p,
+        .Err(_) => return,
+    }
+    let opts3: bird.lib.config.CredentialsOptions = bird.cli.shared.credentials_options_from_parsed(parsed3)
+    match bird.lib.config.resolve_credential_options(opts3, only_profile, Map.new()) {
+        .Ok(resolved) => assert resolved.chrome_profile == .Some("A"),
+        .Err(_) => assert false,
     }
 }
