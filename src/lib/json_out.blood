@@ -28,6 +28,20 @@ fn opt_u64_field(name: str, value: Option<u64>) -> str {
     }
 }
 
+fn opt_json_field(name: str, value: Option<std.json.Value>) -> str {
+    match value {
+        .Some(v) => ",\"${name}\":${bird.lib.jsjson.stringify(v)}",
+        .None => "",
+    }
+}
+
+fn id_json_value(text: str, raw: Option<std.json.Value>) -> str {
+    match raw {
+        .Some(v) => bird.lib.jsjson.stringify(v),
+        .None => q(text),
+    }
+}
+
 fn opt_bool_field(name: str, value: Option<bool>) -> str {
     match value {
         .Some(v) => {
@@ -47,11 +61,11 @@ fn media_type(kind: bird.types.tweet.MediaKind) -> str {
 
 fn media_json(m: bird.types.tweet.TweetMedia) -> str {
     let out: str = "{\"type\":${q(media_type(m.kind))},\"url\":${q(m.url)}"
-    out.push(opt_u64_field("width", m.width))
-    out.push(opt_u64_field("height", m.height))
+    out.push(opt_json_field("width", m.width))
+    out.push(opt_json_field("height", m.height))
     out.push(opt_str_field("previewUrl", m.preview_url))
     out.push(opt_str_field("videoUrl", m.video_url))
-    out.push(opt_u64_field("durationMs", m.duration_ms))
+    out.push(opt_json_field("durationMs", m.duration_ms))
     out.push("}")
     out
 }
@@ -65,15 +79,15 @@ fn article_json(a: bird.types.tweet.Article) -> str {
 
 /// Field order follows the object literal in the reference's `mapTweetResult`.
 pub fn tweet_json(tweet: bird.types.tweet.Tweet) -> str {
-    let out: str = "{\"id\":${q(tweet.id)},\"text\":${q(tweet.text)}"
+    let out: str = "{\"id\":${id_json_value(tweet.id, tweet.id_json)},\"text\":${q(tweet.text)}"
     out.push(opt_str_field("createdAt", tweet.created_at))
-    out.push(opt_u64_field("replyCount", tweet.reply_count))
-    out.push(opt_u64_field("retweetCount", tweet.retweet_count))
-    out.push(opt_u64_field("likeCount", tweet.like_count))
+    out.push(opt_json_field("replyCount", tweet.reply_count))
+    out.push(opt_json_field("retweetCount", tweet.retweet_count))
+    out.push(opt_json_field("likeCount", tweet.like_count))
     out.push(opt_str_field("conversationId", tweet.conversation_id))
     out.push(opt_str_field("inReplyToStatusId", tweet.in_reply_to_status_id))
     out.push(",\"author\":{\"username\":${q(tweet.author.username)},\"name\":${q(tweet.author.name)}}")
-    out.push(opt_str_field("authorId", tweet.author_id))
+    out.push(opt_json_field("authorId", tweet.author_id))
     match tweet.quoted_tweet {
         .Some(qt) => {
             let qv: view bird.types.tweet.Tweet = std.Box.view(qt)
@@ -102,7 +116,7 @@ pub fn tweet_json(tweet: bird.types.tweet.Tweet) -> str {
     match tweet.raw {
         .Some(raw) => {
             out.push(",\"_raw\":")
-            out.push(std.json.Value.encode(raw))
+            out.push(bird.lib.jsjson.stringify(raw))
         },
         .None => (),
     }
@@ -178,10 +192,10 @@ pub fn tweet_outs_json(tweets: Vec<TweetOut>) -> str {
 }
 
 pub fn user_json(user: bird.lib.twitter_client_types.TwitterUser) -> str {
-    let out: str = "{\"id\":${q(user.id)},\"username\":${q(user.username)},\"name\":${q(user.name)}"
+    let out: str = "{\"id\":${id_json_value(user.id, user.id_json)},\"username\":${q(user.username)},\"name\":${q(user.name)}"
     out.push(opt_str_field("description", user.description))
-    out.push(opt_u64_field("followersCount", user.followers_count))
-    out.push(opt_u64_field("followingCount", user.following_count))
+    out.push(opt_json_field("followersCount", user.followers_count))
+    out.push(opt_json_field("followingCount", user.following_count))
     out.push(opt_bool_field("isBlueVerified", user.is_blue_verified))
     out.push(opt_str_field("profileImageUrl", user.profile_image_url))
     out.push(opt_str_field("createdAt", user.created_at))
@@ -202,10 +216,10 @@ pub fn users_json(users: Vec<bird.lib.twitter_client_types.TwitterUser>) -> str 
 }
 
 pub fn list_json(list: bird.lib.twitter_client_types.TwitterList) -> str {
-    let out: str = "{\"id\":${q(list.id)},\"name\":${q(list.name)}"
-    out.push(opt_str_field("description", list.description))
-    out.push(opt_u64_field("memberCount", list.member_count))
-    out.push(opt_u64_field("subscriberCount", list.subscriber_count))
+    let out: str = "{\"id\":${id_json_value(list.id, list.id_json)},\"name\":${q(list.name)}"
+    out.push(opt_json_field("description", list.description))
+    out.push(opt_json_field("memberCount", list.member_count))
+    out.push(opt_json_field("subscriberCount", list.subscriber_count))
     out.push(opt_bool_field("isPrivate", list.is_private))
     if list.created_at_is_number {
         let raw: str = list.created_at ?? ""
@@ -220,7 +234,7 @@ pub fn list_json(list: bird.lib.twitter_client_types.TwitterList) -> str {
     }
     match list.owner {
         .Some(owner) => {
-            out.push(",\"owner\":{\"id\":${q(owner.id)},\"username\":${q(owner.username)},\"name\":${q(owner.name)}}")
+            out.push(",\"owner\":{\"id\":${id_json_value(owner.id, owner.id_json)},\"username\":${q(owner.username)},\"name\":${q(owner.name)}}")
         },
         .None => (),
     }
@@ -288,16 +302,19 @@ pub fn about_profile_json(profile: bird.lib.twitter_client_types.AboutAccountPro
 }
 
 pub fn news_item_json(item: bird.lib.twitter_client_types.NewsItem) -> str {
-    let out: str = "{\"id\":${q(item.id)},\"headline\":${q(item.headline)}"
+    let out: str = "{\"id\":${id_json_value(item.id, item.id_json)},\"headline\":${q(item.headline)}"
     out.push(opt_str_field("category", item.category))
     out.push(opt_str_field("timeAgo", item.time_ago))
-    out.push(opt_u64_field("postCount", item.post_count))
-    out.push(opt_str_field("description", item.description))
-    out.push(opt_str_field("url", item.url))
+    match item.post_count {
+        .Some(n) => out.push(",\"postCount\":${bird.lib.jsjson.number_json(n)}"),
+        .None => (),
+    }
+    out.push(opt_json_field("description", item.description))
+    out.push(opt_json_field("url", item.url))
     match item.raw {
         .Some(raw) => {
             out.push(",\"_raw\":")
-            out.push(std.json.Value.encode(raw))
+            out.push(bird.lib.jsjson.stringify(raw))
         },
         .None => (),
     }

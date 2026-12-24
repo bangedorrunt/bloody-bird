@@ -743,22 +743,22 @@ fn extract_media_raw(raw: view std.json.Value) -> Vec<bird.types.tweet.TweetMedi
             continue
         }
         let kind: bird.types.tweet.MediaKind = match media_kind(type_name) { .Some(k) => k, .None => continue }
-        let mut_width: Option<u64> = .None
-        let mut_height: Option<u64> = .None
+        let mut_width: Option<std.json.Value> = .None
+        let mut_height: Option<std.json.Value> = .None
         let mut_preview: Option<str> = .None
         match std.json.Value.get_view(item, "sizes") {
             .Some(sizes) => {
                 match std.json.Value.get_view(sizes, "large") {
                     .Some(large) => {
                         if truthy(large) {
-                            mut_width = field_u64(large, "w")
-                            mut_height = field_u64(large, "h")
+                            mut_width = field(large, "w")
+                            mut_height = field(large, "h")
                         } else {
                             match std.json.Value.get_view(sizes, "medium") {
                                 .Some(medium) => {
                                     if truthy(medium) {
-                                        mut_width = field_u64(medium, "w")
-                                        mut_height = field_u64(medium, "h")
+                                        mut_width = field(medium, "w")
+                                        mut_height = field(medium, "h")
                                     }
                                 },
                                 .None => (),
@@ -768,8 +768,8 @@ fn extract_media_raw(raw: view std.json.Value) -> Vec<bird.types.tweet.TweetMedi
                     .None => match std.json.Value.get_view(sizes, "medium") {
                         .Some(medium) => {
                             if truthy(medium) {
-                                mut_width = field_u64(medium, "w")
-                                mut_height = field_u64(medium, "h")
+                                mut_width = field(medium, "w")
+                                mut_height = field(medium, "h")
                             }
                         },
                         .None => (),
@@ -787,7 +787,7 @@ fn extract_media_raw(raw: view std.json.Value) -> Vec<bird.types.tweet.TweetMedi
             .None => (),
         }
         let mut_video_url: Option<str> = .None
-        let mut_duration: Option<u64> = .None
+        let mut_duration: Option<std.json.Value> = .None
         let is_video: bool = kind == bird.types.tweet.MediaKind.Video || kind == bird.types.tweet.MediaKind.AnimatedGif
         if is_video {
             match std.json.Value.get_view(item, "video_info") {
@@ -834,10 +834,10 @@ fn extract_media_raw(raw: view std.json.Value) -> Vec<bird.types.tweet.TweetMedi
                                     } else if mp4_variants.len() > 0 {
                                         mut_video_url = .Some(mp4_variants[0].1.clone())
                                     }
-                                    match field_f64(video_info, "duration_millis") {
+                                    match field(video_info, "duration_millis") {
                                         .Some(d) => {
-                                            if d >= 0.0 {
-                                                mut_duration = .Some(d.to_u64())
+                                            if d is std.json.Value.Number { .. } {
+                                                mut_duration = .Some(d)
                                             }
                                         },
                                         .None => (),
@@ -896,25 +896,39 @@ fn map_tweet_result_raw(
     raw: view std.json.Value,
     options: bird.lib.twitter_client_types.MapTweetOptions,
 ) -> Option<bird.types.tweet.Tweet> {
-    let username: Option<str> = match nested_str(raw, ["core", "user_results", "result", "legacy", "screen_name"]) {
-        .Some(v) => .Some(v),
-        .None => nested_str(raw, ["core", "user_results", "result", "core", "screen_name"]),
-    }
-    let name_opt: Option<str> = match nested_str(raw, ["core", "user_results", "result", "legacy", "name"]) {
-        .Some(v) => .Some(v),
-        .None => nested_str(raw, ["core", "user_results", "result", "core", "name"]),
-    }
-    let rest_id: str = match field_str(raw, "rest_id") {
+    let username_val: Option<std.json.Value> = match nested_value(raw, ["core", "user_results", "result", "legacy", "screen_name"]) {
         .Some(v) => {
-            if v.len() == 0 { return .None }
+            if v is std.json.Value.Null {
+                nested_value(raw, ["core", "user_results", "result", "core", "screen_name"])
+            } else {
+                .Some(v)
+            }
+        },
+        .None => nested_value(raw, ["core", "user_results", "result", "core", "screen_name"]),
+    }
+    let name_val: Option<std.json.Value> = match nested_value(raw, ["core", "user_results", "result", "legacy", "name"]) {
+        .Some(v) => {
+            if v is std.json.Value.Null {
+                nested_value(raw, ["core", "user_results", "result", "core", "name"])
+            } else {
+                .Some(v)
+            }
+        },
+        .None => nested_value(raw, ["core", "user_results", "result", "core", "name"]),
+    }
+    let rest_id_val: std.json.Value = match field(raw, "rest_id") {
+        .Some(v) => {
+            if !bird.lib.jsjson.js_truthy(v.clone()) { return .None }
             v
         },
         .None => return .None,
     }
-    let username_str: str = match username {
+    let rest_id: str = bird.lib.jsjson.js_string(rest_id_val.clone())
+    let rest_id_json: Option<std.json.Value> = if rest_id_val is std.json.Value.Str { .. } { .None } else { .Some(rest_id_val) }
+    let username_str: str = match username_val {
         .Some(v) => {
-            if v.len() == 0 { return .None }
-            v
+            if !bird.lib.jsjson.js_truthy(v.clone()) { return .None }
+            bird.lib.jsjson.js_string(v)
         },
         .None => return .None,
     }
@@ -943,22 +957,23 @@ fn map_tweet_result_raw(
     }
     let media: Vec<bird.types.tweet.TweetMedia> = extract_media_raw(raw)
     let article: Option<bird.types.tweet.Article> = extract_article_metadata_raw(raw)
-    let author_name: str = match name_opt {
+    let author_name: str = match name_val {
         .Some(n) => {
-            if n.len() > 0 { n } else { username_str.clone() }
+            if bird.lib.jsjson.js_truthy(n.clone()) { bird.lib.jsjson.js_string(n) } else { username_str.clone() }
         },
         .None => username_str.clone(),
     }
-    let user_id: Option<str> = nested_str(raw, ["core", "user_results", "result", "rest_id"])
+    let user_id: Option<std.json.Value> = nested_value(raw, ["core", "user_results", "result", "rest_id"])
     let tweet: bird.types.tweet.Tweet = bird.types.tweet.Tweet {
         id: rest_id,
+        id_json: rest_id_json,
         text,
         author: bird.types.tweet.Author { username: username_str, name: author_name },
         author_id: user_id,
         created_at: nested_str(raw, ["legacy", "created_at"]),
-        reply_count: nested_u64(raw, ["legacy", "reply_count"]),
-        retweet_count: nested_u64(raw, ["legacy", "retweet_count"]),
-        like_count: nested_u64(raw, ["legacy", "favorite_count"]),
+        reply_count: nested_value(raw, ["legacy", "reply_count"]),
+        retweet_count: nested_value(raw, ["legacy", "retweet_count"]),
+        like_count: nested_value(raw, ["legacy", "favorite_count"]),
         conversation_id: nested_str(raw, ["legacy", "conversation_id_str"]),
         in_reply_to_status_id: nested_str(raw, ["legacy", "in_reply_to_status_id_str"]),
         quoted_tweet: mut_quoted,
@@ -1042,9 +1057,9 @@ pub fn find_tweet_in_instructions_view(
 fn push_result(mut results: Vec<bird.lib.twitter_client_types.GraphqlTweetResult>, result: Option<view std.json.Value>) {
     match result {
         .Some(r) => {
-            match field_str(r, "rest_id") {
+            match field(r, "rest_id") {
                 .Some(id) => {
-                    if id.len() > 0 {
+                    if bird.lib.jsjson.js_truthy(id) {
                         results.push(bird.lib.twitter_client_types.GraphqlTweetResult { raw: r.to_owned() })
                     }
                 },
@@ -1216,35 +1231,54 @@ pub fn parse_users_from_instructions(instructions: Option<std.json.Value>) -> Ve
                     if field_str(user_result, "__typename") != .Some("User") {
                         continue
                     }
-                    let username: Option<str> = match nested_str(user_result, ["legacy", "screen_name"]) {
-                        .Some(v) => .Some(v),
-                        .None => nested_str(user_result, ["core", "screen_name"]),
-                    }
-                    let rest_id: Option<str> = field_str(user_result, "rest_id")
-                    let username_str: str = match username {
+                    let username_val: Option<std.json.Value> = match nested_value(user_result, ["legacy", "screen_name"]) {
                         .Some(v) => {
-                            if v.len() == 0 { continue }
-                            v
+                            if v is std.json.Value.Null {
+                                nested_value(user_result, ["core", "screen_name"])
+                            } else {
+                                .Some(v)
+                            }
+                        },
+                        .None => nested_value(user_result, ["core", "screen_name"]),
+                    }
+                    let rest_id_val: Option<std.json.Value> = field(user_result, "rest_id")
+                    let username_str: str = match username_val {
+                        .Some(v) => {
+                            if !bird.lib.jsjson.js_truthy(v.clone()) { continue }
+                            bird.lib.jsjson.js_string(v)
                         },
                         .None => continue,
                     }
-                    let rest_id_str: str = match rest_id {
+                    let rest_id_str: str = match rest_id_val.clone() {
                         .Some(v) => {
-                            if v.len() == 0 { continue }
-                            v
+                            if !bird.lib.jsjson.js_truthy(v.clone()) { continue }
+                            bird.lib.jsjson.js_string(v)
                         },
                         .None => continue,
                     }
-                    let name: str = match nested_str(user_result, ["legacy", "name"]) {
-                        .Some(v) => v,
-                        .None => match nested_str(user_result, ["core", "name"]) {
-                            .Some(v) => v,
-                            .None => username_str.clone(),
+                    let rest_id_json: Option<std.json.Value> = match rest_id_val {
+                        .Some(v) => if v is std.json.Value.Str { .. } { .None } else { .Some(v) },
+                        .None => .None,
+                    }
+                    let name_val: Option<std.json.Value> = match nested_value(user_result, ["legacy", "name"]) {
+                        .Some(v) => {
+                            if v is std.json.Value.Null {
+                                nested_value(user_result, ["core", "name"])
+                            } else {
+                                .Some(v)
+                            }
                         },
+                        .None => nested_value(user_result, ["core", "name"]),
+                    }
+                    let name: str = match name_val {
+                        .Some(v) => {
+                            if v is std.json.Value.Null { username_str.clone() } else { bird.lib.jsjson.js_string(v) }
+                        },
+                        .None => username_str.clone(),
                     }
                     let description: Option<str> = nested_str(user_result, ["legacy", "description"])
-                    let followers: Option<u64> = nested_u64(user_result, ["legacy", "followers_count"])
-                    let following: Option<u64> = nested_u64(user_result, ["legacy", "friends_count"])
+                    let followers: Option<std.json.Value> = nested_value(user_result, ["legacy", "followers_count"])
+                    let following: Option<std.json.Value> = nested_value(user_result, ["legacy", "friends_count"])
                     let is_blue: Option<bool> = field_bool(user_result, "is_blue_verified")
                     let profile_image: Option<str> = match nested_str(user_result, ["legacy", "profile_image_url_https"]) {
                         .Some(v) => .Some(v),
@@ -1256,6 +1290,7 @@ pub fn parse_users_from_instructions(instructions: Option<std.json.Value>) -> Ve
                     }
                     users.push(bird.lib.twitter_client_types.TwitterUser {
                         id: rest_id_str,
+                        id_json: rest_id_json,
                         username: username_str,
                         name,
                         description,

@@ -1,5 +1,13 @@
 namespace bird.cli.render
 
+fn jnum(n: u64) -> std.json.Value {
+    std.json.Value.from_u64(n)
+}
+
+fn jstr(s: str) -> std.json.Value {
+    std.json.Value.Str { value: s.clone() }
+}
+
 fn plain_ctx() -> bird.cli.shared.CliContext {
     let parsed = match bird.cli.program.parse_args(["read", "1", "--plain"]) {
         .Ok(p) => p,
@@ -99,7 +107,7 @@ test "render: print_users and print_lists" {
         username: "alice",
         name: "Alice",
         description: .Some("bio"),
-        followers_count: .Some(1234),
+        followers_count: .Some(jnum(1234)),
     }
     let sink = bird.cli.shared.CliSink {}
     print_users(mut sink, [user], ctx.clone())
@@ -111,8 +119,8 @@ test "render: print_users and print_lists" {
     let list = bird.lib.twitter_client_types.TwitterList {
         id: "99",
         name: "Tech",
-        description: .Some("desc"),
-        member_count: .Some(3),
+        description: .Some(jstr("desc")),
+        member_count: .Some(jnum(3)),
         is_private: .Some(true),
         owner: .Some(bird.lib.twitter_client_types.CurrentUser { id: "42", username: "owner", name: "Owner" }),
     }
@@ -138,9 +146,9 @@ test "render: print_news_items json, empty and tweet limit" {
         headline: "Headline",
         category: .Some("News"),
         time_ago: .Some("1 hour ago"),
-        post_count: .Some(1500),
-        description: .Some("desc"),
-        url: .Some("https://x.com/1"),
+        post_count: .Some(1500.0),
+        description: .Some(jstr("desc")),
+        url: .Some(jstr("https://x.com/1")),
         tweets: [
             bird.lib.test_support.tweet_by("1", "first related", "alice"),
             bird.lib.test_support.tweet_by("2", "second related", "bob"),

@@ -39,11 +39,11 @@ pub struct CommanderOutputOpts {
 }
 
 /// Mirrors `{ likeCount?, retweetCount?, replyCount? }` in `formatStatsLine`.
-@derive(Copy)
+@derive(Eq)
 pub struct TweetStats {
-    pub like_count: Option<u64> = .None
-    pub retweet_count: Option<u64> = .None
-    pub reply_count: Option<u64> = .None
+    pub like_count: Option<std.json.Value> = .None
+    pub retweet_count: Option<std.json.Value> = .None
+    pub reply_count: Option<std.json.Value> = .None
 }
 
 fn has_no_color_env(env: Map<str, str>) -> bool {
@@ -177,10 +177,23 @@ pub fn label_prefix(kind: LabelKind, cfg: OutputConfig) -> str {
 }
 
 /// Mirrors `formatStatsLine`.
+fn stats_value(v: Option<std.json.Value>) -> str {
+    match v {
+        .Some(x) => {
+            if x is std.json.Value.Null {
+                "0"
+            } else {
+                bird.lib.jsjson.js_string(x)
+            }
+        },
+        .None => "0",
+    }
+}
+
 pub fn format_stats_line(stats: TweetStats, cfg: OutputConfig) -> str {
-    let likes: u64 = stats.like_count ?? 0
-    let retweets: u64 = stats.retweet_count ?? 0
-    let replies: u64 = stats.reply_count ?? 0
+    let likes: str = stats_value(stats.like_count)
+    let retweets: str = stats_value(stats.retweet_count)
+    let replies: str = stats_value(stats.reply_count)
     if cfg.plain {
         return "likes: ${likes}  retweets: ${retweets}  replies: ${replies}"
     }

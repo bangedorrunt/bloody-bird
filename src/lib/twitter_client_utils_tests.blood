@@ -1,5 +1,13 @@
 namespace bird.lib.twitter_client_utils
 
+fn jnum(n: u64) -> std.json.Value {
+    std.json.Value.from_u64(n)
+}
+
+fn jstr(s: str) -> std.json.Value {
+    std.json.Value.Str { value: s.clone() }
+}
+
 fn parse(raw: str) -> std.json.Value {
     try {
         std.json.Value.parse(raw)?
@@ -207,8 +215,8 @@ test "utils: extract_media photo with dimensions and preview" {
     let item = media[0].clone()
     assert item.kind == bird.types.tweet.MediaKind.Photo
     assert item.url == "https://pbs.twimg.com/media/test.jpg"
-    assert item.width == .Some(1920)
-    assert item.height == .Some(1080)
+    assert item.width == .Some(jnum(1920))
+    assert item.height == .Some(jnum(1080))
     assert item.preview_url == .Some("https://pbs.twimg.com/media/test.jpg:small")
     assert item.video_url == .None
     assert item.duration_ms == .None
@@ -217,8 +225,8 @@ test "utils: extract_media photo with dimensions and preview" {
 test "utils: extract_media falls back to medium size" {
     let r = result("{\"legacy\":{\"extended_entities\":{\"media\":[{\"type\":\"photo\",\"media_url_https\":\"https://pbs.twimg.com/media/test.jpg\",\"sizes\":{\"medium\":{\"w\":1200,\"h\":675,\"resize\":\"fit\"}}}]}}}")
     let item = extract_media(.Some(r))[0].clone()
-    assert item.width == .Some(1200)
-    assert item.height == .Some(675)
+    assert item.width == .Some(jnum(1200))
+    assert item.height == .Some(jnum(675))
     assert item.preview_url == .None
 }
 
@@ -227,11 +235,11 @@ test "utils: extract_media video highest bitrate mp4" {
     let item = extract_media(.Some(r))[0].clone()
     assert item.kind == bird.types.tweet.MediaKind.Video
     assert item.url == "https://pbs.twimg.com/ext_tw_video_thumb/123/img/thumb.jpg"
-    assert item.width == .Some(1280)
-    assert item.height == .Some(720)
+    assert item.width == .Some(jnum(1280))
+    assert item.height == .Some(jnum(720))
     assert item.preview_url == .Some("https://pbs.twimg.com/ext_tw_video_thumb/123/img/thumb.jpg:small")
     assert item.video_url == .Some("https://video.twimg.com/high.mp4")
-    assert item.duration_ms == .Some(30000)
+    assert item.duration_ms == .Some(jnum(30000))
 }
 
 test "utils: extract_media video fallbacks and gif and zero duration" {
@@ -243,7 +251,7 @@ test "utils: extract_media video fallbacks and gif and zero duration" {
     assert g.video_url == .Some("https://video.twimg.com/tweet_video/test.mp4")
     assert g.duration_ms == .None
     let zero = result("{\"legacy\":{\"extended_entities\":{\"media\":[{\"type\":\"video\",\"media_url_https\":\"https://pbs.twimg.com/ext_tw_video_thumb/zero.jpg\",\"video_info\":{\"duration_millis\":0,\"variants\":[{\"content_type\":\"video/mp4\",\"url\":\"https://video.twimg.com/zero.mp4\"}]}}]}}}")
-    assert extract_media(.Some(zero))[0].duration_ms == .Some(0)
+    assert extract_media(.Some(zero))[0].duration_ms == .Some(jnum(0))
 }
 
 test "utils: extract_media multiple items, skips invalid, prefers extended_entities" {
@@ -266,7 +274,7 @@ test "utils: extract_media multiple items, skips invalid, prefers extended_entit
     let nm = extract_media(.Some(no_mp4))[0].clone()
     assert nm.kind == bird.types.tweet.MediaKind.Video
     assert nm.video_url == .None
-    assert nm.duration_ms == .Some(10000)
+    assert nm.duration_ms == .Some(jnum(10000))
 }
 
 // ---------------------------------------------------------------------------
@@ -284,11 +292,11 @@ test "utils: map_tweet_result maps core fields and article" {
     assert mapped.text == "Building Context Graphs for GTM"
     assert mapped.author.username == "alice"
     assert mapped.author.name == "Alice"
-    assert mapped.author_id == .Some("u1")
+    assert mapped.author_id == .Some(jstr("u1"))
     assert mapped.created_at == .Some("Mon Jan 01")
-    assert mapped.reply_count == .Some(2)
-    assert mapped.retweet_count == .Some(3)
-    assert mapped.like_count == .Some(4)
+    assert mapped.reply_count == .Some(jnum(2))
+    assert mapped.retweet_count == .Some(jnum(3))
+    assert mapped.like_count == .Some(jnum(4))
     assert mapped.conversation_id == .Some("c1")
     assert mapped.in_reply_to_status_id == .Some("p1")
     assert mapped.raw == .None
@@ -316,8 +324,8 @@ test "utils: map_tweet_result includes media" {
     let item = mapped.media[0].clone()
     assert item.kind == bird.types.tweet.MediaKind.Photo
     assert item.url == "https://pbs.twimg.com/media/test.jpg"
-    assert item.width == .Some(800)
-    assert item.height == .Some(600)
+    assert item.width == .Some(jnum(800))
+    assert item.height == .Some(jnum(600))
     assert item.preview_url == .Some("https://pbs.twimg.com/media/test.jpg:small")
 }
 
@@ -415,8 +423,8 @@ test "utils: parse_users_from_instructions handles visibility wrapper and fields
     assert u1.username == "alice"
     assert u1.name == "Alice"
     assert u1.description == .Some("bio")
-    assert u1.followers_count == .Some(10)
-    assert u1.following_count == .Some(5)
+    assert u1.followers_count == .Some(jnum(10))
+    assert u1.following_count == .Some(jnum(5))
     assert u1.is_blue_verified == .Some(true)
     assert u1.profile_image_url == .Some("https://img/a.jpg")
     assert u1.created_at == .Some("Mon")
@@ -458,8 +466,8 @@ test "utils: extract_media nullish and falsy edge cases" {
     assert extract_media(.Some(null_ext))[0].url == "https://pbs.twimg.com/media/e.jpg"
     let falsy_large = result("{\"legacy\":{\"extended_entities\":{\"media\":[{\"type\":\"photo\",\"media_url_https\":\"https://pbs.twimg.com/media/f.jpg\",\"sizes\":{\"large\":null,\"medium\":{\"w\":640,\"h\":480},\"small\":false}}]}}}")
     let fl = extract_media(.Some(falsy_large))[0].clone()
-    assert fl.width == .Some(640)
-    assert fl.height == .Some(480)
+    assert fl.width == .Some(jnum(640))
+    assert fl.height == .Some(jnum(480))
     assert fl.preview_url == .None
     let no_variants = result("{\"legacy\":{\"extended_entities\":{\"media\":[{\"type\":\"video\",\"media_url_https\":\"https://pbs.twimg.com/thumb.jpg\",\"video_info\":{\"duration_millis\":5000}}]}}}")
     let nv = extract_media(.Some(no_variants))[0].clone()

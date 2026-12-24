@@ -1,5 +1,9 @@
 namespace bird.lib.twitter_client_lists_tests
 
+fn jnum(n: u64) -> std.json.Value {
+    std.json.Value.from_u64(n)
+}
+
 test "lists: parse_list maps fields and rejects missing identifiers" {
     let raw = bird.lib.twitter_client_read.parse_json("{\"id_str\":\"99\",\"name\":\"Tech\",\"description\":\"d\",\"member_count\":3,\"subscriber_count\":4,\"mode\":\"Private\",\"created_at\":\"2024-01-01T00:00:00.000Z\",\"user_results\":{\"result\":{\"rest_id\":\"42\",\"legacy\":{\"screen_name\":\"owner\",\"name\":\"Owner\"}}}}") ?? std.json.Value.Null
     let parsed = bird.lib.twitter_client_lists.parse_list(raw)
@@ -7,7 +11,7 @@ test "lists: parse_list maps fields and rejects missing identifiers" {
     assert list.id == "99"
     assert list.name == "Tech"
     assert list.is_private == .Some(true)
-    assert list.member_count == .Some(3)
+    assert list.member_count == .Some(jnum(3))
     assert list.owner is .Some(_)
     let missing = bird.lib.twitter_client_read.parse_json("{\"name\":\"NoId\"}") ?? std.json.Value.Null
     assert bird.lib.twitter_client_lists.parse_list(missing) is .None

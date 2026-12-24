@@ -67,10 +67,34 @@ pub fn parse_list(list_result: std.json.Value) -> Option<bird.lib.twitter_client
                 _ => true,
             }
             if truthy {
-                let oid: str = bird.lib.twitter_client_read.json_get_str(o, "rest_id") ?? ""
-                let ousername: str = bird.lib.twitter_client_read.json_nested_str(o, ["legacy", "screen_name"]) ?? ""
-                let oname: str = bird.lib.twitter_client_read.json_nested_str(o, ["legacy", "name"]) ?? ""
-                .Some(bird.lib.twitter_client_types.CurrentUser { id: oid, username: ousername, name: oname })
+                let oid: str = ""
+                let oid_json: Option<std.json.Value> = .None
+                match bird.lib.twitter_client_read.json_get(o.clone(), "rest_id") {
+                    .Some(v) => {
+                        if v is std.json.Value.Null {
+                            oid = ""
+                        } else {
+                            oid = bird.lib.jsjson.js_string(v.clone())
+                            if !(v is std.json.Value.Str { .. }) {
+                                oid_json = .Some(v)
+                            }
+                        }
+                    },
+                    .None => (),
+                }
+                let ousername: str = match bird.lib.twitter_client_read.json_nested(o.clone(), ["legacy", "screen_name"]) {
+                    .Some(v) => {
+                        if v is std.json.Value.Null { "" } else { bird.lib.jsjson.js_string(v) }
+                    },
+                    .None => "",
+                }
+                let oname: str = match bird.lib.twitter_client_read.json_nested(o, ["legacy", "name"]) {
+                    .Some(v) => {
+                        if v is std.json.Value.Null { "" } else { bird.lib.jsjson.js_string(v) }
+                    },
+                    .None => "",
+                }
+                .Some(bird.lib.twitter_client_types.CurrentUser { id: oid, username: ousername, name: oname, id_json: oid_json })
             } else {
                 .None
             }
@@ -95,9 +119,9 @@ pub fn parse_list(list_result: std.json.Value) -> Option<bird.lib.twitter_client
     .Some(bird.lib.twitter_client_types.TwitterList {
         id: id_str,
         name: name_str,
-        description: bird.lib.twitter_client_read.json_get_str(list_result, "description"),
-        member_count: bird.lib.twitter_client_read.json_get_u64(list_result, "member_count"),
-        subscriber_count: bird.lib.twitter_client_read.json_get_u64(list_result, "subscriber_count"),
+        description: bird.lib.twitter_client_read.json_get(list_result.clone(), "description"),
+        member_count: bird.lib.twitter_client_read.json_get(list_result.clone(), "member_count"),
+        subscriber_count: bird.lib.twitter_client_read.json_get(list_result, "subscriber_count"),
         is_private: .Some(is_private),
         created_at,
         created_at_is_number,

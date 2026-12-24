@@ -124,19 +124,16 @@ fn js_trim(s: str) -> str {
     s[start..last_end].clone()
 }
 
-fn round_f64(n: f64) -> u64 {
-    if !std.f64.is_finite(n) || n <= 0.0 {
-        return 0
-    }
-    std.f64.floor(n + 0.5).to_u64()
+fn round_f64(n: f64) -> f64 {
+    std.f64.floor(n + 0.5)
 }
 
 fn ascii_lower_byte(b: u8) -> u8 {
     if b >= 'A' && b <= 'Z' { b + 32u8 } else { b }
 }
 
-/// Mirrors `/([\d.]+)([KMB]?)\s*posts?/i`: returns the rounded post count.
-pub fn parse_post_count(text: str) -> Option<u64> {
+/// Mirrors `/([\d.]+)([KMB]?)\s*posts?/i`: returns the rounded post count (NaN for `.`).
+pub fn parse_post_count(text: str) -> Option<f64> {
     let b: [u8] = text
     let i: u64 = 0
     while i < b.len() {
@@ -170,7 +167,7 @@ pub fn parse_post_count(text: str) -> Option<u64> {
                     && ascii_lower_byte(b[mut_k + 3]) == 't'
                 if matches_post {
                     let num_text: view str = text[num_start..mut_j]
-                    let num: f64 = parse_float_prefix(num_text) ?? 0.0
+                    let num: f64 = parse_float_prefix(num_text) ?? std.f64.NAN
                     let scaled: f64 = if mut_suffix == 'k' {
                         num * 1000.0
                     } else if mut_suffix == 'm' {
@@ -229,29 +226,29 @@ fn parse_news_item_from_content(
     ai_only: bool,
     include_raw: bool,
 ) -> Option<bird.lib.twitter_client_types.NewsItem> {
-    let headline: Option<str> = match bird.lib.twitter_client_read.json_get_str(item_content, "name") {
+    let headline: Option<str> = match bird.lib.twitter_client_read.json_get(item_content.clone(), "name") {
         .Some(v) => {
-            if v.len() > 0 { .Some(v) } else { .None }
+            if bird.lib.jsjson.js_truthy(v.clone()) { .Some(bird.lib.jsjson.js_string(v)) } else { .None }
         },
-        .None => match bird.lib.twitter_client_read.json_get_str(item_content, "title") {
-            .Some(v) => {
-                if v.len() > 0 { .Some(v) } else { .None }
-            },
-            .None => .None,
-        },
+        .None => .None,
     }
     let headline_str: str = match headline {
         .Some(h) => h,
-        .None => return .None,
+        .None => match bird.lib.twitter_client_read.json_get(item_content.clone(), "title") {
+            .Some(v) => {
+                if bird.lib.jsjson.js_truthy(v.clone()) { bird.lib.jsjson.js_string(v) } else { return .None }
+            },
+            .None => return .None,
+        },
     }
     let trend_metadata: Option<view std.json.Value> = bird.lib.twitter_client_read.json_get_view(item_content, "trend_metadata")
-    let trend_url_fallback: Option<str> = match trend_metadata {
-        .Some(tm) => bird.lib.twitter_client_read.json_nested_str(tm, ["url", "url"]),
+    let trend_url_fallback: Option<std.json.Value> = match trend_metadata {
+        .Some(tm) => bird.lib.twitter_client_read.json_nested(tm.to_owned(), ["url", "url"]),
         .None => .None,
     }
-    let trend_url: Option<str> = match bird.lib.twitter_client_read.json_nested_str(item_content, ["trend_url", "url"]) {
+    let trend_url: Option<std.json.Value> = match bird.lib.twitter_client_read.json_nested(item_content.clone(), ["trend_url", "url"]) {
         .Some(u) => {
-            if u.len() > 0 { .Some(u) } else { trend_url_fallback }
+            if bird.lib.jsjson.js_truthy(u.clone()) { .Some(u) } else { trend_url_fallback }
         },
         .None => trend_url_fallback,
     }
@@ -272,7 +269,7 @@ fn parse_news_item_from_content(
     }
     seen_headlines.insert(headline_str.clone())
 
-    let post_count: Option<u64> = .None
+    let post_count: Option<f64> = .None
     let time_ago: Option<str> = .None
     let category: str = "Trending"
 
@@ -324,8 +321,8 @@ fn parse_news_item_from_content(
         .None => (),
     }
 
-    let id: str = match trend_url {
-        .Some(u) => u.clone(),
+    let id: str = match trend_url.clone() {
+        .Some(u) => bird.lib.jsjson.js_string(u.clone()),
         .None => {
             if entry_id.len() > 0 {
                 "${entry_id}-${headline_str}"
@@ -334,10 +331,15 @@ fn parse_news_item_from_content(
             }
         },
     }
+    let id_json: Option<std.json.Value> = match trend_url.clone() {
+        .Some(u) => if u is std.json.Value.Str { .. } { .None } else { .Some(u) },
+        .None => .None,
+    }
     let final_category: str = if is_ai_news { "AI · ${category}" } else { category }
-    let description: Option<str> = bird.lib.twitter_client_read.json_get_str(item_content, "description")
+    let description: Option<std.json.Value> = bird.lib.twitter_client_read.json_get(item_content.clone(), "description")
     .Some(bird.lib.twitter_client_types.NewsItem {
         id,
+        id_json,
         headline: headline_str,
         category: .Some(final_category),
         time_ago,

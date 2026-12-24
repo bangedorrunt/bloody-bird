@@ -1,5 +1,13 @@
 namespace bird.lib.json_out_tests
 
+fn jnum(n: u64) -> std.json.Value {
+    std.json.Value.from_u64(n)
+}
+
+fn jstr(s: str) -> std.json.Value {
+    std.json.Value.Str { value: s.clone() }
+}
+
 fn parse(s: str) -> std.json.Value {
     bird.lib.twitter_client_read.parse_json(s) ?? std.json.Value.Null
 }
@@ -18,15 +26,15 @@ test "json_out: tweet_json includes camelCase fields, quoted tweet, media, artic
         id: "1",
         text: "hello",
         author: bird.types.tweet.Author { username: "alice", name: "Alice" },
-        author_id: .Some("42"),
+        author_id: .Some(jstr("42")),
         created_at: .Some("2024-01-01T00:00:00.000Z"),
-        reply_count: .Some(1),
-        retweet_count: .Some(2),
-        like_count: .Some(3),
+        reply_count: .Some(jnum(1)),
+        retweet_count: .Some(jnum(2)),
+        like_count: .Some(jnum(3)),
         conversation_id: .Some("1"),
         in_reply_to_status_id: .Some("0"),
         quoted_tweet: .Some(std.Box.new(quoted)),
-        media: [bird.types.tweet.TweetMedia { kind: bird.types.tweet.MediaKind.Photo, url: "https://img/1.jpg", width: .Some(10), height: .Some(20) }],
+        media: [bird.types.tweet.TweetMedia { kind: bird.types.tweet.MediaKind.Photo, url: "https://img/1.jpg", width: .Some(jnum(10)), height: .Some(jnum(20)) }],
         article: .Some(bird.types.tweet.Article { title: "Title", preview_text: .Some("Preview") }),
         raw: .Some(raw),
     }
@@ -70,8 +78,8 @@ test "json_out: users and lists serialize camelCase fields" {
         username: "alice",
         name: "Alice",
         description: .Some("bio"),
-        followers_count: .Some(10),
-        following_count: .Some(5),
+        followers_count: .Some(jnum(10)),
+        following_count: .Some(jnum(5)),
         is_blue_verified: .Some(true),
         profile_image_url: .Some("https://img/a.jpg"),
         created_at: .Some("2024-01-01T00:00:00.000Z"),
@@ -85,9 +93,9 @@ test "json_out: users and lists serialize camelCase fields" {
     let list = bird.lib.twitter_client_types.TwitterList {
         id: "99",
         name: "Tech",
-        description: .Some("d"),
-        member_count: .Some(3),
-        subscriber_count: .Some(4),
+        description: .Some(jstr("d")),
+        member_count: .Some(jnum(3)),
+        subscriber_count: .Some(jnum(4)),
         is_private: .Some(false),
         created_at: .Some("2024-01-01T00:00:00.000Z"),
         owner: .Some(bird.lib.twitter_client_types.CurrentUser { id: "42", username: "owner", name: "Owner" }),
@@ -118,9 +126,9 @@ test "json_out: about profile and news item serializers" {
         headline: "Headline",
         category: .Some("News"),
         time_ago: .Some("1 hour ago"),
-        post_count: .Some(100),
-        description: .Some("desc"),
-        url: .Some("https://x.com/1"),
+        post_count: .Some(100.0),
+        description: .Some(jstr("desc")),
+        url: .Some(jstr("https://x.com/1")),
         tweets: [bird.lib.test_support.tweet("1", "t")],
         raw: .Some(raw),
     }

@@ -1,10 +1,14 @@
 namespace bird.lib.twitter_client_news_tests
 
+fn jstr(s: str) -> std.json.Value {
+    std.json.Value.Str { value: s.clone() }
+}
+
 test "news: parse_post_count handles suffixes and plain counts" {
-    assert bird.lib.twitter_client_news.parse_post_count("1.2K posts") == .Some(1200)
-    assert bird.lib.twitter_client_news.parse_post_count("3M posts") == .Some(3000000)
-    assert bird.lib.twitter_client_news.parse_post_count("42 posts") == .Some(42)
-    assert bird.lib.twitter_client_news.parse_post_count("1.5B posts") == .Some(1500000000)
+    assert bird.lib.twitter_client_news.parse_post_count("1.2K posts") == .Some(1200.0)
+    assert bird.lib.twitter_client_news.parse_post_count("3M posts") == .Some(3000000.0)
+    assert bird.lib.twitter_client_news.parse_post_count("42 posts") == .Some(42.0)
+    assert bird.lib.twitter_client_news.parse_post_count("1.5B posts") == .Some(1500000000.0)
     assert bird.lib.twitter_client_news.parse_post_count("no count here") == .None
 }
 
@@ -24,8 +28,8 @@ test "news: get_news parses a tab item with social context" {
         assert item.headline == "Big headline"
         assert item.category == .Some("News")
         assert item.time_ago == .Some("2 hours ago")
-        assert item.post_count == .Some(1200)
-        assert item.description == .Some("Details")
+        assert item.post_count == .Some(1200.0)
+        assert item.description == .Some(jstr("Details"))
     }
     assert bird.lib.test_support.request_count(handle) == 1
     assert bird.lib.test_support.request_url(handle, 0).contains("/GenericTimelineById?")
@@ -147,8 +151,8 @@ test "news: include_raw keeps item content and trend url becomes id" {
         assert result.success == true
         let item = result.items[0].clone()
         assert item.id == "https://x.com/trend/1"
-        assert item.url == .Some("https://x.com/trend/1")
-        assert item.post_count == .Some(5000)
+        assert item.url == .Some(jstr("https://x.com/trend/1"))
+        assert item.post_count == .Some(5000.0)
         assert item.category == .Some("Tech")
         assert item.raw is .Some(_)
     }
@@ -183,13 +187,13 @@ test "news: parse_post_count accepts JS whitespace" {
     let nbsp: str = bytes_to_str([0xC2u8, 0xA0u8])
     let ideo: str = bytes_to_str([0xE3u8, 0x80u8, 0x80u8])
     let bom: str = bytes_to_str([0xEFu8, 0xBBu8, 0xBFu8])
-    assert bird.lib.twitter_client_news.parse_post_count("1.2K${nbsp}posts") == .Some(1200)
-    assert bird.lib.twitter_client_news.parse_post_count("3M${ideo}posts") == .Some(3000000)
-    assert bird.lib.twitter_client_news.parse_post_count("42${bom}posts") == .Some(42)
+    assert bird.lib.twitter_client_news.parse_post_count("1.2K${nbsp}posts") == .Some(1200.0)
+    assert bird.lib.twitter_client_news.parse_post_count("3M${ideo}posts") == .Some(3000000.0)
+    assert bird.lib.twitter_client_news.parse_post_count("42${bom}posts") == .Some(42.0)
     let vt: str = bytes_to_str([0x0Bu8])
     let ff: str = bytes_to_str([0x0Cu8])
-    assert bird.lib.twitter_client_news.parse_post_count("42${vt}posts") == .Some(42)
-    assert bird.lib.twitter_client_news.parse_post_count("42${ff}posts") == .Some(42)
+    assert bird.lib.twitter_client_news.parse_post_count("42${vt}posts") == .Some(42.0)
+    assert bird.lib.twitter_client_news.parse_post_count("42${ff}posts") == .Some(42.0)
 }
 
 test "news: empty social context part clears category and empty text keeps Trending" {
@@ -233,11 +237,11 @@ test "news: trend_url fallback keeps empty string and uses metadata url" {
         assert result.success == true
         assert result.items.len() == 3
         assert result.items[0].id == ""
-        assert result.items[0].url == .Some("")
+        assert result.items[0].url == .Some(jstr(""))
         assert result.items[1].id == "e2-H2"
         assert result.items[1].url == .None
         assert result.items[2].id == "https://x.com/t/2"
-        assert result.items[2].url == .Some("https://x.com/t/2")
+        assert result.items[2].url == .Some(jstr("https://x.com/t/2"))
     }
 }
 
@@ -260,10 +264,13 @@ test "news: social context parts trim JS whitespace" {
 }
 
 test "news: parse_post_count follows parseFloat on multiple dots" {
-    assert bird.lib.twitter_client_news.parse_post_count("1.2.3K posts") == .Some(1200)
-    assert bird.lib.twitter_client_news.parse_post_count("1..2 posts") == .Some(1)
-    assert bird.lib.twitter_client_news.parse_post_count(".5 posts") == .Some(1)
-    assert bird.lib.twitter_client_news.parse_post_count("..5 posts") == .Some(0)
+    assert bird.lib.twitter_client_news.parse_post_count("1.2.3K posts") == .Some(1200.0)
+    assert bird.lib.twitter_client_news.parse_post_count("1..2 posts") == .Some(1.0)
+    assert bird.lib.twitter_client_news.parse_post_count(".5 posts") == .Some(1.0)
+    match bird.lib.twitter_client_news.parse_post_count("..5 posts") {
+        .Some(n) => assert n != n,
+        .None => assert false,
+    }
 }
 
 test "news: module item falls back to nested itemContent when top-level is falsy" {
@@ -298,7 +305,7 @@ test "news: rejects JSON null body" {
 
 @budget(max_heap_allocs: 0)
 priv fn check_zero_alloc_post_count() -> bool {
-    bird.lib.twitter_client_news.parse_post_count("1.2K posts") == .Some(1200) && bird.lib.twitter_client_news.parse_post_count("42 posts") == .Some(42) && bird.lib.twitter_client_news.parse_post_count("no") == .None
+    bird.lib.twitter_client_news.parse_post_count("1.2K posts") == .Some(1200.0) && bird.lib.twitter_client_news.parse_post_count("42 posts") == .Some(42.0) && bird.lib.twitter_client_news.parse_post_count("no") == .None
 }
 
 test "news: parse_post_count allocates nothing" {

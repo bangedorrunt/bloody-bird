@@ -77,6 +77,7 @@ pub struct CurrentUser {
     pub id: str
     pub username: str
     pub name: str
+    pub id_json: Option<std.json.Value> = .None
 }
 
 /// Mirrors `CurrentUserResult`.
@@ -93,9 +94,10 @@ pub struct TwitterUser {
     pub id: str
     pub username: str
     pub name: str
+    pub id_json: Option<std.json.Value> = .None
     pub description: Option<str> = .None
-    pub followers_count: Option<u64> = .None
-    pub following_count: Option<u64> = .None
+    pub followers_count: Option<std.json.Value> = .None
+    pub following_count: Option<std.json.Value> = .None
     pub is_blue_verified: Option<bool> = .None
     pub profile_image_url: Option<str> = .None
     pub created_at: Option<str> = .None
@@ -142,9 +144,10 @@ pub struct TwitterClientOptions {
 pub struct TwitterList {
     pub id: str
     pub name: str
-    pub description: Option<str> = .None
-    pub member_count: Option<u64> = .None
-    pub subscriber_count: Option<u64> = .None
+    pub id_json: Option<std.json.Value> = .None
+    pub description: Option<std.json.Value> = .None
+    pub member_count: Option<std.json.Value> = .None
+    pub subscriber_count: Option<std.json.Value> = .None
     pub is_private: Option<bool> = .None
     pub created_at: Option<str> = .None
     pub created_at_is_number: bool = false
@@ -258,11 +261,12 @@ pub struct NewsFetchOptions {
 pub struct NewsItem {
     pub id: str
     pub headline: str
+    pub id_json: Option<std.json.Value> = .None
     pub category: Option<str> = .None
     pub time_ago: Option<str> = .None
-    pub post_count: Option<u64> = .None
-    pub description: Option<str> = .None
-    pub url: Option<str> = .None
+    pub post_count: Option<f64> = .None
+    pub description: Option<std.json.Value> = .None
+    pub url: Option<std.json.Value> = .None
     pub tweets: Vec<bird.types.tweet.Tweet> = []
     pub raw: Option<std.json.Value> = .None
 }

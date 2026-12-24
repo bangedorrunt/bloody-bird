@@ -27,11 +27,9 @@ fn parse_users_from_rest_response(users: Option<Vec<std.json.Value>>) -> Vec<bir
     }
     for i in 0..list.len() {
         let u: std.json.Value = list[i].clone()
-        let id: Option<str> = match bird.lib.twitter_client_read.json_get_str(u, "id_str") {
-            .Some(v) => {
-                if v.len() > 0 { .Some(v) } else { .None }
-            },
-            .None => match bird.lib.twitter_client_read.json_get(u, "id") {
+        let id: Option<str> = match bird.lib.twitter_client_read.json_get_str(u.clone(), "id_str") {
+            .Some(v) => .Some(v),
+            .None => match bird.lib.twitter_client_read.json_get(u.clone(), "id") {
                 .Some(std.json.Value.Number { value }) => try {
                     .Some(bird.lib.jsnum.number_to_string(std.num.parse_f64(value.text)?))
                 } catch {
@@ -48,15 +46,24 @@ fn parse_users_from_rest_response(users: Option<Vec<std.json.Value>>) -> Vec<bir
         }
         match (id, username) {
             (.Some(uid), .Some(uname)) => {
+                if uid.len() == 0 || uname.len() == 0 {
+                    continue
+                }
                 let name: str = match bird.lib.twitter_client_read.json_get_str(u, "name") {
                     .Some(n) => {
                         if n.len() > 0 { n } else { uname.clone() }
                     },
                     .None => uname.clone(),
                 }
-                let description: Option<str> = bird.lib.twitter_client_read.json_get_str(u, "description")
-                let followers: Option<u64> = bird.lib.twitter_client_read.json_get_u64(u, "followers_count")
-                let following: Option<u64> = bird.lib.twitter_client_read.json_get_u64(u, "friends_count")
+                let description: Option<str> = bird.lib.twitter_client_read.json_get_str(u.clone(), "description")
+                let followers: Option<std.json.Value> = match bird.lib.twitter_client_read.json_get(u.clone(), "followers_count") {
+                    .Some(v) => if v is std.json.Value.Number { .Some(v) } else { .None },
+                    .None => .None,
+                }
+                let following: Option<std.json.Value> = match bird.lib.twitter_client_read.json_get(u.clone(), "friends_count") {
+                    .Some(v) => if v is std.json.Value.Number { .Some(v) } else { .None },
+                    .None => .None,
+                }
                 let is_blue: Option<bool> = bird.lib.twitter_client_read.json_get_bool(u, "verified")
                 let profile_image: Option<str> = bird.lib.twitter_client_read.json_get_str(u, "profile_image_url_https")
                 let created_at: Option<str> = bird.lib.twitter_client_read.json_get_str(u, "created_at")

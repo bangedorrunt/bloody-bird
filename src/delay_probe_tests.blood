@@ -1,0 +1,14 @@
+namespace bird.cookie_db_probe_tests
+
+test "probe: delay parse and millis" {
+    match bird.cli.pagination.parse_non_negative_int_flag(.Some("99999999999999"), "--delay", 1000) {
+        .Ok(v) => { let _ = dbg("PARSED=${v}") },
+        .Err(e) => { let _ = dbg("ERR=${e}") },
+    }
+    match bird.cli.pagination.parse_non_negative_int_flag(.Some("99999999999999999999"), "--delay", 1000) {
+        .Ok(v) => { let _ = dbg("PARSED_HUGE=${v}") },
+        .Err(e) => { let _ = dbg("ERR_HUGE=${e}") },
+    }
+    let d = std.time.millis(99999999999999)
+    let _ = dbg("MILLIS=${d}")
+}

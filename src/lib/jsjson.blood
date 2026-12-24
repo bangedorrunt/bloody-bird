@@ -435,6 +435,14 @@ pub fn stringify(v: std.json.Value) -> str {
     }
 }
 
+/// Mirrors `JSON.stringify` for a JS number (non-finite -> `null`).
+pub fn number_json(v: f64) -> str {
+    if !std.f64.is_finite(v) {
+        return "null"
+    }
+    bird.lib.jsnum.number_to_string(v)
+}
+
 /// Mirrors `JSON.stringify` for a single JSON number literal.
 pub fn stringify_number_text(text: str) -> str {
     let v: f64 = try {

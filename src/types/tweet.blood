@@ -20,10 +20,10 @@ pub struct TweetMedia {
     pub kind: MediaKind
     pub url: str
     pub preview_url: Option<str> = .None
-    pub width: Option<u64> = .None
-    pub height: Option<u64> = .None
+    pub width: Option<std.json.Value> = .None
+    pub height: Option<std.json.Value> = .None
     pub video_url: Option<str> = .None
-    pub duration_ms: Option<u64> = .None
+    pub duration_ms: Option<std.json.Value> = .None
 }
 
 /// Article metadata for long-form posts. Mirrors the `article` field of `TweetData`.
@@ -40,11 +40,12 @@ pub struct Tweet {
     pub id: str
     pub text: str
     pub author: Author
-    pub author_id: Option<str> = .None
+    pub id_json: Option<std.json.Value> = .None
+    pub author_id: Option<std.json.Value> = .None
     pub created_at: Option<str> = .None
-    pub reply_count: Option<u64> = .None
-    pub retweet_count: Option<u64> = .None
-    pub like_count: Option<u64> = .None
+    pub reply_count: Option<std.json.Value> = .None
+    pub retweet_count: Option<std.json.Value> = .None
+    pub like_count: Option<std.json.Value> = .None
     pub conversation_id: Option<str> = .None
     pub in_reply_to_status_id: Option<str> = .None
     pub quoted_tweet: Option<Box<Tweet>> = .None

@@ -70,7 +70,7 @@ test "output: commander disables hyperlinks on non-TTY" {
 }
 
 test "output: formats stats line for all modes" {
-    let stats = TweetStats { like_count: .None, retweet_count: .None, reply_count: .Some(2) }
+    let stats = TweetStats { like_count: .None, retweet_count: .None, reply_count: .Some(std.json.Value.from_u64(2)) }
     assert format_stats_line(stats, cfg(true, false, false, false)) == "likes: 0  retweets: 0  replies: 2"
     assert format_stats_line(stats, cfg(false, false, false, false)) == "Likes 0  Retweets 0  Replies 2"
     assert format_stats_line(stats, cfg(false, true, false, false)) == "❤️ 0  🔁 0  💬 2"

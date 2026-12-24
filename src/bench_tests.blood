@@ -373,7 +373,7 @@ pub fn bench_parse_post_count(mut b: std.perf.Bencher) -> u64 {
     let acc: u64 = 0
     while b.step() {
         match bird.lib.twitter_client_news.parse_post_count("1.2K posts") {
-            .Some(n) => acc = acc.wrapping_add(n),
+            .Some(n) => acc = acc.wrapping_add(n.to_u64()),
             .None => acc = acc.wrapping_add(1),
         }
     }

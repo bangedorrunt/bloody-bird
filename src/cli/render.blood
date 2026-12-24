@@ -72,6 +72,25 @@ fn format_one_decimal(value: u64, divisor: u64) -> str {
     "${whole}.${frac}"
 }
 
+/// Mirrors `formatPostCount` for a JS number (Math.round output).
+pub fn format_post_count_f64(count: f64) -> str {
+    if count >= 1_000_000.0 {
+        if count <= 9007199254740992.0 {
+            "${format_one_decimal(count.to_u64(), 1_000_000)}M"
+        } else {
+            "${bird.lib.jsnum.number_to_string(count / 1_000_000.0)}M"
+        }
+    } else if count >= 1_000.0 {
+        if count <= 9007199254740992.0 {
+            "${format_one_decimal(count.to_u64(), 1_000)}K"
+        } else {
+            "${bird.lib.jsnum.number_to_string(count / 1_000.0)}K"
+        }
+    } else {
+        bird.lib.jsnum.number_to_string(count)
+    }
+}
+
 /// Mirrors `formatPostCount` from src/commands/news.ts.
 pub fn format_post_count(count: u64) -> str {
     if count >= 1_000_000 {
@@ -263,7 +282,7 @@ pub fn print_users(
             .None => (),
         }
         match user.followers_count {
-            .Some(count) => sink.out_line("  ${ctx.p(bird.lib.output.StatusKind.Info)}${format_thousands(count)} followers"),
+            .Some(count) => sink.out_line("  ${ctx.p(bird.lib.output.StatusKind.Info)}${bird.lib.jsjson.js_to_locale_string(count)} followers"),
             .None => (),
         }
         sink.out_line(list_separator())
@@ -286,18 +305,25 @@ pub fn print_lists(
         sink.out_line("${list.name} ${ctx.colors.muted(visibility)}")
         match list.description {
             .Some(desc) => {
-                if desc.len() > 0 {
-                    let truncated: str = if bird.lib.jsstr.utf16_len(desc.clone()) > 100 {
-                        "${bird.lib.jsstr.utf16_prefix(desc.clone(), 100)}..."
+                if bird.lib.jsjson.js_truthy(desc.clone()) {
+                    let text: str = bird.lib.jsjson.js_string(desc)
+                    let truncated: str = if bird.lib.jsstr.utf16_len(text.clone()) > 100 {
+                        "${bird.lib.jsstr.utf16_prefix(text.clone(), 100)}..."
                     } else {
-                        desc
+                        text
                     }
                     sink.out_line("  ${truncated}")
                 }
             },
             .None => (),
         }
-        sink.out_line("  ${ctx.p(bird.lib.output.StatusKind.Info)}${format_thousands(list.member_count ?? 0)} members")
+        let member_text: str = match list.member_count {
+            .Some(v) => {
+                if v is std.json.Value.Null { "0" } else { bird.lib.jsjson.js_to_locale_string(v) }
+            },
+            .None => "0",
+        }
+        sink.out_line("  ${ctx.p(bird.lib.output.StatusKind.Info)}${member_text} members")
         match list.owner {
             .Some(owner) => sink.out_line("  ${ctx.colors.muted("Owner: @${owner.username}")}"),
             .None => (),
@@ -339,8 +365,8 @@ pub fn print_news_items(
         sink.out_line("\n${ctx.colors.accent(category_label)} ${ctx.colors.command(item.headline)}")
         match item.description {
             .Some(desc) => {
-                if desc.len() > 0 {
-                    sink.out_line("  ${ctx.colors.muted(desc)}")
+                if bird.lib.jsjson.js_truthy(desc.clone()) {
+                    sink.out_line("  ${ctx.colors.muted(bird.lib.jsjson.js_string(desc))}")
                 }
             },
             .None => (),
@@ -356,8 +382,8 @@ pub fn print_news_items(
         }
         match item.post_count {
             .Some(n) => {
-                if n > 0 {
-                    meta.push("${format_post_count(n)} posts")
+                if n != 0.0 && n == n {
+                    meta.push("${format_post_count_f64(n)} posts")
                 }
             },
             .None => (),
@@ -367,8 +393,8 @@ pub fn print_news_items(
         }
         match item.url {
             .Some(u) => {
-                if u.len() > 0 {
-                    sink.out_line("  ${ctx.l(bird.lib.output.LabelKind.Url)}${u}")
+                if bird.lib.jsjson.js_truthy(u.clone()) {
+                    sink.out_line("  ${ctx.l(bird.lib.output.LabelKind.Url)}${bird.lib.jsjson.js_string(u)}")
                 }
             },
             .None => (),

@@ -1,0 +1,27 @@
+namespace bird.cookie_db_probe_tests
+
+test "probe: corrupt cookie DB error text and config profile precedence" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let t = std.r#test.TempDir.with_prefix("probe-cookie-db")?
+        defer t.close_quiet()
+        let dir: str = t.path()
+        let bad: str = std.path.join(dir, "cookies.sqlite")
+        let _ = std.sys.Fs.write(bad.clone(), std.bytes.of_str("this is not a sqlite database"))?
+        let chrome = bird.lib.cookies.read_chrome_db(bad.clone())
+        dbg("CHROME_ERR=${chrome.error.unwrap_or("<none>")}")
+        let ff = bird.lib.cookies.read_firefox_db(bad.clone(), 1_700_000_000)
+        dbg("FIREFOX_ERR=${ff.error.unwrap_or("<none>")}")
+        let cfg = bird.lib.config.BirdConfig {
+            chrome_profile: .Some("A"),
+            chrome_profile_dir: .Some("B"),
+            firefox_profile: .Some("F"),
+        }
+        let opts = bird.lib.config.CredentialsOptions {
+            chrome_profile: .Some("C"),
+        }
+        match bird.lib.config.resolve_credential_options(opts, cfg, Map.new()) {
+            .Ok(resolved) => { let _ = dbg("RESOLVED_CHROME=${resolved.chrome_profile.unwrap_or("<none>")}") },
+            .Err(e) => { let _ = dbg("RESOLVED_ERR=${e}") },
+        }
+    }
+}
