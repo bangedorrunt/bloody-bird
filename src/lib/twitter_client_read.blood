@@ -540,6 +540,16 @@ pub fn fetch_with_retry(
     client: bird.lib.twitter_client_base.TwitterClient,
     req: bird.lib.transport.TransportRequest,
 ) -> HttpOutcome needs { bird.lib.transport.Transport, std.sys.Clock, std.sys.Random } {
+    let debug: bird.lib.debug_log.DebugLog = bird.lib.debug_log.DebugLog {}
+    fetch_with_retry_debug(client, req, mut debug)
+}
+
+/// `fetch_with_retry` with the bookmarks retry debug line (`BIRD_DEBUG_BOOKMARKS=1`).
+pub fn fetch_with_retry_debug(
+    client: bird.lib.twitter_client_base.TwitterClient,
+    req: bird.lib.transport.TransportRequest,
+    mut debug: bird.lib.debug_log.DebugLog,
+) -> HttpOutcome needs { bird.lib.transport.Transport, std.sys.Clock, std.sys.Random } {
     let attempt: u64 = 0
     while attempt <= 2 {
         let outcome: HttpOutcome = http_send(client, req)
@@ -548,6 +558,9 @@ pub fn fetch_with_retry(
             HttpOutcome.Ok { status, headers, .. } => {
                 if !is_retryable_status(status) || attempt == 2 {
                     return outcome
+                }
+                if debug.debug_bookmarks {
+                    debug.line("[bird][debug][bookmarks] retrying bookmarks request {\"status\":${status},\"attempt\":${attempt}}")
                 }
                 let retry_after: Option<str> = header_value(headers, "retry-after")
                 let delay_ms: u64 = match retry_after {

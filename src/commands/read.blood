@@ -27,6 +27,7 @@ pub fn run_read(
     }
     let include_raw: bool = parsed.flag("json_full")
     let result: bird.lib.twitter_client_types.GetTweetResult = bird.lib.twitter_client_tweet_detail.get_tweet(mut client, tweet_id, bird.lib.twitter_client_types.TweetFetchOptions { include_raw })
+    bird.cli.shared.flush_debug(mut sink, mut client)
     if result.success && result.tweet is .Some(_) {
         let tweet: bird.types.tweet.Tweet = match result.tweet {
             .Some(t) => t,
@@ -120,6 +121,7 @@ fn run_paged_tweet_command(
             bird.lib.twitter_client_tweet_detail.get_replies(mut client, tweet_id, opts)
         }
     }
+    bird.cli.shared.flush_debug(mut sink, mut client)
     let is_json: bool = parsed.flag("json") || parsed.flag("json_full")
     let empty_message: str = if is_thread { "No thread tweets found." } else { "No replies found." }
     if result.success || result.tweets.len() > 0 {

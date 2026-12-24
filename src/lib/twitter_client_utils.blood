@@ -521,18 +521,50 @@ fn render_content_state_view(content_state: Option<view std.json.Value>) -> Opti
 
 /// Mirrors `extractArticleText`.
 pub fn extract_article_text(result: Option<bird.lib.twitter_client_types.GraphqlTweetResult>) -> Option<str> {
+    let debug: bird.lib.debug_log.DebugLog = bird.lib.debug_log.DebugLog {}
+    extract_article_text_with_debug(result, mut debug)
+}
+
+pub fn extract_article_text_with_debug(
+    result: Option<bird.lib.twitter_client_types.GraphqlTweetResult>,
+    mut debug: bird.lib.debug_log.DebugLog,
+) -> Option<str> {
     match result {
-        .Some(r) => extract_article_text_raw(r.raw),
+        .Some(r) => extract_article_text_raw_with_debug(r.raw, mut debug),
         .None => .None,
     }
 }
 
 pub fn extract_article_text_raw(raw: view std.json.Value) -> Option<str> {
+    let debug: bird.lib.debug_log.DebugLog = bird.lib.debug_log.DebugLog {}
+    extract_article_text_raw_with_debug(raw, mut debug)
+}
+
+fn article_debug_payload(raw: view std.json.Value, article_result: view std.json.Value) -> std.json.Value {
+    let obj: std.json.ObjectBuilder = std.json.object()
+    match field_view(raw, "rest_id") {
+        .Some(v) => obj.push("rest_id", v.to_owned()),
+        .None => (),
+    }
+    obj.push("article", article_result.to_owned())
+    let note: std.json.Value = match nested_view(raw, ["note_tweet", "note_tweet_results", "result"]) {
+        .Some(v) => v.to_owned(),
+        .None => std.json.Value.Null,
+    }
+    obj.push("note_tweet", note)
+    obj.finish()
+}
+
+pub fn extract_article_text_raw_with_debug(raw: view std.json.Value, mut debug: bird.lib.debug_log.DebugLog) -> Option<str> {
     let article: view std.json.Value = match std.json.Value.get_view(raw, "article") { .Some(a) => a, .None => return .None }
     let article_results_result: Option<view std.json.Value> = nested_view(article, ["article_results", "result"])
     let article_result: view std.json.Value = match article_results_result {
         .Some(v) => v,
         .None => article,
+    }
+    if debug.debug_article {
+        let payload: std.json.Value = article_debug_payload(raw, article_result)
+        debug.line("[bird][debug][article] payload: ${bird.lib.jsjson.stringify_pretty(payload, 2)}")
     }
     let title: Option<str> = first_text([field_str(article_result, "title"), field_str(article, "title")])
     let content_state: Option<view std.json.Value> = match article_results_result {
@@ -650,14 +682,27 @@ fn extract_note_tweet_text_raw(raw: view std.json.Value) -> Option<str> {
 
 /// Mirrors `extractTweetText`: article text, then note tweet, then legacy full_text.
 priv fn extract_tweet_text(result: Option<bird.lib.twitter_client_types.GraphqlTweetResult>) -> Option<str> {
+    let debug: bird.lib.debug_log.DebugLog = bird.lib.debug_log.DebugLog {}
+    extract_tweet_text_with_debug(result, mut debug)
+}
+
+priv fn extract_tweet_text_with_debug(
+    result: Option<bird.lib.twitter_client_types.GraphqlTweetResult>,
+    mut debug: bird.lib.debug_log.DebugLog,
+) -> Option<str> {
     match result {
-        .Some(r) => extract_tweet_text_raw(r.raw),
+        .Some(r) => extract_tweet_text_raw_with_debug(r.raw, mut debug),
         .None => .None,
     }
 }
 
 fn extract_tweet_text_raw(raw: view std.json.Value) -> Option<str> {
-    match extract_article_text_raw(raw) {
+    let debug: bird.lib.debug_log.DebugLog = bird.lib.debug_log.DebugLog {}
+    extract_tweet_text_raw_with_debug(raw, mut debug)
+}
+
+fn extract_tweet_text_raw_with_debug(raw: view std.json.Value, mut debug: bird.lib.debug_log.DebugLog) -> Option<str> {
+    match extract_article_text_raw_with_debug(raw, mut debug) {
         .Some(v) => .Some(v),
         .None => match extract_note_tweet_text_raw(raw) {
             .Some(v) => .Some(v),
@@ -886,15 +931,25 @@ pub fn map_tweet_result(
     result: Option<bird.lib.twitter_client_types.GraphqlTweetResult>,
     options: bird.lib.twitter_client_types.MapTweetOptions,
 ) -> Option<bird.types.tweet.Tweet> {
+    let debug: bird.lib.debug_log.DebugLog = bird.lib.debug_log.DebugLog {}
+    map_tweet_result_with_debug(result, options, mut debug)
+}
+
+pub fn map_tweet_result_with_debug(
+    result: Option<bird.lib.twitter_client_types.GraphqlTweetResult>,
+    options: bird.lib.twitter_client_types.MapTweetOptions,
+    mut debug: bird.lib.debug_log.DebugLog,
+) -> Option<bird.types.tweet.Tweet> {
     match result {
-        .Some(r) => map_tweet_result_raw(r.raw, options),
+        .Some(r) => map_tweet_result_raw_with_debug(r.raw, options, mut debug),
         .None => .None,
     }
 }
 
-fn map_tweet_result_raw(
+fn map_tweet_result_raw_with_debug(
     raw: view std.json.Value,
     options: bird.lib.twitter_client_types.MapTweetOptions,
+    mut debug: bird.lib.debug_log.DebugLog,
 ) -> Option<bird.types.tweet.Tweet> {
     let username_val: Option<std.json.Value> = match nested_value(raw, ["core", "user_results", "result", "legacy", "screen_name"]) {
         .Some(v) => {
@@ -932,7 +987,7 @@ fn map_tweet_result_raw(
         },
         .None => return .None,
     }
-    let text: str = match extract_tweet_text_raw(raw) {
+    let text: str = match extract_tweet_text_raw_with_debug(raw, mut debug) {
         .Some(v) => {
             if v.len() == 0 { return .None }
             v
@@ -944,10 +999,10 @@ fn map_tweet_result_raw(
         match nested_view(raw, ["quoted_status_result", "result"]) {
             .Some(v) => {
                 let quoted_view: view std.json.Value = unwrap_tweet_view(v)
-                match map_tweet_result_raw(quoted_view, bird.lib.twitter_client_types.MapTweetOptions {
+                match map_tweet_result_raw_with_debug(quoted_view, bird.lib.twitter_client_types.MapTweetOptions {
                     quote_depth: options.quote_depth - 1,
                     include_raw: options.include_raw,
-                }) {
+                }, mut debug) {
                     .Some(q) => { mut_quoted = .Some(Box.new(q)) },
                     .None => (),
                 }
@@ -1102,6 +1157,15 @@ pub fn parse_tweets_from_instructions(
     instructions: Option<std.json.Value>,
     options: bird.lib.twitter_client_types.ParseTweetsOptions,
 ) -> Vec<bird.types.tweet.Tweet> {
+    let debug: bird.lib.debug_log.DebugLog = bird.lib.debug_log.DebugLog {}
+    parse_tweets_from_instructions_with_debug(instructions, options, mut debug)
+}
+
+pub fn parse_tweets_from_instructions_with_debug(
+    instructions: Option<std.json.Value>,
+    options: bird.lib.twitter_client_types.ParseTweetsOptions,
+    mut debug: bird.lib.debug_log.DebugLog,
+) -> Vec<bird.types.tweet.Tweet> {
     let tweets: Vec<bird.types.tweet.Tweet> = []
     let seen: Map<str, bool> = Map.new()
     let list: view std.json.Value = match instructions {
@@ -1124,10 +1188,10 @@ pub fn parse_tweets_from_instructions(
                     }
                     let results: Vec<bird.lib.twitter_client_types.GraphqlTweetResult> = collect_tweet_results_from_entry(entry)
                     for k in 0..results.len() {
-                        let mapped: Option<bird.types.tweet.Tweet> = map_tweet_result_raw(results[k].raw, bird.lib.twitter_client_types.MapTweetOptions {
+                        let mapped: Option<bird.types.tweet.Tweet> = map_tweet_result_raw_with_debug(results[k].raw, bird.lib.twitter_client_types.MapTweetOptions {
                             quote_depth: options.quote_depth,
                             include_raw: options.include_raw,
-                        })
+                        }, mut debug)
                         match mapped {
                             .Some(t) => {
                                 if !seen.contains(t.id) {

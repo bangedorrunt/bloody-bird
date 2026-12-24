@@ -95,6 +95,7 @@ pub fn run_news(
             tabs: tabs_to_fetch,
         },
     )
+    bird.cli.shared.flush_debug(mut sink, mut client)
     if result.success {
         bird.cli.render.print_news_items(mut sink, result.items.clone(), ctx.clone(), bird.cli.render.PrintNewsOptions {
             json: parsed.flag("json") || parsed.flag("json_full"),

@@ -475,6 +475,13 @@ fn parse_timeline_tab_items(
     items
 }
 
+/// Result of fetching one Explore tab (mirrors the try/catch around `fetchTimelineTab`).
+@derive(Eq)
+pub struct TabFetchResult {
+    pub items: Vec<bird.lib.twitter_client_types.NewsItem> = []
+    pub error: Option<str> = .None
+}
+
 fn fetch_timeline_tab(
     mut client: bird.lib.twitter_client_base.TwitterClient,
     tab: bird.lib.twitter_client_types.ExploreTab,
@@ -482,7 +489,7 @@ fn fetch_timeline_tab(
     max_count: u64,
     ai_only: bool,
     include_raw: bool,
-) -> Result<Vec<bird.lib.twitter_client_types.NewsItem>, str> needs { bird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+) -> TabFetchResult needs { bird.lib.transport.Transport, std.sys.Fs, std.sys.Clock, std.sys.Random } {
     let query_id: str = bird.lib.twitter_client_base.get_query_id(mut client, "GenericTimelineById") ?? ""
     let features: Map<str, bool> = bird.lib.twitter_client_features.build_explore_features(client.feature_overrides.clone())
     let variables: str = "{\"timelineId\":${bird.lib.twitter_client_base.json_string(timeline_id)},\"count\":${max_count * 2},\"includePromotedContent\":false}"
@@ -493,23 +500,35 @@ fn fetch_timeline_tab(
     let url: str = "${bird.lib.twitter_client_constants.TWITTER_API_BASE}/${query_id}/GenericTimelineById?${bird.lib.twitter_client_read.build_query(params)}"
     let outcome: bird.lib.twitter_client_read.HttpOutcome = bird.lib.twitter_client_read.http_get(client.clone(), url)
     match outcome {
-        bird.lib.twitter_client_read.HttpOutcome.Err { message } => .Err(message.clone()),
+        bird.lib.twitter_client_read.HttpOutcome.Err { message } => TabFetchResult { error: .Some(message.clone()) },
         bird.lib.twitter_client_read.HttpOutcome.Ok { status, body, .. } => {
             if !bird.lib.twitter_client_read.is_ok(status) {
-                return .Err(bird.lib.twitter_client_read.http_error_message(status, body))
+                return TabFetchResult { error: .Some(bird.lib.twitter_client_read.http_error_message(status, body)) }
             }
             let data: std.json.Value = match bird.lib.twitter_client_read.parse_json_result(body) {
                 .Ok(v) => v,
-                .Err(msg) => return .Err(msg),
+                .Err(msg) => return TabFetchResult { error: .Some(msg) },
             }
-            if bird.lib.twitter_client_read.json_is_null(data) {
-                return .Err(bird.lib.jsjson.null_read_error("errors"))
-            }
-            match bird.lib.twitter_client_read.json_errors_joined(data, "; ") {
-                .Some(message) => return .Err(message),
+            match client.debug.debug_json.clone() {
+                .Some(base) => {
+                    let path: str = bird.lib.debug_log.debug_json_path(base, tab_name(tab))
+                    let _ = try {
+                        std.sys.write_text(path, bird.lib.jsjson.stringify_pretty(data.clone(), 2))?
+                        true
+                    } catch {
+                        std.sys.IoError { .. } => false,
+                    }
+                },
                 .None => (),
             }
-            .Ok(parse_timeline_tab_items(data, tab_name(tab), max_count, ai_only, include_raw))
+            if bird.lib.twitter_client_read.json_is_null(data) {
+                return TabFetchResult { error: .Some(bird.lib.jsjson.null_read_error("errors")) }
+            }
+            match bird.lib.twitter_client_read.json_errors_joined(data.clone(), "; ") {
+                .Some(message) => return TabFetchResult { error: .Some(message) },
+                .None => (),
+            }
+            TabFetchResult { items: parse_timeline_tab_items(data, tab_name(tab), max_count, ai_only, include_raw), error: .None }
         },
     }
 }
@@ -537,18 +556,24 @@ fn enrich_with_tweets(
     }
 }
 
-/// Merges per-tab news items with cross-tab headline dedup, early stop, and count truncation.
-/// Mirrors the merge loop in `getNews`.
-pub fn merge_news_tabs(
+/// Merges per-tab news items with cross-tab headline dedup, early stop, count truncation,
+/// and `BIRD_DEBUG` progress lines. Mirrors the merge loop in `getNews`.
+pub fn merge_news_tabs_observed(
     tab_count: u64,
     count: u64,
-    fetch_tab: (u64) -> Vec<bird.lib.twitter_client_types.NewsItem>,
+    fetch_tab: (u64) -> TabFetchResult,
+    mut debug: bird.lib.debug_log.DebugLog,
+    tab_names: Vec<str>,
 ) -> Vec<bird.lib.twitter_client_types.NewsItem> {
     let all_items: Vec<bird.lib.twitter_client_types.NewsItem> = []
     let seen_headlines: Set<str> = Set.new()
+    if debug.debug {
+        debug.line("[getNews] Fetching from tabs: ${std.text.join(tab_names.clone(), ", ")}")
+    }
     let i: u64 = 0
     while i < tab_count {
-        let tab_items: Vec<bird.lib.twitter_client_types.NewsItem> = fetch_tab(i)
+        let fetched: TabFetchResult = fetch_tab(i)
+        let tab_items: Vec<bird.lib.twitter_client_types.NewsItem> = fetched.items.clone()
         for j in 0..tab_items.len() {
             let item: bird.lib.twitter_client_types.NewsItem = tab_items[j].clone()
             if !seen_headlines.contains(item.headline.clone()) {
@@ -556,8 +581,21 @@ pub fn merge_news_tabs(
                 all_items.push(item)
             }
         }
-        if all_items.len() >= count {
-            break
+        let name: str = if i < tab_names.len() { tab_names[i].clone() } else { "" }
+        match fetched.error {
+            .Some(e) => {
+                if debug.debug {
+                    debug.line("[getNews] Error fetching tab ${name}: ${e}")
+                }
+            },
+            .None => {
+                if debug.debug {
+                    debug.line("[getNews] Tab ${name}: found ${tab_items.len()} items, total unique: ${all_items.len()}")
+                }
+                if all_items.len() >= count {
+                    break
+                }
+            },
         }
         i += 1
     }
@@ -567,6 +605,17 @@ pub fn merge_news_tabs(
         items.push(all_items[k].clone())
     }
     items
+}
+
+/// Merges per-tab news items with cross-tab headline dedup, early stop, and count truncation.
+/// Mirrors the merge loop in `getNews`.
+pub fn merge_news_tabs(
+    tab_count: u64,
+    count: u64,
+    fetch_tab: (u64) -> Vec<bird.lib.twitter_client_types.NewsItem>,
+) -> Vec<bird.lib.twitter_client_types.NewsItem> {
+    let debug: bird.lib.debug_log.DebugLog = bird.lib.debug_log.DebugLog {}
+    merge_news_tabs_observed(tab_count, count, { idx: u64 => TabFetchResult { items: fetch_tab(idx), error: .None } }, mut debug, [])
 }
 
 /// Mirrors `getNews`.
@@ -588,17 +637,22 @@ pub fn get_news(
     let include_raw: bool = options.include_raw
     let with_tweets: bool = options.with_tweets
     let tweets_per_item: u64 = options.tweets_per_item
-    let items: Vec<bird.lib.twitter_client_types.NewsItem> = merge_news_tabs(tabs.len(), count, { idx: u64 => {
+    let tab_names: Vec<str> = []
+    for i in 0..tabs.len() {
+        tab_names.push(tab_name(tabs[i]))
+    }
+    let debug: bird.lib.debug_log.DebugLog = client.debug.clone()
+    let items: Vec<bird.lib.twitter_client_types.NewsItem> = merge_news_tabs_observed(tabs.len(), count, { idx: u64 => {
         let tab: bird.lib.twitter_client_types.ExploreTab = tabs[idx]
         let tid: str = timeline_id(tab)
         if tid.len() == 0 {
-            return []
+            return TabFetchResult {}
         }
-        match fetch_timeline_tab(mut client, tab, tid, count, ai_only, include_raw) {
-            .Ok(tab_items) => tab_items,
-            .Err(_) => [],
-        }
-    } })
+        fetch_timeline_tab(mut client, tab, tid, count, ai_only, include_raw)
+    } }, mut debug, tab_names)
+    for i in 0..debug.lines.len() {
+        client.debug.lines.push(debug.lines[i].clone())
+    }
     if items.len() == 0 {
         return bird.lib.twitter_client_types.NewsResult {
             success: false,

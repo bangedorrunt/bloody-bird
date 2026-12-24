@@ -269,11 +269,11 @@ fn fetch_user_article_plain_text(
     }
 }
 
-fn parse_tweets(instructions: Option<std.json.Value>, quote_depth: i64, include_raw: bool) -> Vec<bird.types.tweet.Tweet> {
-    bird.lib.twitter_client_utils.parse_tweets_from_instructions(instructions, bird.lib.twitter_client_types.ParseTweetsOptions {
+fn parse_tweets(instructions: Option<std.json.Value>, quote_depth: i64, include_raw: bool, mut debug: bird.lib.debug_log.DebugLog) -> Vec<bird.types.tweet.Tweet> {
+    bird.lib.twitter_client_utils.parse_tweets_from_instructions_with_debug(instructions, bird.lib.twitter_client_types.ParseTweetsOptions {
         quote_depth,
         include_raw,
-    })
+    }, mut debug)
 }
 
 fn detail_instructions(data: std.json.Value) -> Option<std.json.Value> {
@@ -310,11 +310,11 @@ pub fn get_tweet(
             tweet_id,
         ),
     }
-    let mapped: Option<bird.types.tweet.Tweet> = bird.lib.twitter_client_utils.map_tweet_result(tweet_result, bird.lib.twitter_client_types.MapTweetOptions {
+    let mapped: Option<bird.types.tweet.Tweet> = bird.lib.twitter_client_utils.map_tweet_result_with_debug(tweet_result.clone(), bird.lib.twitter_client_types.MapTweetOptions {
         quote_depth: client.quote_depth,
         include_raw: options.include_raw,
-    })
-    let article_text: Option<str> = bird.lib.twitter_client_utils.extract_article_text(tweet_result)
+    }, mut client.debug)
+    let article_text: Option<str> = bird.lib.twitter_client_utils.extract_article_text_with_debug(tweet_result, mut client.debug)
     match mapped {
         .Some(mut_tweet) => {
             let mut_tweet_out: bird.types.tweet.Tweet = mut_tweet
@@ -382,7 +382,7 @@ pub fn get_replies(
         .None => std.json.Value.Null,
     }
     let instructions: Option<std.json.Value> = detail_instructions(data)
-    let tweets: Vec<bird.types.tweet.Tweet> = parse_tweets(instructions, client.quote_depth, options.include_raw)
+    let tweets: Vec<bird.types.tweet.Tweet> = parse_tweets(instructions, client.quote_depth, options.include_raw, mut client.debug)
     let replies: Vec<bird.types.tweet.Tweet> = []
     for i in 0..tweets.len() {
         if tweets[i].in_reply_to_status_id == .Some(tweet_id.clone()) {
@@ -407,7 +407,7 @@ pub fn get_thread(
         .None => std.json.Value.Null,
     }
     let instructions: Option<std.json.Value> = detail_instructions(data)
-    let tweets: Vec<bird.types.tweet.Tweet> = parse_tweets(instructions, client.quote_depth, options.include_raw)
+    let tweets: Vec<bird.types.tweet.Tweet> = parse_tweets(instructions, client.quote_depth, options.include_raw, mut client.debug)
     let root_id: str = find_root_id(tweets.clone(), tweet_id.clone())
     let thread: Vec<bird.types.tweet.Tweet> = []
     for i in 0..tweets.len() {
@@ -489,7 +489,7 @@ pub fn get_replies_paged(
                 .None => std.json.Value.Null,
             }
             let instructions: Option<std.json.Value> = detail_instructions(data)
-            let tweets: Vec<bird.types.tweet.Tweet> = parse_tweets(instructions.clone(), client.quote_depth, include_raw)
+            let tweets: Vec<bird.types.tweet.Tweet> = parse_tweets(instructions.clone(), client.quote_depth, include_raw, mut client.debug)
             let replies: Vec<bird.types.tweet.Tweet> = []
             for i in 0..tweets.len() {
                 if tweets[i].in_reply_to_status_id == .Some(tweet_id.clone()) {
@@ -529,7 +529,7 @@ pub fn get_thread_paged(
                 .None => std.json.Value.Null,
             }
             let instructions: Option<std.json.Value> = detail_instructions(data)
-            let tweets: Vec<bird.types.tweet.Tweet> = parse_tweets(instructions.clone(), client.quote_depth, include_raw)
+            let tweets: Vec<bird.types.tweet.Tweet> = parse_tweets(instructions.clone(), client.quote_depth, include_raw, mut client.debug)
             if root_id is .None {
                 root_id = .Some(find_root_id(tweets.clone(), tweet_id.clone()))
             }

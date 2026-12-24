@@ -435,6 +435,67 @@ pub fn stringify(v: std.json.Value) -> str {
     }
 }
 
+priv fn push_indent(mut out: str, n: u64) -> () {
+    for _ in 0..n {
+        out.push(" ")
+    }
+}
+
+priv fn write_pretty(v: std.json.Value, indent: u64, depth: u64, mut out: str) -> () {
+    match v {
+        std.json.Value.Null => out.push("null"),
+        std.json.Value.Bool { value } => out.push(if value { "true" } else { "false" }),
+        std.json.Value.Number { value } => out.push(stringify_number_text(value.text.clone())),
+        std.json.Value.Str { value } => out.push(encode_string(value.clone())),
+        std.json.Value.List { items } => {
+            let xs: [std.json.Value] = std.buf.view_of(items)
+            if xs.len() == 0 {
+                out.push("[]")
+                return
+            }
+            out.push("[\n")
+            for i in 0..xs.len() {
+                if i > 0 {
+                    out.push(",\n")
+                }
+                push_indent(mut out, indent * (depth + 1))
+                write_pretty(xs[i].clone(), indent, depth + 1, mut out)
+            }
+            out.push("\n")
+            push_indent(mut out, indent * depth)
+            out.push("]")
+        },
+        std.json.Value.Object { keys, values } => {
+            let ks: [str] = std.buf.view_of(keys)
+            let vs: [std.json.Value] = std.buf.view_of(values)
+            if ks.len() == 0 {
+                out.push("{}")
+                return
+            }
+            out.push("{\n")
+            for i in 0..ks.len() {
+                if i > 0 {
+                    out.push(",\n")
+                }
+                push_indent(mut out, indent * (depth + 1))
+                out.push(encode_string(ks[i].clone()))
+                out.push(": ")
+                write_pretty(vs[i].clone(), indent, depth + 1, mut out)
+            }
+            out.push("\n")
+            push_indent(mut out, indent * depth)
+            out.push("}")
+        },
+    }
+}
+
+/// Mirrors `JSON.stringify(v, null, indent)`.
+pub fn stringify_pretty(v: std.json.Value, indent: u64) -> str {
+    let out: str = ""
+    write_pretty(v, indent, 0, mut out)
+    out
+}
+
 /// Mirrors `JSON.stringify` for a JS number (non-finite -> `null`).
 pub fn number_json(v: f64) -> str {
     if !std.f64.is_finite(v) {

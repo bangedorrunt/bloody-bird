@@ -121,6 +121,7 @@ pub fn run_user_tweets(
             page_delay_ms,
         },
     )
+    bird.cli.shared.flush_debug(mut sink, mut client)
     if result.success {
         let is_json: bool = parsed.flag("json") || parsed.flag("json_full")
         bird.cli.render.print_tweets_result(mut sink, result.clone(), ctx.clone(), bird.cli.render.PrintTweetsResultOptions {

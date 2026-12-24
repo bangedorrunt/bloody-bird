@@ -130,10 +130,10 @@ fn fetch_search_page(
                     .None => (),
                 }
                 let instructions: Option<std.json.Value> = bird.lib.twitter_client_read.json_nested(data, ["data", "search_by_raw_query", "search_timeline", "timeline", "instructions"])
-                let page_tweets: Vec<bird.types.tweet.Tweet> = bird.lib.twitter_client_utils.parse_tweets_from_instructions(instructions.clone(), bird.lib.twitter_client_types.ParseTweetsOptions {
+                let page_tweets: Vec<bird.types.tweet.Tweet> = bird.lib.twitter_client_utils.parse_tweets_from_instructions_with_debug(instructions.clone(), bird.lib.twitter_client_types.ParseTweetsOptions {
                     quote_depth: client.quote_depth,
                     include_raw,
-                })
+                }, mut client.debug)
                 let next_cursor: Option<str> = bird.lib.twitter_client_utils.extract_cursor_from_instructions(instructions, "Bottom")
                 return SearchPageResult { success: true, tweets: page_tweets, cursor: next_cursor, error: .None, had404 }
             },

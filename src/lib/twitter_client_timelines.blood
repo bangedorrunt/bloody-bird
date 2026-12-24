@@ -49,11 +49,11 @@ fn parse_instructions(data: std.json.Value, path: Vec<str>) -> Option<std.json.V
     bird.lib.twitter_client_read.json_nested(data, path)
 }
 
-fn parse_tweets(instructions: Option<std.json.Value>, quote_depth: i64, include_raw: bool) -> Vec<bird.types.tweet.Tweet> {
-    bird.lib.twitter_client_utils.parse_tweets_from_instructions(instructions, bird.lib.twitter_client_types.ParseTweetsOptions {
+fn parse_tweets(instructions: Option<std.json.Value>, quote_depth: i64, include_raw: bool, mut debug: bird.lib.debug_log.DebugLog) -> Vec<bird.types.tweet.Tweet> {
+    bird.lib.twitter_client_utils.parse_tweets_from_instructions_with_debug(instructions, bird.lib.twitter_client_types.ParseTweetsOptions {
         quote_depth,
         include_raw,
-    })
+    }, mut debug)
 }
 
 fn cursor_of(instructions: Option<std.json.Value>) -> Option<str> {
@@ -89,18 +89,32 @@ fn fetch_bookmarks_page(
             body: bird.lib.transport.TransportBody.Empty,
             timeout_ms: .None,
         }
-        let outcome: bird.lib.twitter_client_read.HttpOutcome = bird.lib.twitter_client_read.fetch_with_retry(client_copy, req)
+        if client.debug.debug_bookmarks {
+            let has_cursor: bool = match page_cursor.clone() { .Some(c) => c.len() > 0, .None => false }
+            client.debug.line("[bird][debug][bookmarks] request bookmarks page {\"queryId\":${bird.lib.jsjson.encode_string(query_ids[i].clone())},\"pageCount\":${page_count},\"hasCursor\":${if has_cursor { "true" } else { "false" }}}")
+        }
+        let outcome: bird.lib.twitter_client_read.HttpOutcome = bird.lib.twitter_client_read.fetch_with_retry_debug(client_copy.clone(), req, mut client.debug)
         match outcome {
             bird.lib.twitter_client_read.HttpOutcome.Err { message } => {
+                if client.debug.debug_bookmarks {
+                    client.debug.line("[bird][debug][bookmarks] bookmarks request error {\"queryId\":${bird.lib.jsjson.encode_string(query_ids[i].clone())},\"error\":${bird.lib.jsjson.encode_string(message.clone())}}")
+                }
                 last_error = .Some(message)
             },
             bird.lib.twitter_client_read.HttpOutcome.Ok { status, body, .. } => {
                 if status == 404 {
                     had404 = true
                     last_error = .Some("HTTP 404")
+                    if client.debug.debug_bookmarks {
+                        client.debug.line("[bird][debug][bookmarks] bookmarks 404 {\"queryId\":${bird.lib.jsjson.encode_string(query_ids[i].clone())}}")
+                    }
                     continue
                 }
                 if !bird.lib.twitter_client_read.is_ok(status) {
+                    let clipped: str = bird.lib.twitter_client_base.prefix_200(body.clone())
+                    if client.debug.debug_bookmarks {
+                        client.debug.line("[bird][debug][bookmarks] bookmarks non-200 {\"queryId\":${bird.lib.jsjson.encode_string(query_ids[i].clone())},\"status\":${status},\"body\":${bird.lib.jsjson.encode_string(clipped)}}")
+                    }
                     return FetchPageResult {
                         success: false,
                         tweets: [],
@@ -112,25 +126,50 @@ fn fetch_bookmarks_page(
                 let data: std.json.Value = match bird.lib.twitter_client_read.parse_json_result(body) {
                     .Ok(v) => v,
                     .Err(msg) => {
+                        if client.debug.debug_bookmarks {
+                            client.debug.line("[bird][debug][bookmarks] bookmarks request error {\"queryId\":${bird.lib.jsjson.encode_string(query_ids[i].clone())},\"error\":${bird.lib.jsjson.encode_string(msg.clone())}}")
+                        }
                         last_error = .Some(msg)
                         continue
                     },
                 }
                 if bird.lib.twitter_client_read.json_is_null(data) {
-                    last_error = .Some(bird.lib.jsjson.null_read_error("data"))
+                    let msg: str = bird.lib.jsjson.null_read_error("data")
+                    if client.debug.debug_bookmarks {
+                        client.debug.line("[bird][debug][bookmarks] bookmarks request error {\"queryId\":${bird.lib.jsjson.encode_string(query_ids[i].clone())},\"error\":${bird.lib.jsjson.encode_string(msg.clone())}}")
+                    }
+                    last_error = .Some(msg)
                     continue
                 }
                 let instructions: Option<std.json.Value> = parse_instructions(data.clone(), ["data", "bookmark_timeline_v2", "timeline", "instructions"])
-                let page_tweets: Vec<bird.types.tweet.Tweet> = parse_tweets(instructions.clone(), client.quote_depth, include_raw)
+                let page_tweets: Vec<bird.types.tweet.Tweet> = parse_tweets(instructions.clone(), client.quote_depth, include_raw, mut client.debug)
                 let next_cursor: Option<str> = cursor_of(instructions.clone())
-                match bird.lib.twitter_client_read.json_errors_joined(data, ", ") {
-                    .Some(message) => {
-                        if instructions is .None {
-                            last_error = .Some(message)
-                            continue
+                match bird.lib.twitter_client_read.json_get(data.clone(), "errors") {
+                    .Some(ev) => {
+                        let has_errors: bool = match ev {
+                            std.json.Value.List { items } => std.buf.len(items) > 0,
+                            _ => false,
+                        }
+                        if has_errors {
+                            if client.debug.debug_bookmarks {
+                                client.debug.line("[bird][debug][bookmarks] bookmarks graphql errors (non-fatal) {\"queryId\":${bird.lib.jsjson.encode_string(query_ids[i].clone())},\"errors\":${bird.lib.jsjson.stringify(ev)}}")
+                            }
+                            if instructions is .None {
+                                match bird.lib.twitter_client_read.json_errors_joined(data.clone(), ", ") {
+                                    .Some(message) => {
+                                        last_error = .Some(message)
+                                        continue
+                                    },
+                                    .None => (),
+                                }
+                            }
                         }
                     },
                     .None => (),
+                }
+                if client.debug.debug_bookmarks {
+                    let has_next: bool = match next_cursor.clone() { .Some(c) => c.len() > 0, .None => false }
+                    client.debug.line("[bird][debug][bookmarks] bookmarks page parsed {\"queryId\":${bird.lib.jsjson.encode_string(query_ids[i].clone())},\"tweets\":${page_tweets.len()},\"hasNextCursor\":${if has_next { "true" } else { "false" }}}")
                 }
                 return FetchPageResult { success: true, tweets: page_tweets, cursor: next_cursor, error: .None, had404 }
             },
@@ -285,7 +324,7 @@ fn fetch_likes_page(
                     },
                     .None => (),
                 }
-                let page_tweets: Vec<bird.types.tweet.Tweet> = parse_tweets(instructions.clone(), client.quote_depth, include_raw)
+                let page_tweets: Vec<bird.types.tweet.Tweet> = parse_tweets(instructions.clone(), client.quote_depth, include_raw, mut client.debug)
                 let next_cursor: Option<str> = cursor_of(instructions)
                 return FetchPageResult { success: true, tweets: page_tweets, cursor: next_cursor, error: .None, had404 }
             },
@@ -412,18 +451,32 @@ fn fetch_folder_once(
             body: bird.lib.transport.TransportBody.Empty,
             timeout_ms: .None,
         }
-        let outcome: bird.lib.twitter_client_read.HttpOutcome = bird.lib.twitter_client_read.fetch_with_retry(client_copy, req)
+        if client.debug.debug_bookmarks {
+            let has_cursor: bool = match page_cursor.clone() { .Some(c) => c.len() > 0, .None => false }
+            client.debug.line("[bird][debug][bookmarks] request bookmark folder page {\"queryId\":${bird.lib.jsjson.encode_string(query_ids[i].clone())},\"pageCount\":${page_count},\"hasCursor\":${if has_cursor { "true" } else { "false" }},\"includeCount\":${if include_count { "true" } else { "false" }}}")
+        }
+        let outcome: bird.lib.twitter_client_read.HttpOutcome = bird.lib.twitter_client_read.fetch_with_retry_debug(client_copy.clone(), req, mut client.debug)
         match outcome {
             bird.lib.twitter_client_read.HttpOutcome.Err { message } => {
+                if client.debug.debug_bookmarks {
+                    client.debug.line("[bird][debug][bookmarks] bookmark folder request error {\"queryId\":${bird.lib.jsjson.encode_string(query_ids[i].clone())},\"error\":${bird.lib.jsjson.encode_string(message.clone())}}")
+                }
                 last_error = .Some(message)
             },
             bird.lib.twitter_client_read.HttpOutcome.Ok { status, body, .. } => {
                 if status == 404 {
                     had404 = true
                     last_error = .Some("HTTP 404")
+                    if client.debug.debug_bookmarks {
+                        client.debug.line("[bird][debug][bookmarks] bookmark folder 404 {\"queryId\":${bird.lib.jsjson.encode_string(query_ids[i].clone())}}")
+                    }
                     continue
                 }
                 if !bird.lib.twitter_client_read.is_ok(status) {
+                    let clipped: str = bird.lib.twitter_client_base.prefix_200(body.clone())
+                    if client.debug.debug_bookmarks {
+                        client.debug.line("[bird][debug][bookmarks] bookmark folder non-200 {\"queryId\":${bird.lib.jsjson.encode_string(query_ids[i].clone())},\"status\":${status},\"body\":${bird.lib.jsjson.encode_string(clipped)}}")
+                    }
                     return FetchPageResult {
                         success: false,
                         tweets: [],
@@ -435,25 +488,50 @@ fn fetch_folder_once(
                 let data: std.json.Value = match bird.lib.twitter_client_read.parse_json_result(body) {
                     .Ok(v) => v,
                     .Err(msg) => {
+                        if client.debug.debug_bookmarks {
+                            client.debug.line("[bird][debug][bookmarks] bookmark folder request error {\"queryId\":${bird.lib.jsjson.encode_string(query_ids[i].clone())},\"error\":${bird.lib.jsjson.encode_string(msg.clone())}}")
+                        }
                         last_error = .Some(msg)
                         continue
                     },
                 }
                 if bird.lib.twitter_client_read.json_is_null(data) {
-                    last_error = .Some(bird.lib.jsjson.null_read_error("data"))
+                    let msg: str = bird.lib.jsjson.null_read_error("data")
+                    if client.debug.debug_bookmarks {
+                        client.debug.line("[bird][debug][bookmarks] bookmark folder request error {\"queryId\":${bird.lib.jsjson.encode_string(query_ids[i].clone())},\"error\":${bird.lib.jsjson.encode_string(msg.clone())}}")
+                    }
+                    last_error = .Some(msg)
                     continue
                 }
                 let instructions: Option<std.json.Value> = parse_instructions(data.clone(), ["data", "bookmark_collection_timeline", "timeline", "instructions"])
-                let page_tweets: Vec<bird.types.tweet.Tweet> = parse_tweets(instructions.clone(), client.quote_depth, include_raw)
+                let page_tweets: Vec<bird.types.tweet.Tweet> = parse_tweets(instructions.clone(), client.quote_depth, include_raw, mut client.debug)
                 let next_cursor: Option<str> = cursor_of(instructions.clone())
-                match bird.lib.twitter_client_read.json_errors_joined(data, ", ") {
-                    .Some(message) => {
-                        if instructions is .None {
-                            last_error = .Some(message)
-                            continue
+                match bird.lib.twitter_client_read.json_get(data.clone(), "errors") {
+                    .Some(ev) => {
+                        let has_errors: bool = match ev {
+                            std.json.Value.List { items } => std.buf.len(items) > 0,
+                            _ => false,
+                        }
+                        if has_errors {
+                            if client.debug.debug_bookmarks {
+                                client.debug.line("[bird][debug][bookmarks] bookmark folder graphql errors (non-fatal) {\"queryId\":${bird.lib.jsjson.encode_string(query_ids[i].clone())},\"errors\":${bird.lib.jsjson.stringify(ev)}}")
+                            }
+                            if instructions is .None {
+                                match bird.lib.twitter_client_read.json_errors_joined(data.clone(), ", ") {
+                                    .Some(message) => {
+                                        last_error = .Some(message)
+                                        continue
+                                    },
+                                    .None => (),
+                                }
+                            }
                         }
                     },
                     .None => (),
+                }
+                if client.debug.debug_bookmarks {
+                    let has_next: bool = match next_cursor.clone() { .Some(c) => c.len() > 0, .None => false }
+                    client.debug.line("[bird][debug][bookmarks] bookmark folder page parsed {\"queryId\":${bird.lib.jsjson.encode_string(query_ids[i].clone())},\"tweets\":${page_tweets.len()},\"hasNextCursor\":${if has_next { "true" } else { "false" }}}")
                 }
                 return FetchPageResult { success: true, tweets: page_tweets, cursor: next_cursor, error: .None, had404 }
             },

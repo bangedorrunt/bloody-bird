@@ -114,6 +114,14 @@ pub fn CliSink.out_line(mut s: CliSink, text: str) {
     s.chunks.push(OutputChunk { is_err: false, text: "${text}\n" })
 }
 
+/// Writes buffered `BIRD_DEBUG*` lines to stderr and clears them.
+pub fn flush_debug(mut sink: CliSink, mut client: bird.lib.twitter_client_base.TwitterClient) -> () {
+    for i in 0..client.debug.lines.len() {
+        sink.err_line(client.debug.lines[i].clone())
+    }
+    client.debug.lines.clear()
+}
+
 pub fn CliSink.err_line(mut s: CliSink, text: str) {
     s.chunks.push(OutputChunk { is_err: true, text: "${text}\n" })
 }

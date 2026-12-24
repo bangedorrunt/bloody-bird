@@ -88,6 +88,7 @@ fn fetch_thread(
         bookmark.id.clone(),
         bird.lib.twitter_client_types.TweetFetchOptions { include_raw },
     )
+    bird.cli.shared.flush_debug(mut sink, mut client)
     if !thread_result.success {
         sink.err_line("${ctx.p(bird.lib.output.StatusKind.Warn)}Failed to expand thread for ${bookmark.id}: ${thread_result.error ?? "Unknown error"}")
         return .None
@@ -201,6 +202,7 @@ pub fn run_bookmarks(
             }
         },
     }
+    bird.cli.shared.flush_debug(mut sink, mut client)
     if !result.success {
         sink.err_line("${ctx.p(bird.lib.output.StatusKind.Err)}Failed to fetch bookmarks: ${result.error ?? ""}")
         return 1
@@ -319,6 +321,7 @@ pub fn run_bookmarks(
                             parent_id,
                             bird.lib.twitter_client_types.TweetFetchOptions { include_raw },
                         )
+                        bird.cli.shared.flush_debug(mut sink, mut client)
                         if parent_result.success && parent_result.tweet is .Some(_) {
                             match parent_result.tweet {
                                 .Some(t) => expanded_results.push(t),

@@ -1,0 +1,39 @@
+namespace bird.lib.debug_log
+
+/// Debug output requested by the reference CLI's `BIRD_DEBUG*` env vars.
+/// Library code appends lines here; the CLI flushes them to stderr in order.
+@derive(Eq)
+pub struct DebugLog {
+    pub debug: bool = false
+    pub debug_json: Option<str> = .None
+    pub debug_article: bool = false
+    pub debug_bookmarks: bool = false
+    pub lines: Vec<str> = []
+}
+
+/// Reads the debug flags from an environment map (mirrors `process.env.BIRD_DEBUG*`).
+pub fn DebugLog.from_env(env: Map<str, str>) -> DebugLog {
+    let debug: bool = (env.get_cloned("BIRD_DEBUG") ?? "") == "1"
+    let debug_json: Option<str> = match env.get_cloned("BIRD_DEBUG_JSON") {
+        .Some(v) => if v.len() > 0 { .Some(v) } else { .None },
+        .None => .None,
+    }
+    let debug_article: bool = (env.get_cloned("BIRD_DEBUG_ARTICLE") ?? "") == "1"
+    let debug_bookmarks: bool = (env.get_cloned("BIRD_DEBUG_BOOKMARKS") ?? "") == "1"
+    DebugLog { debug, debug_json, debug_article, debug_bookmarks, lines: [] }
+}
+
+pub fn DebugLog.line(mut d: DebugLog, text: str) -> () {
+    d.lines.push(text.clone())
+}
+
+/// Mirrors `process.env.BIRD_DEBUG_JSON.replace('.json', `-${tabName}.json`)`.
+pub fn debug_json_path(base: str, tab_name: str) -> str {
+    let marker: str = ".json"
+    let idx: u64 = try {
+        base.find(marker)?
+    } catch {
+        NotFound { .. } => return base.clone(),
+    }
+    "${base[0..idx]}-${tab_name}.json${base[idx + marker.len()..]}"
+}

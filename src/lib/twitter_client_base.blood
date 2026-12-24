@@ -86,6 +86,7 @@ pub struct TwitterClient {
     pub query_ids: bird.lib.runtime_query_ids.QueryIdStore
     pub feature_overrides: bird.data.features.FeatureOverrides
     pub node_env: Option<str> = .None
+    pub debug: bird.lib.debug_log.DebugLog = bird.lib.debug_log.DebugLog {}
 }
 
 pub const DEFAULT_USER_AGENT: str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
@@ -290,7 +291,7 @@ fn is_ok(status: u16) -> bool {
     status >= 200 && status < 300
 }
 
-fn prefix_200(text: str) -> str {
+pub fn prefix_200(text: str) -> str {
     if bird.lib.jsstr.utf16_len(text.clone()) <= 200 {
         return text.clone()
     }

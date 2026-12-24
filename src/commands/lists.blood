@@ -139,6 +139,7 @@ pub fn run_list_timeline(
     } else {
         bird.lib.twitter_client_lists.get_list_timeline(mut client, list_id, count_u64, bird.lib.twitter_client_types.TimelineFetchOptions { include_raw })
     }
+    bird.cli.shared.flush_debug(mut sink, mut client)
     if result.success {
         let is_json: bool = parsed.flag("json") || parsed.flag("json_full")
         bird.cli.render.print_tweets_result(mut sink, result, ctx.clone(), bird.cli.render.PrintTweetsResultOptions {
