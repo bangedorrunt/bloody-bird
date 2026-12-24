@@ -5,14 +5,14 @@ fn plain_colors() -> bird.cli.colors.CliColors {
 }
 
 fn root_help() -> str {
-    match bird.cli.program.render_help_for(.None, "0.8.0", plain_colors()) {
+    match bird.cli.program.render_help_for(.None, "0.8.0", plain_colors(), bird.cli.program.GlobalDefaults {}) {
         .Ok(s) => s,
         .Err(_) => "",
     }
 }
 
 fn cmd_help(name: str) -> str {
-    match bird.cli.program.render_help_for(.Some(name.clone()), "0.8.0", plain_colors()) {
+    match bird.cli.program.render_help_for(.Some(name.clone()), "0.8.0", plain_colors(), bird.cli.program.GlobalDefaults {}) {
         .Ok(s) => s,
         .Err(_) => "",
     }
@@ -90,7 +90,7 @@ test "program: search help shows json-full" {
 }
 
 test "program: help for unknown command errors" {
-    match bird.cli.program.render_help_for(.Some("nope"), "0.8.0", plain_colors()) {
+    match bird.cli.program.render_help_for(.Some("nope"), "0.8.0", plain_colors(), bird.cli.program.GlobalDefaults {}) {
         .Ok(_) => assert false,
         .Err(e) => assert e == "Unknown command: nope",
     }
@@ -444,11 +444,11 @@ test "program: cookie-source normalizes values and rejects invalid eagerly" {
 }
 
 test "program: help command matches canonical names only" {
-    match bird.cli.program.render_help_for(.Some("trending"), "0.8.0", plain_colors()) {
+    match bird.cli.program.render_help_for(.Some("trending"), "0.8.0", plain_colors(), bird.cli.program.GlobalDefaults {}) {
         .Ok(_) => assert false,
         .Err(e) => assert e == "Unknown command: trending",
     }
-    match bird.cli.program.render_help_for(.Some("news"), "0.8.0", plain_colors()) {
+    match bird.cli.program.render_help_for(.Some("news"), "0.8.0", plain_colors(), bird.cli.program.GlobalDefaults {}) {
         .Ok(s) => assert s.contains("Usage: bird news|trending [options]"),
         .Err(_) => assert false,
     }

@@ -454,6 +454,53 @@ priv fn root_option_specs() -> Vec<OptionSpec> {
     out
 }
 
+/// Global options with config defaults injected like commander `.option(..., default)`.
+pub fn global_options_with_defaults(defaults: GlobalDefaults) -> Vec<OptionSpec> {
+    let out: Vec<OptionSpec> = []
+    for o in move global_options() {
+        let spec: OptionSpec = o
+        let key: str = spec.canonical.clone()
+        if key == "chrome_profile" {
+            match defaults.chrome_profile.clone() {
+                .Some(v) => spec.default = .Some(v),
+                .None => (),
+            }
+        }
+        if key == "chrome_profile_dir" {
+            match defaults.chrome_profile_dir.clone() {
+                .Some(v) => spec.default = .Some(v),
+                .None => (),
+            }
+        }
+        if key == "firefox_profile" {
+            match defaults.firefox_profile.clone() {
+                .Some(v) => spec.default = .Some(v),
+                .None => (),
+            }
+        }
+        out.push(spec)
+    }
+    out
+}
+
+priv fn root_option_specs_with_defaults(defaults: GlobalDefaults) -> Vec<OptionSpec> {
+    let out: Vec<OptionSpec> = []
+    out.push(version_spec())
+    for o in move global_options_with_defaults(defaults) {
+        out.push(o)
+    }
+    out
+}
+
+/// Defaults injected from config for global options, mirroring `createProgram` in program.ts.
+pub fn global_defaults_from_config(config: bird.lib.config.BirdConfig) -> GlobalDefaults {
+    GlobalDefaults {
+        chrome_profile: config.chrome_profile.clone(),
+        chrome_profile_dir: config.chrome_profile_dir.clone(),
+        firefox_profile: config.firefox_profile.clone(),
+    }
+}
+
 /// Commander's `option.flags` string, e.g. `-n, --count <number>` or `--json`.
 pub fn flags_string(spec: OptionSpec) -> str {
     let out: str = ""
@@ -897,7 +944,7 @@ priv fn after_all_text(colors: bird.cli.colors.CliColors) -> str {
 }
 
 /// Mirrors commander's root help output (banner, usage, options, commands, afterAll text).
-pub fn render_root_help(version: str, colors: bird.cli.colors.CliColors) -> str {
+pub fn render_root_help(version: str, colors: bird.cli.colors.CliColors, defaults: GlobalDefaults) -> str {
     let pad_width: u64 = pad_width_root()
     let lines: Vec<str> = []
     let usage_title: str = colors.section("Usage:")
@@ -907,7 +954,7 @@ pub fn render_root_help(version: str, colors: bird.cli.colors.CliColors) -> str 
     let desc: str = box_wrap(colors.muted("Post tweets and replies via Twitter/X GraphQL API"), 80)
     lines.push(desc)
     lines.push("")
-    let root_opts: Vec<OptionSpec> = root_option_specs()
+    let root_opts: Vec<OptionSpec> = root_option_specs_with_defaults(defaults)
     root_opts.push(help_spec())
     let opt_items: Vec<str> = format_options_list(root_opts, pad_width, colors)
     for l in format_item_list("Options:", opt_items, colors) {
@@ -924,7 +971,7 @@ pub fn render_root_help(version: str, colors: bird.cli.colors.CliColors) -> str 
 
 /// Mirrors commander's subcommand help output (banner, usage, arguments, options,
 /// global options, after help, afterAll text).
-pub fn render_command_help(cmd: CommandSpec, version: str, colors: bird.cli.colors.CliColors) -> str {
+pub fn render_command_help(cmd: CommandSpec, version: str, colors: bird.cli.colors.CliColors, defaults: GlobalDefaults) -> str {
     let pad_width: u64 = pad_width_command(cmd.clone())
     let lines: Vec<str> = []
     let usage_title: str = colors.section("Usage:")
@@ -947,7 +994,7 @@ pub fn render_command_help(cmd: CommandSpec, version: str, colors: bird.cli.colo
     for l in format_item_list("Options:", opt_items, colors) {
         lines.push(l.clone())
     }
-    let global_items: Vec<str> = format_options_list(root_option_specs(), pad_width, colors)
+    let global_items: Vec<str> = format_options_list(root_option_specs_with_defaults(defaults), pad_width, colors)
     for l in format_item_list("Global Options:", global_items, colors) {
         lines.push(l.clone())
     }
@@ -967,11 +1014,11 @@ pub fn render_command_help(cmd: CommandSpec, version: str, colors: bird.cli.colo
 }
 
 /// Mirrors the `help [command]` handler (canonical command names only).
-pub fn render_help_for(name: Option<str>, version: str, colors: bird.cli.colors.CliColors) -> Result<str, str> {
+pub fn render_help_for(name: Option<str>, version: str, colors: bird.cli.colors.CliColors, defaults: GlobalDefaults) -> Result<str, str> {
     match name {
-        .None => .Ok(render_root_help(version, colors)),
+        .None => .Ok(render_root_help(version, colors, defaults)),
         .Some(n) => match find_command_canonical(n.clone()) {
-            .Some(c) => .Ok(render_command_help(c, version, colors)),
+            .Some(c) => .Ok(render_command_help(c, version, colors, defaults)),
             .None => .Err("Unknown command: ${n}"),
         },
     }
@@ -1611,6 +1658,11 @@ pub fn parse_args(args: Vec<str>) -> Result<ParsedCommand, ParseError> {
 
 /// Applies the `bird <tweet-id-or-url>` shorthand, then parses.
 pub fn parse_invocation(raw_args: Vec<str>) -> Result<ParsedCommand, ParseError> {
+    parse_invocation_with_defaults(raw_args, GlobalDefaults {})
+}
+
+/// Applies the `bird <tweet-id-or-url>` shorthand, then parses with config defaults.
+pub fn parse_invocation_with_defaults(raw_args: Vec<str>, defaults: GlobalDefaults) -> Result<ParsedCommand, ParseError> {
     let normalized: Vec<str> = if raw_args.len() > 0 && raw_args[0] == "--" {
         let out: Vec<str> = []
         for i in 1..raw_args.len() {
@@ -1639,8 +1691,8 @@ pub fn parse_invocation(raw_args: Vec<str>) -> Result<ParsedCommand, ParseError>
             for i in 2..argv.len() {
                 rest.push(argv[i].clone())
             }
-            parse_args(rest)
+            parse_args_with_defaults(rest, defaults)
         },
-        .None => parse_args(normalized),
+        .None => parse_args_with_defaults(normalized, defaults),
     }
 }

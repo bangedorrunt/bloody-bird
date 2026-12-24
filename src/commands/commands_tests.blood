@@ -716,7 +716,7 @@ test "commands: unfollow and follow failure output" {
 test "commands: help lists all 24 commands" {
     let version = "0.8.0"
     let colors = bird.cli.colors.CliColors { enabled: false }
-    let help = match bird.cli.program.render_help_for(.None, version, colors) {
+    let help = match bird.cli.program.render_help_for(.None, version, colors, bird.cli.program.GlobalDefaults {}) {
         .Ok(t) => t,
         .Err(_) => "",
     }

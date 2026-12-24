@@ -167,16 +167,17 @@ pub fn run_cli(invocation: Invocation, mut sink: bird.cli.shared.CliSink) -> u8 
         let line: str = raw_colors.muted("${prefix}${config_load.warnings[i]}")
         sink.err_line(line)
     }
-    match bird.cli.program.parse_invocation(args) {
+    let defaults: bird.cli.program.GlobalDefaults = bird.cli.program.global_defaults_from_config(config_load.config.clone())
+    match bird.cli.program.parse_invocation_with_defaults(args, defaults) {
         .Ok(p) => {
             if p.help_error {
-                let text: str = bird.cli.program.render_root_help(version, raw_colors)
+                let text: str = bird.cli.program.render_root_help(version, raw_colors, defaults)
                 sink.chunks.push(bird.cli.shared.OutputChunk { is_err: true, text })
                 return 1
             }
             if p.help {
                 let target: Option<str> = if p.command.len() > 0 { .Some(p.command.clone()) } else { .None }
-                let text: str = match bird.cli.program.render_help_for(target, version, raw_colors) {
+                let text: str = match bird.cli.program.render_help_for(target, version, raw_colors, defaults) {
                     .Ok(t) => t,
                     .Err(e) => "${e}\n",
                 }

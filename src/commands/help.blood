@@ -11,21 +11,22 @@ pub fn run_help(
         std.sys.Env.var_non_empty("BIRD_VERSION"),
         std.sys.Env.var_non_empty("BIRD_GIT_SHA"),
     )
+    let defaults: bird.cli.program.GlobalDefaults = bird.cli.program.global_defaults_from_config(ctx.config.clone())
     match parsed.positional(0) {
         .None => {
-            let text: str = bird.cli.program.render_root_help(version, ctx.colors)
+            let text: str = bird.cli.program.render_root_help(version, ctx.colors, defaults)
             sink.out_raw(text)
             0
         },
         .Some(name) => {
             if name.len() == 0 {
-                let text: str = bird.cli.program.render_root_help(version, ctx.colors)
+                let text: str = bird.cli.program.render_root_help(version, ctx.colors, defaults)
                 sink.out_raw(text)
                 return 0
             }
             match bird.cli.program.find_command_canonical(name.clone()) {
                 .Some(cmd) => {
-                    let text: str = bird.cli.program.render_command_help(cmd, version, ctx.colors)
+                    let text: str = bird.cli.program.render_command_help(cmd, version, ctx.colors, defaults)
                     sink.out_raw(text)
                     0
                 },

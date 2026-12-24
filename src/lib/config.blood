@@ -220,8 +220,8 @@ fn read_config_text(path: str) -> Result<Option<str>, str> needs { std.sys.Fs } 
     try {
         .Ok(.Some(std.sys.Fs.read_text_os(std.path.OsPath.from_str(path))?))
     } catch {
-        std.sys.IoError { .. } => .Err("Failed to read config at ${path}"),
-        std.Malformed { .. } => .Err("Failed to read config at ${path}: invalid UTF-8"),
+        std.sys.IoError { kind, path: err_path } => .Err("Failed to parse config at ${path}: ${bird.lib.nodefs.read_error_message(std.sys.IoError { kind, path: err_path }, path)}"),
+        std.Malformed { .. } => .Err("Failed to parse config at ${path}: invalid UTF-8"),
     }
 }
 
