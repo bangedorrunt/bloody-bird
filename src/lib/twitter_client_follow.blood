@@ -64,15 +64,23 @@ fn json_errors_list(data: std.json.Value) -> Vec<std.json.Value> {
     }
 }
 
+/// True when `data.errors` is a non-empty string (JS `.length > 0` then `.map` throws).
+fn errors_is_non_empty_string(data: std.json.Value) -> bool {
+    match bird.lib.twitter_client_read.json_get(data, "errors") {
+        .Some(std.json.Value.Str { value }) => value.len() > 0,
+        _ => false,
+    }
+}
+
 /// Mirrors `followViaRest` response handling.
 pub fn parse_follow_rest_response(status: u16, body: str) -> FollowRestOutcome {
     if !bird.lib.twitter_client_read.is_ok(status) {
         match bird.lib.twitter_client_read.parse_json(body) {
             .Some(data) => {
-                let errors: Vec<std.json.Value> = json_errors_list(data)
+                let errors: Vec<std.json.Value> = json_errors_list(data.clone())
                 if errors.len() > 0 {
                     let first: std.json.Value = errors[0].clone()
-                    let message: str = bird.lib.twitter_client_read.json_get_str(first, "message") ?? ""
+                    let message: str = bird.lib.twitter_client_read.json_get_str(first, "message") ?? "undefined"
                     let code_value: Option<std.json.Value> = bird.lib.twitter_client_read.json_get(first, "code")
                     let code_num: Option<f64> = match code_value.clone() {
                         .Some(std.json.Value.Number { value }) => try {
@@ -104,6 +112,9 @@ pub fn parse_follow_rest_response(status: u16, body: str) -> FollowRestOutcome {
                     }
                     return FollowRestOutcome.Retry { error: "${message} (code ${code_text})" }
                 }
+                if errors_is_non_empty_string(data) {
+                    return FollowRestOutcome.Retry { error: "undefined (code undefined)" }
+                }
             },
             .None => (),
         }
@@ -115,6 +126,9 @@ pub fn parse_follow_rest_response(status: u16, body: str) -> FollowRestOutcome {
     }
     if bird.lib.twitter_client_read.json_is_null(data) {
         return FollowRestOutcome.Retry { error: bird.lib.jsjson.null_read_error("errors") }
+    }
+    if errors_is_non_empty_string(data.clone()) {
+        return FollowRestOutcome.Retry { error: "data.errors.map is not a function" }
     }
     match bird.lib.twitter_client_read.json_errors_joined(data, ", ") {
         .Some(message) => return FollowRestOutcome.Retry { error: message },
@@ -155,17 +169,30 @@ pub fn parse_follow_graphql_response(status: u16, body: str) -> FollowGraphqlOut
     if bird.lib.twitter_client_read.json_is_null(data) {
         return FollowGraphqlOutcome.Retry { error: bird.lib.jsjson.null_read_error("errors"), had404: false }
     }
-    match bird.lib.twitter_client_read.json_errors_joined(data, ", ") {
+    if errors_is_non_empty_string(data.clone()) {
+        return FollowGraphqlOutcome.Retry { error: "data.errors.map is not a function", had404: false }
+    }
+    match bird.lib.twitter_client_read.json_errors_joined(data.clone(), ", ") {
         .Some(message) => return FollowGraphqlOutcome.Retry { error: message, had404: false },
         .None => (),
     }
     let result: Option<std.json.Value> = bird.lib.twitter_client_read.json_nested(data, ["data", "user", "result"])
     let user_id: Option<str> = match result.clone() {
-        .Some(r) => bird.lib.twitter_client_read.json_get_str(r, "rest_id"),
+        .Some(r) => match bird.lib.twitter_client_read.json_get(r, "rest_id") {
+            .Some(v) => {
+                if v is std.json.Value.Null { .None } else { .Some(bird.lib.jsjson.js_string(v)) }
+            },
+            .None => .None,
+        },
         .None => .None,
     }
     let username: Option<str> = match result {
-        .Some(r) => bird.lib.twitter_client_read.json_nested_str(r, ["legacy", "screen_name"]),
+        .Some(r) => match bird.lib.twitter_client_read.json_nested(r, ["legacy", "screen_name"]) {
+            .Some(v) => {
+                if v is std.json.Value.Null { .None } else { .Some(bird.lib.jsjson.js_string(v)) }
+            },
+            .None => .None,
+        },
         .None => .None,
     }
     FollowGraphqlOutcome.Success { user_id, username }

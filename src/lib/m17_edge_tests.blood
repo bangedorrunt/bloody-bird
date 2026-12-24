@@ -1,0 +1,141 @@
+namespace bird.lib.m17_edge_tests
+
+// m17: grouped code-level edge divergences (error text, id parsing, media ids, unwrap, cursor).
+
+test "m17: follow REST error text uses undefined for missing message or code" {
+    match bird.lib.twitter_client_follow.parse_follow_rest_response(400, "{\"errors\":[{\"code\":999}]}") {
+        bird.lib.twitter_client_follow.FollowRestOutcome.Retry { error } => assert error == "undefined (code 999)",
+        _ => assert false,
+    }
+    match bird.lib.twitter_client_follow.parse_follow_rest_response(400, "{\"errors\":[{\"message\":\"boom\"}]}") {
+        bird.lib.twitter_client_follow.FollowRestOutcome.Retry { error } => assert error == "boom (code undefined)",
+        _ => assert false,
+    }
+    match bird.lib.twitter_client_follow.parse_follow_rest_response(400, "{\"errors\":\"boom\"}") {
+        bird.lib.twitter_client_follow.FollowRestOutcome.Retry { error } => assert error == "undefined (code undefined)",
+        _ => assert false,
+    }
+    match bird.lib.twitter_client_follow.parse_follow_rest_response(200, "{\"errors\":\"boom\"}") {
+        bird.lib.twitter_client_follow.FollowRestOutcome.Retry { error } => assert error == "data.errors.map is not a function",
+        _ => assert false,
+    }
+}
+
+test "m17: follow GraphQL keeps numeric rest_id and reports non-array errors" {
+    let ok = bird.lib.twitter_client_follow.parse_follow_graphql_response(200, "{\"data\":{\"user\":{\"result\":{\"rest_id\":12345,\"legacy\":{\"screen_name\":\"bob\"}}}}}")
+    match ok {
+        bird.lib.twitter_client_follow.FollowGraphqlOutcome.Success { user_id, username } => {
+            assert user_id == .Some("12345")
+            assert username == .Some("bob")
+        },
+        _ => assert false,
+    }
+    let bad = bird.lib.twitter_client_follow.parse_follow_graphql_response(200, "{\"errors\":\"boom\"}")
+    match bad {
+        bird.lib.twitter_client_follow.FollowGraphqlOutcome.Retry { error, .. } => assert error == "data.errors.map is not a function",
+        _ => assert false,
+    }
+}
+
+test "m17: posting error text uses undefined and non-array errors throw like JS" {
+    let data = std.json.Value.parse("{\"errors\":[{\"code\":5}]}")?
+    assert bird.lib.twitter_client_posting.format_errors_from_data(data) == .Some("undefined (5)")
+    match bird.lib.twitter_client_posting.create_tweet_outcome(200, "{\"errors\":\"boom\"}") {
+        bird.lib.twitter_client_posting.CreateOutcome.Failure { error } => assert error == "errors.some is not a function",
+        _ => assert false,
+    }
+    match bird.lib.twitter_client_posting.parse_status_update_response(200, "{\"errors\":\"boom\"}") {
+        bird.lib.twitter_client_types.TweetResult.Failure { error } => assert error == "errors.map is not a function",
+        _ => assert false,
+    }
+}
+
+test "m17: user lookup keeps empty id_str as an error and stringifies numeric ids" {
+    let replies: Vec<bird.lib.transport.FakeReply> = []
+    for _ in 0..3 {
+        replies.push(bird.lib.test_support.ok_reply(500, "gql boom"))
+    }
+    replies.push(bird.lib.test_support.ok_reply(200, "{\"id_str\":\"\",\"id\":42,\"screen_name\":\"alice\"}"))
+    replies.push(bird.lib.test_support.ok_reply(200, "{\"id_str\":\"\",\"id\":42,\"screen_name\":\"alice\"}"))
+    let st = bird.lib.test_support.fake_state(replies)
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
+        let client = bird.lib.test_support.make_client()
+        let result = bird.lib.twitter_client_user_lookup.get_user_id_by_username(mut client, "alice")
+        assert result.success == false
+        assert result.error == .Some("Could not parse user ID from response")
+    }
+    let replies2: Vec<bird.lib.transport.FakeReply> = []
+    for _ in 0..3 {
+        replies2.push(bird.lib.test_support.ok_reply(500, "gql boom"))
+    }
+    replies2.push(bird.lib.test_support.ok_reply(200, "{\"id\":12345,\"screen_name\":\"alice\"}"))
+    let st2 = bird.lib.test_support.fake_state(replies2)
+    let handle2 = std.sync.Shared.share(st2)
+    defer std.sync.Shared.release_mutex(handle2)
+    provide { std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st2) } {
+        let client = bird.lib.test_support.make_client()
+        let result = bird.lib.twitter_client_user_lookup.get_user_id_by_username(mut client, "alice")
+        assert result.success == true
+        assert result.user_id == .Some("12345")
+        assert result.username == .Some("alice")
+    }
+    let replies3: Vec<bird.lib.transport.FakeReply> = []
+    for _ in 0..3 {
+        replies3.push(bird.lib.test_support.ok_reply(500, "gql boom"))
+    }
+    replies3.push(bird.lib.test_support.ok_reply(200, "{\"id\":0,\"screen_name\":\"alice\"}"))
+    replies3.push(bird.lib.test_support.ok_reply(200, "{\"id\":0,\"screen_name\":\"alice\"}"))
+    let st3 = bird.lib.test_support.fake_state(replies3)
+    let handle3 = std.sync.Shared.share(st3)
+    defer std.sync.Shared.release_mutex(handle3)
+    provide { std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st3) } {
+        let client = bird.lib.test_support.make_client()
+        let result = bird.lib.twitter_client_user_lookup.get_user_id_by_username(mut client, "alice")
+        assert result.success == false
+        assert result.error == .Some("Could not parse user ID from response")
+    }
+}
+
+test "m17: media ids stringify objects and zero like JS String()" {
+    assert bird.lib.twitter_client_media.parse_media_id("{\"media_id\":{\"a\":1}}") == .Ok(.Some("[object Object]"))
+    assert bird.lib.twitter_client_media.parse_media_id("{\"media_id\":0}") == .Ok(.Some("0"))
+    assert bird.lib.twitter_client_media.parse_media_id("{\"media_id\":null}") == .Ok(.Some("null"))
+    assert bird.lib.twitter_client_media.parse_media_id("{\"media_id_string\":\"\",\"media_id\":5}") == .Ok(.None)
+    assert bird.lib.twitter_client_media.parse_media_id("{\"media_id_string\":\"\"}") == .Ok(.None)
+}
+
+test "m17: quoted tweet unwrap drops truthy non-object tweet wrappers" {
+    let raw = std.json.Value.parse("{\"rest_id\":\"1\",\"core\":{\"user_results\":{\"result\":{\"legacy\":{\"screen_name\":\"a\",\"name\":\"A\"}}}},\"legacy\":{\"full_text\":\"hi\"},\"quoted_status_result\":{\"result\":{\"tweet\":\"not-an-object\"}}}")?
+    let result = bird.lib.twitter_client_types.GraphqlTweetResult { raw }
+    let mapped = bird.lib.twitter_client_utils.map_tweet_result(.Some(result), bird.lib.twitter_client_types.MapTweetOptions { quote_depth: 1 })
+    match mapped {
+        .Some(t) => assert t.quoted_tweet is .None,
+        .None => assert false,
+    }
+    let raw2 = std.json.Value.parse("{\"rest_id\":\"1\",\"core\":{\"user_results\":{\"result\":{\"legacy\":{\"screen_name\":\"a\",\"name\":\"A\"}}}},\"legacy\":{\"full_text\":\"hi\"},\"quoted_status_result\":{\"result\":{\"tweet\":0,\"rest_id\":\"2\",\"core\":{\"user_results\":{\"result\":{\"legacy\":{\"screen_name\":\"b\",\"name\":\"B\"}}}},\"legacy\":{\"full_text\":\"quoted\"}}}}")?
+    let result2 = bird.lib.twitter_client_types.GraphqlTweetResult { raw: raw2 }
+    let mapped2 = bird.lib.twitter_client_utils.map_tweet_result(.Some(result2), bird.lib.twitter_client_types.MapTweetOptions { quote_depth: 1 })
+    match mapped2 {
+        .Some(t) => match t.quoted_tweet {
+            .Some(q) => assert std.Box.get(q).id == "2",
+            .None => assert false,
+        },
+        .None => assert false,
+    }
+}
+
+test "m17: bookmark folder empty cursor is falsy and does not trigger cursor rejection" {
+    let no_cursor = "{\"errors\":[{\"message\":\"Variable \\\"$$cursor\\\" is not defined\"}]}"
+    let st = bird.lib.test_support.fake_state([bird.lib.test_support.ok_reply(200, no_cursor)])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st) } {
+        bird.lib.test_support.seed_cache()
+        let client = bird.lib.test_support.make_client()
+        let result = bird.lib.twitter_client_timelines.get_all_bookmark_folder_timeline(mut client, "999", bird.lib.twitter_client_types.TimelinePaginationOptions { include_raw: false, max_pages: .None, cursor: .Some("") })
+        assert result.success == false
+        assert result.error == .Some("Variable \"$$cursor\" is not defined")
+    }
+}

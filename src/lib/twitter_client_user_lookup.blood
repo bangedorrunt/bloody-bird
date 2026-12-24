@@ -200,31 +200,42 @@ pub fn get_user_id_by_username(
                     last_error = .Some(bird.lib.jsjson.null_read_error("id_str"))
                     continue
                 }
-                let user_id: Option<str> = match bird.lib.twitter_client_read.json_get_str(data, "id_str") {
-                    .Some(v) => {
-                        if v.len() > 0 { .Some(v) } else { .None }
-                    },
-                    .None => match bird.lib.twitter_client_read.json_get(data, "id") {
-                        .Some(std.json.Value.Number { value }) => try {
-                            let n: f64 = std.num.parse_f64(value.text)?
-                            if n != 0.0 && !std.f64.is_nan(n) {
-                                .Some(bird.lib.jsnum.number_to_string(n))
+                let id_str_value: std.json.Value = match bird.lib.twitter_client_read.json_get(data.clone(), "id_str") {
+                    .Some(v) => v,
+                    .None => std.json.Value.Null,
+                }
+                let user_id: Option<str> = if id_str_value is std.json.Value.Null {
+                    match bird.lib.twitter_client_read.json_get(data.clone(), "id") {
+                        .Some(v) => {
+                            if bird.lib.jsjson.js_truthy(v.clone()) {
+                                .Some(bird.lib.jsjson.js_string(v))
                             } else {
                                 .None
                             }
-                        } catch {
-                            std.Malformed { .. } => .None,
                         },
-                        .Some(std.json.Value.Str { value }) => {
-                            if value.len() > 0 { .Some(value.clone()) } else { .None }
-                        },
-                        _ => .None,
-                    },
+                        .None => .None,
+                    }
+                } else {
+                    if bird.lib.jsjson.js_truthy(id_str_value.clone()) {
+                        .Some(bird.lib.jsjson.js_string(id_str_value))
+                    } else {
+                        .None
+                    }
                 }
                 match user_id {
                     .Some(uid) => {
-                        let uname: str = bird.lib.twitter_client_read.json_get_str(data, "screen_name") ?? clean_username.clone()
-                        let name: Option<str> = bird.lib.twitter_client_read.json_get_str(data, "name")
+                        let uname: str = match bird.lib.twitter_client_read.json_get(data.clone(), "screen_name") {
+                            .Some(v) => {
+                                if v is std.json.Value.Null { clean_username.clone() } else { bird.lib.jsjson.js_string(v) }
+                            },
+                            .None => clean_username.clone(),
+                        }
+                        let name: Option<str> = match bird.lib.twitter_client_read.json_get(data, "name") {
+                            .Some(v) => {
+                                if v is std.json.Value.Null { .None } else { .Some(bird.lib.jsjson.js_string(v)) }
+                            },
+                            .None => .None,
+                        }
                         return bird.lib.twitter_client_types.UserLookupResult {
                             success: true,
                             user_id: .Some(uid),

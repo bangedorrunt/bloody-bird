@@ -563,7 +563,8 @@ fn fetch_folder_page(
     }
     if !mut_attempt.success {
         let err_text: str = mut_attempt.error ?? ""
-        if err_text.contains("Variable \"$$cursor\"") && page_cursor is .Some(_) {
+        let has_cursor: bool = match page_cursor.clone() { .Some(c) => c.len() > 0, .None => false }
+        if err_text.contains("Variable \"$$cursor\"") && has_cursor {
             return FetchPageResult {
                 success: false,
                 tweets: [],

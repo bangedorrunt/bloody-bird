@@ -432,9 +432,11 @@ test "cookies: normalize_expiration mirrors sweet-cookie" {
     assert normalize_expiration(.Some(0)) == .None
     assert normalize_expiration(.Some(-5)) == .None
     assert normalize_expiration(.Some(1_700_000_000)) == .Some(1_700_000_000)
-    assert normalize_expiration(.Some(1_700_000_000_500)) == .Some(1_700_000_001)
+    assert normalize_expiration(.Some(1_700_000_000_500)) == .Some(1_700_000_000)
+    assert normalize_expiration(.Some(1_700_000_000_999)) == .Some(1_700_000_000)
     assert normalize_expiration(.Some(13_410_473_600_000_000)) == .Some(1_766_000_000)
-    assert normalize_expiration(.Some(13_410_473_600_500_000)) == .Some(1_766_000_001)
+    assert normalize_expiration(.Some(13_410_473_600_500_000)) == .Some(1_766_000_000)
+    assert normalize_expiration(.Some(13_410_473_601_000_000)) == .Some(1_766_000_001)
     assert normalize_firefox_expiry(.None) == .None
     assert normalize_firefox_expiry(.Some(0)) == .None
     assert normalize_firefox_expiry(.Some(1_700_000_000)) == .Some(1_700_000_000)

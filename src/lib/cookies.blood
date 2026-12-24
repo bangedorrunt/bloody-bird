@@ -767,17 +767,13 @@ pub fn normalize_expiration(expires: Option<i64>) -> Option<i64> {
             if v <= 0 {
                 return .None
             }
+            // node:sqlite reads INTEGER columns as bigint (Node >= 24.4), so sweet-cookie's
+            // bigint branch truncates instead of rounding.
             if v > 10_000_000_000_000 {
-                let q: i64 = v / 1_000_000
-                let r: i64 = v % 1_000_000
-                let rounded: i64 = if r >= 500_000 { q + 1 } else { q }
-                return .Some(rounded - 11_644_473_600)
+                return .Some(v / 1_000_000 - 11_644_473_600)
             }
             if v > 10_000_000_000 {
-                let q: i64 = v / 1_000
-                let r: i64 = v % 1_000
-                let rounded: i64 = if r >= 500 { q + 1 } else { q }
-                return .Some(rounded)
+                return .Some(v / 1_000)
             }
             .Some(v)
         },

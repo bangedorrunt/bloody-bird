@@ -25,6 +25,14 @@ fn json_errors_list(data: std.json.Value) -> Vec<std.json.Value> {
     }
 }
 
+/// True when `data.errors` is a non-empty string (JS `.length > 0` then `.map`/`.some` throws).
+fn errors_is_non_empty_string(data: std.json.Value) -> bool {
+    match bird.lib.twitter_client_read.json_get(data, "errors") {
+        .Some(std.json.Value.Str { value }) => value.len() > 0,
+        _ => false,
+    }
+}
+
 /// Mirrors `formatErrors`: `${message} (${code})` when code is a number, else `${message}`.
 pub fn format_errors_from_data(data: std.json.Value) -> Option<str> {
     let items: Vec<std.json.Value> = json_errors_list(data)
@@ -34,7 +42,7 @@ pub fn format_errors_from_data(data: std.json.Value) -> Option<str> {
     let parts: Vec<str> = []
     for i in 0..items.len() {
         let item: std.json.Value = items[i].clone()
-        let message: str = bird.lib.twitter_client_read.json_get_str(item, "message") ?? ""
+        let message: str = bird.lib.twitter_client_read.json_get_str(item, "message") ?? "undefined"
         let formatted: str = match bird.lib.twitter_client_read.json_get(item, "code") {
             .Some(std.json.Value.Number { value }) => {
                 let code_text: str = try {
@@ -85,6 +93,9 @@ pub fn create_tweet_outcome(status: u16, body: str) -> CreateOutcome {
     }
     if bird.lib.twitter_client_read.json_is_null(data) {
         return CreateOutcome.Failure { error: bird.lib.jsjson.null_read_error("errors") }
+    }
+    if errors_is_non_empty_string(data.clone()) {
+        return CreateOutcome.Failure { error: "errors.some is not a function" }
     }
     match format_errors_from_data(data.clone()) {
         .Some(errors_text) => {
@@ -213,6 +224,9 @@ pub fn parse_status_update_response(status: u16, body: str) -> bird.lib.twitter_
     }
     if bird.lib.twitter_client_read.json_is_null(data) {
         return bird.lib.twitter_client_types.TweetResult.Failure { error: bird.lib.jsjson.null_read_error("errors") }
+    }
+    if errors_is_non_empty_string(data.clone()) {
+        return bird.lib.twitter_client_types.TweetResult.Failure { error: "errors.map is not a function" }
     }
     match format_errors_from_data(data.clone()) {
         .Some(errors_text) => bird.lib.twitter_client_types.TweetResult.Failure { error: errors_text },

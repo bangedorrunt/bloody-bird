@@ -911,9 +911,8 @@ fn extract_media_raw(raw: view std.json.Value) -> Vec<bird.types.tweet.TweetMedi
 
 fn unwrap_tweet_view(raw: view std.json.Value) -> view std.json.Value {
     match std.json.Value.get_view(raw, "tweet") {
-        .Some(inner) => match inner {
-            std.json.Value.Object { .. } => inner,
-            _ => raw,
+        .Some(inner) => {
+            if bird.lib.jsjson.js_truthy(inner.to_owned()) { inner } else { raw }
         },
         .None => raw,
     }
