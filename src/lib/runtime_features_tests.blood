@@ -42,7 +42,10 @@ test "runtime features: refresh merges defaults with existing cache" {
     provide { std.sys.Env.Fixed(env), std.sys.MemFs } {
         std.sys.Fs.make_dir_all("/cache")?
         std.sys.write_text("/cache/features.json", "{\"global\":{\"existing_flag\":true},\"sets\":{\"search\":{\"existing_search\":false}}}")?
-        let snap = bird.lib.runtime_features.refresh_feature_overrides_cache()
+        let snap = match bird.lib.runtime_features.refresh_feature_overrides_cache() {
+            .Ok(v) => v,
+            .Err(_) => bird.lib.runtime_features.FeatureOverridesSnapshot { cache_path: "", overrides: bird.data.features.default_features() },
+        }
         assert snap.cache_path == "/cache/features.json"
         let raw = std.sys.Fs.read_text("/cache/features.json")?
         let parsed = std.json.Value.parse(raw)?

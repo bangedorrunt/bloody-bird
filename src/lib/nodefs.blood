@@ -1,0 +1,58 @@
+namespace bird.lib.nodefs
+
+// Node `fs` error message formatting (`<CODE>: <description>, <syscall> '<path>'`).
+
+fn code_and_text(kind: std.sys.IoKind) -> (str, str) {
+    match kind {
+        std.sys.IoKind.NotFound => ("ENOENT", "no such file or directory"),
+        std.sys.IoKind.Denied => ("EACCES", "permission denied"),
+        std.sys.IoKind.Exists => ("EEXIST", "file already exists"),
+        std.sys.IoKind.NotDir => ("ENOTDIR", "not a directory"),
+        std.sys.IoKind.IsDir => ("EISDIR", "illegal operation on a directory"),
+        std.sys.IoKind.Invalid => ("EINVAL", "invalid argument"),
+        std.sys.IoKind.NotEmpty => ("ENOTEMPTY", "directory not empty"),
+        std.sys.IoKind.TimedOut => ("ETIMEDOUT", "connection timed out"),
+        std.sys.IoKind.BrokenPipe => ("EPIPE", "broken pipe"),
+        std.sys.IoKind.UnexpectedEof => ("EOF", "unexpected end of file"),
+        std.sys.IoKind.WouldBlock => ("EAGAIN", "resource temporarily unavailable"),
+        std.sys.IoKind.Other { code } => ("UNKNOWN", "unknown error ${code}"),
+    }
+}
+
+/// Formats an `IoError` like Node's `fs` errors for a single-path syscall (`open`, `mkdir`, ...).
+pub fn io_error_message(e: std.sys.IoError, syscall: str, path: str) -> str {
+    let ct: (str, str) = code_and_text(e.kind)
+    "${ct.0}: ${ct.1}, ${syscall} '${path}'"
+}
+
+/// Mirrors Node's `readFileSync` error message (`EISDIR` has no path suffix).
+pub fn read_error_message(e: std.sys.IoError, path: str) -> str {
+    match e.kind {
+        std.sys.IoKind.IsDir => "EISDIR: illegal operation on a directory, read",
+        _ => io_error_message(e, "open", path),
+    }
+}
+
+/// Mirrors Node's `writeFileSync` error message.
+pub fn write_error_message(e: std.sys.IoError, path: str) -> str {
+    io_error_message(e, "open", path)
+}
+
+/// Mirrors Node's `copyFileSync` error message (`<src> -> <dst>`).
+pub fn copy_error_message(e: std.sys.IoError, src: str, dst: str) -> str {
+    match e.kind {
+        std.sys.IoKind.IsDir => "EISDIR: illegal operation on a directory, copyfile '${src}' -> '${dst}'",
+        std.sys.IoKind.Other { code } => {
+            if code == 45i32 || code == 95i32 {
+                "ENOTSUP: operation not supported on socket, copyfile '${src}' -> '${dst}'"
+            } else {
+                let ct: (str, str) = code_and_text(e.kind)
+                "${ct.0}: ${ct.1}, copyfile '${src}' -> '${dst}'"
+            }
+        },
+        _ => {
+            let ct: (str, str) = code_and_text(e.kind)
+            "${ct.0}: ${ct.1}, copyfile '${src}' -> '${dst}'"
+        },
+    }
+}

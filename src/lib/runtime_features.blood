@@ -166,6 +166,10 @@ fn json_escape(s: str) -> str {
             out.push_str("\\r")
         } else if b == '\t' {
             out.push_str("\\t")
+        } else if b == 0x08u8 {
+            out.push_str("\\b")
+        } else if b == 0x0cu8 {
+            out.push_str("\\f")
         } else if b < 32u8 {
             out.push_str("\\u00")
             out.push_byte(std.enc.hex_digit_lower((b >> 4).to_u64()))
@@ -278,14 +282,14 @@ fn write_text_mkdir(path: str, text: str) -> Result<(), str> needs { std.sys.Fs 
         NotFound { .. } => ".",
     }
     try {
-        std.sys.Fs.make_dir_all(dir)?
+        std.sys.Fs.make_dir_all(dir.clone())?
     } catch {
-        std.sys.IoError { .. } => return .Err("Failed to create feature cache directory"),
+        e => return .Err(bird.lib.nodefs.io_error_message(e, "mkdir", dir.clone())),
     }
     try {
-        std.sys.Fs.write(path, std.bytes.of_str(text))?
+        std.sys.Fs.write(path.clone(), std.bytes.of_str(text))?
     } catch {
-        std.sys.IoError { .. } => return .Err("Failed to write feature cache"),
+        e => return .Err(bird.lib.nodefs.write_error_message(e, path.clone())),
     }
     .Ok(())
 }
@@ -323,7 +327,7 @@ pub fn get_feature_overrides_snapshot() -> FeatureOverridesSnapshot needs { std.
 }
 
 /// Merges baked defaults with the existing cache file and writes the result back.
-pub fn refresh_feature_overrides_cache() -> FeatureOverridesSnapshot needs { std.sys.Env, std.sys.Fs } {
+pub fn refresh_feature_overrides_cache() -> Result<FeatureOverridesSnapshot, str> needs { std.sys.Env, std.sys.Fs } {
     let env: Map<str, str> = env_map()
     let home: str = env.get_cloned("HOME") ?? ""
     let cwd: str = cwd_of()
@@ -338,8 +342,11 @@ pub fn refresh_feature_overrides_cache() -> FeatureOverridesSnapshot needs { std
         .None => base,
     }
     let text: str = feature_overrides_to_json(merged.clone())
-    let _ = write_text_mkdir(cache_path.clone(), text)
-    FeatureOverridesSnapshot { cache_path, overrides: merged }
+    match write_text_mkdir(cache_path.clone(), text) {
+        .Ok(_) => (),
+        .Err(e) => return .Err(e),
+    }
+    .Ok(FeatureOverridesSnapshot { cache_path, overrides: merged })
 }
 
 /// No-op: Blood has no module-level mutable cache; each load reads the file/env.

@@ -46,9 +46,21 @@ pub fn run_query_ids(
     )
     if parsed.flag("fresh") {
         sink.err_line("${ctx.p(bird.lib.output.StatusKind.Info)}Refreshing GraphQL query IDs…")
-        let _ = store.refresh(operations, true)
+        match store.refresh(operations, true) {
+            .Ok(_) => (),
+            .Err(bird.lib.runtime_query_ids.QueryIdError.Message { message }) => {
+                sink.err_line("Error: ${message}")
+                return 1
+            },
+        }
         sink.err_line("${ctx.p(bird.lib.output.StatusKind.Info)}Refreshing feature overrides…")
-        let _ = bird.lib.runtime_features.refresh_feature_overrides_cache()
+        match bird.lib.runtime_features.refresh_feature_overrides_cache() {
+            .Ok(_) => (),
+            .Err(message) => {
+                sink.err_line("Error: ${message}")
+                return 1
+            },
+        }
     }
     let feature_snapshot: bird.lib.runtime_features.FeatureOverridesSnapshot = bird.lib.runtime_features.get_feature_overrides_snapshot()
     let info: Option<bird.lib.runtime_query_ids.SnapshotInfo> = store.get_snapshot_info()
@@ -68,7 +80,7 @@ pub fn run_query_ids(
         .Some(found) => {
             if is_json {
                 let discovery: str = "{\"pages\":${bird.lib.json_out.string_array_json(found.snapshot.pages.clone())},\"bundles\":${bird.lib.json_out.string_array_json(found.snapshot.bundles.clone())}}"
-                let age_ms: i64 = found.age_ms.to_i64()
+                let age_ms: str = bird.lib.jsjson.number_json(found.age_ms)
                 let payload: str = "{\"cached\":true,\"cachePath\":${q(found.cache_path.clone())},\"fetchedAt\":${q(found.snapshot.fetched_at.clone())},\"isFresh\":${json_bool(found.is_fresh)},\"ageMs\":${age_ms},\"ids\":${bird.lib.json_out.string_map_json(found.snapshot.ids.clone())},\"discovery\":${discovery},\"featuresPath\":${q(feature_snapshot.cache_path.clone())},\"features\":${bird.lib.runtime_features.feature_overrides_to_json(feature_snapshot.overrides.clone())}}"
                 sink.out_line(bird.lib.json_out.pretty(payload))
                 return 0

@@ -138,11 +138,39 @@ fn recorded(handle: std.sync.Shared<std.sync.Mutex<bird.lib.transport.FakeState>
 }
 
 fn transcript_lines(chunks: Vec<std.json.Value>) -> str {
-    let out: Vec<str> = []
+    let out: str = ""
+    let last: str = ""
     for i in 0..chunks.len() {
-        out.push("<${text_of(chunks[i].clone(), "stream")}>${text_of(chunks[i].clone(), "text")}")
+        let stream: str = text_of(chunks[i].clone(), "stream")
+        let text: str = text_of(chunks[i].clone(), "text")
+        if text.len() == 0 {
+            continue
+        }
+        if stream != last {
+            out.push("<${stream}>")
+            last = stream
+        }
+        out.push(text)
     }
-    std.text.join(out, "")
+    out
+}
+
+/// The reference records `fetched_at` from the real clock; pin the fixed test clock to it.
+fn recorded_fetched_at_ms(spec: std.json.Value) -> Option<i64> {
+    let stdout: str = text_of(field(spec, "expect"), "stdout")
+    let marker: str = "fetched_at: "
+    let idx: u64 = try {
+        stdout.find(marker)?
+    } catch {
+        NotFound { .. } => return .None,
+    }
+    let rest: str = stdout[idx + marker.len()..].clone()
+    let end: u64 = try {
+        rest.find("\n")?
+    } catch {
+        NotFound { .. } => rest.len(),
+    }
+    bird.lib.date.parse_date_ms(rest[0..end].clone())
 }
 
 fn actual_transcript(chunks: Vec<bird.cli.shared.OutputChunk>) -> str {
@@ -268,7 +296,12 @@ test "probe: port matches the TypeScript reference on every probe case" {
         defer std.sync.Shared.release_mutex(handle)
         let sink: bird.cli.shared.CliSink = bird.cli.shared.CliSink {}
         let code: u8 = 0
-        provide { std.sys.Env.Fixed(bird.lib.test_support.env_fixed(env)), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st), bird.lib.cookies.KeychainProvider.Fake(bird.lib.cookies.FakeKeychain {}), bird.lib.cookies.BrowserCookieProvider.Live } {
+        let clock_ms: Option<i64> = recorded_fetched_at_ms(spec.clone())
+        provide { std.sys.Env.Fixed(bird.lib.test_support.env_fixed(env)), std.sys.MemFs, std.sys.Clock.Test, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st), bird.lib.cookies.KeychainProvider.Fake(bird.lib.cookies.FakeKeychain {}), bird.lib.cookies.BrowserCookieProvider.Live } {
+            match clock_ms {
+                .Some(ms) => std.sys.Clock.Test.advance(std.time.Duration { ns: ms * 1_000_000i64 }),
+                .None => (),
+            }
             write_case_files(entries_of(field(spec.clone(), "files")))
             code = bird.run_cli(invocation, mut sink)
         }

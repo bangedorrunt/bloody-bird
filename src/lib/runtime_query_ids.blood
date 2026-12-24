@@ -155,6 +155,10 @@ fn json_escape(s: str) -> str {
                 out.push_str("\\r")
             } else if c == '\t' {
                 out.push_str("\\t")
+            } else if c == 0x08u8 {
+                out.push_str("\\b")
+            } else if c == 0x0cu8 {
+                out.push_str("\\f")
             } else {
                 out.push_str("\\u00")
                 out.push_byte(std.enc.hex_digit_lower((c >> 4).to_u64()))
@@ -945,18 +949,26 @@ fn fetch_and_extract(
     targets: Map<str, bool>,
 ) -> Map<str, DiscoveredOp> needs { bird.lib.transport.Transport } {
     let discovered: Map<str, DiscoveredOp> = Map.new()
-    for i in 0..bundle_urls.len() {
+    let concurrency: u64 = 6
+    let i: u64 = 0
+    while i < bundle_urls.len() {
         if discovered.len() >= targets.len() {
             break
         }
-        let url: str = bundle_urls[i].clone()
-        let label: str = bundle_label(url.clone())
-        match fetch_text(url) {
-            .Ok(js) => {
-                discovered = extract_operations(js, label, targets, discovered)
-            },
-            .Err(_) => (),
+        let end: u64 = if i + concurrency < bundle_urls.len() { i + concurrency } else { bundle_urls.len() }
+        // The reference starts every fetch in the chunk before checking targets; the
+        // synchronous transport seam fetches them in order, keeping the same request set.
+        for j in i..end {
+            let url: str = bundle_urls[j].clone()
+            let label: str = bundle_label(url.clone())
+            match fetch_text(url) {
+                .Ok(js) => {
+                    discovered = extract_operations(js, label, targets.clone(), discovered)
+                },
+                .Err(_) => (),
+            }
         }
+        i = end
     }
     discovered
 }
@@ -986,15 +998,15 @@ fn write_snapshot_to_disk(cache_path: str, snapshot: QueryIdSnapshot) -> Result<
         NotFound { .. } => ".",
     }
     try {
-        std.sys.Fs.make_dir_all(dir)?
+        std.sys.Fs.make_dir_all(dir.clone())?
     } catch {
-        std.sys.IoError { .. } => return .Err("Failed to create query ID cache directory"),
+        e => return .Err(bird.lib.nodefs.io_error_message(e, "mkdir", dir.clone())),
     }
     let text: str = snapshot_to_json(snapshot)
     try {
-        std.sys.Fs.write(cache_path, std.bytes.of_str(text))?
+        std.sys.Fs.write(cache_path.clone(), std.bytes.of_str(text))?
     } catch {
-        std.sys.IoError { .. } => return .Err("Failed to write query ID cache"),
+        e => return .Err(bird.lib.nodefs.write_error_message(e, cache_path.clone())),
     }
     .Ok(())
 }

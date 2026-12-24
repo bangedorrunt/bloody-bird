@@ -80,7 +80,7 @@
  ],
  "expect": {
   "code": 0,
-  "stdout": "[ok] GraphQL query IDs cached\npath: /home/test/.config/bird/query-ids-cache.json\nfetched_at: 2026-12-24T15:05:39.152Z\nfresh: yes\nops: 10\nfeatures_path: /home/test/.config/bird/features.json\nfeatures: 9\n",
+  "stdout": "[ok] GraphQL query IDs cached\npath: /home/test/.config/bird/query-ids-cache.json\nfetched_at: 2026-12-24T15:57:12.885Z\nfresh: yes\nops: 10\nfeatures_path: /home/test/.config/bird/features.json\nfeatures: 9\n",
   "stderr": "[info] Refreshing GraphQL query IDs…\n[info] Refreshing feature overrides…\n",
   "transcript": [
    {
@@ -89,7 +89,7 @@
    },
    {
     "stream": "out",
-    "text": "[ok] GraphQL query IDs cached\npath: /home/test/.config/bird/query-ids-cache.json\nfetched_at: 2026-12-24T15:05:39.152Z\nfresh: yes\nops: 10\nfeatures_path: /home/test/.config/bird/features.json\nfeatures: 9\n"
+    "text": "[ok] GraphQL query IDs cached\npath: /home/test/.config/bird/query-ids-cache.json\nfetched_at: 2026-12-24T15:57:12.885Z\nfresh: yes\nops: 10\nfeatures_path: /home/test/.config/bird/features.json\nfeatures: 9\n"
    }
   ],
   "requests": [

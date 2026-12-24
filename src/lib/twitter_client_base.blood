@@ -85,6 +85,7 @@ pub struct TwitterClient {
     pub client_user_id: Option<str> = .None
     pub query_ids: bird.lib.runtime_query_ids.QueryIdStore
     pub feature_overrides: bird.data.features.FeatureOverrides
+    pub node_env: Option<str> = .None
 }
 
 pub const DEFAULT_USER_AGENT: str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
@@ -236,6 +237,9 @@ pub fn get_query_id(mut client: TwitterClient, operation: str) -> Option<str> ne
 }
 
 pub fn refresh_query_ids(mut client: TwitterClient) -> bool needs { std.sys.Fs, std.sys.Clock, bird.lib.transport.Transport } {
+    if client.node_env == .Some("test") {
+        return false
+    }
     let ops: Vec<str> = bird.lib.twitter_client_constants.target_query_id_operations()
     let outcome = try {
         bird.lib.runtime_query_ids.QueryIdStore.refresh(mut client.query_ids, ops, true)?
@@ -287,11 +291,10 @@ fn is_ok(status: u16) -> bool {
 }
 
 fn prefix_200(text: str) -> str {
-    if text.len() <= 200 {
+    if bird.lib.jsstr.utf16_len(text.clone()) <= 200 {
         return text.clone()
     }
-    let cut: u64 = text.floor_char_boundary(200)
-    text[0..cut].clone()
+    bird.lib.jsstr.utf16_prefix(text, 200)
 }
 
 priv fn json_str_field(v: std.json.Value, key: str) -> Option<str> {
@@ -499,6 +502,9 @@ pub fn get_current_user(mut client: TwitterClient) -> bird.lib.twitter_client_ty
 }
 
 pub fn ensure_client_user_id(mut client: TwitterClient) -> bool needs { bird.lib.transport.Transport, std.sys.Random } {
+    if client.node_env == .Some("test") {
+        return false
+    }
     match client.client_user_id {
         .Some(id) => {
             if id.len() > 0 { return true }

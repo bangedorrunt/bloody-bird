@@ -474,11 +474,36 @@ test "commands: query-ids reports cache state and refreshes" {
         assert bird.lib.test_support.sink_stdout(jsink).contains("\"isFresh\": true")
         let fresh = bird.cli.shared.CliSink {}
         let fcode = bird.commands.query_ids.run_query_ids(parsed(["query-ids", "--fresh", "--plain"]), ctx_for(["query-ids", "--fresh", "--plain"], env), mut fresh)
+        assert fcode == 1
+        assert bird.lib.test_support.sink_stderr(fresh).contains("Refreshing GraphQL query IDs…")
+        assert bird.lib.test_support.sink_stderr(fresh).contains("Error: No client bundles discovered; x.com layout may have changed.")
+    }
+    assert bird.lib.test_support.request_count(handle) == 4
+}
+
+test "commands: query-ids --fresh refreshes and writes the cache" {
+    let html = "<html><script src=\"https://abs.twimg.com/responsive-web/client-web/main.a.js\"></script></html>"
+    let bundle = "e.exports={queryId:\"q1\",operationName:\"TweetDetail\"};"
+    let st = bird.lib.test_support.fake_state([
+        bird.lib.test_support.ok_reply(200, html),
+        bird.lib.test_support.ok_reply(200, ""),
+        bird.lib.test_support.ok_reply(200, ""),
+        bird.lib.test_support.ok_reply(200, ""),
+        bird.lib.test_support.ok_reply(200, bundle),
+    ])
+    let handle = std.sync.Shared.share(st)
+    defer std.sync.Shared.release_mutex(handle)
+    let env = bird.lib.test_support.test_env()
+    provide { std.sys.Env.Fixed(bird.lib.test_support.env_fixed(env.clone())), std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Random.Fixed, bird.lib.transport.Transport.Fake(st), bird.lib.cookies.BrowserCookieProvider.Fake(bird.lib.cookies.FakeBrowserCookies {}) } {
+        let fresh = bird.cli.shared.CliSink {}
+        let fcode = bird.commands.query_ids.run_query_ids(parsed(["query-ids", "--fresh", "--plain"]), ctx_for(["query-ids", "--fresh", "--plain"], env), mut fresh)
         assert fcode == 0
         assert bird.lib.test_support.sink_stderr(fresh).contains("Refreshing GraphQL query IDs…")
         assert bird.lib.test_support.sink_stderr(fresh).contains("Refreshing feature overrides…")
+        assert bird.lib.test_support.sink_stdout(fresh).contains("GraphQL query IDs cached")
+        assert bird.lib.test_support.sink_stdout(fresh).contains("ops: 1")
     }
-    assert bird.lib.test_support.request_count(handle) == 4
+    assert bird.lib.test_support.request_count(handle) == 5
 }
 
 test "commands: tweet posts with media upload and prints success" {

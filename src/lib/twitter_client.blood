@@ -24,7 +24,7 @@ priv fn new_with_ids(
 
 priv fn env_map() -> Map<str, str> needs { std.sys.Env } {
     let env: Map<str, str> = Map.new()
-    let keys: Vec<str> = ["HOME", "PWD", "BIRD_QUERY_IDS_CACHE", "BIRD_FEATURES_CACHE", "BIRD_FEATURES_PATH"]
+    let keys: Vec<str> = ["HOME", "PWD", "NODE_ENV", "BIRD_QUERY_IDS_CACHE", "BIRD_FEATURES_CACHE", "BIRD_FEATURES_PATH"]
     for i in 0..keys.len() {
         match std.sys.Env.var(keys[i].clone()) {
             .Some(v) => env.insert(keys[i].clone(), v),
@@ -41,9 +41,17 @@ pub fn create_client(
     let env: Map<str, str> = env_map()
     let home: str = env.get_cloned("HOME") ?? ""
     let cwd: str = env.get_cloned("PWD") ?? "."
+    let node_env: Option<str> = env.get_cloned("NODE_ENV")
     let store: bird.lib.runtime_query_ids.QueryIdStore = bird.lib.runtime_query_ids.create_store(env, home, cwd, bird.lib.runtime_query_ids.DEFAULT_TTL_MS)
     let overrides: bird.data.features.FeatureOverrides = bird.lib.runtime_features.load_feature_overrides()
-    new(options, store, overrides)
+    match new(options, store, overrides) {
+        .Ok(client) => {
+            let c = client
+            c.node_env = node_env
+            .Ok(c)
+        },
+        .Err(e) => .Err(e),
+    }
 }
 
 priv fn get_headers(client: bird.lib.twitter_client_base.TwitterClient) -> Vec<(str, str)> needs { std.sys.Random } {

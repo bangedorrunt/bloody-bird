@@ -78,8 +78,10 @@ for (const testCase of cases) {
   // reference's source and stack. Only its message line is behaviour the port can match.
   const stderrText = fs.readFileSync(stderrPath, 'utf8');
   const uncaught = /\n\n(Error: .*)\n    at /.exec(stderrText);
-  if (uncaught) {
-    log.transcript.push({ stream: 'err', text: `${uncaught[1]}\n` });
+  const uncaughtSystem = /\n\n\[Error: (.*)\] \{/.exec(stderrText);
+  const uncaughtMessage = uncaught ? uncaught[1] : uncaughtSystem ? `Error: ${uncaughtSystem[1]}` : null;
+  if (uncaughtMessage) {
+    log.transcript.push({ stream: 'err', text: `${uncaughtMessage}\n` });
   }
   const record = {
     argv: testCase.argv.map((arg) => arg.replaceAll('{CWD}', '/work')),
@@ -95,7 +97,7 @@ for (const testCase of cases) {
     expect: {
       code: result.status,
       stdout: normalize(fs.readFileSync(stdoutPath, 'utf8')),
-      stderr: normalize(uncaught ? `${uncaught[1]}\n` : stderrText),
+      stderr: normalize(uncaughtMessage ? `${uncaughtMessage}\n` : stderrText),
       transcript: log.transcript.map((chunk) => ({ stream: chunk.stream, text: normalize(chunk.text) })),
       requests: log.requests,
     },

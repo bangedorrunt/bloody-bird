@@ -47,11 +47,15 @@
  "expect": {
   "code": 1,
   "stdout": "",
-  "stderr": "[info] Refreshing GraphQL query IDs…\nnode:internal/process/promises:324\n    triggerUncaughtException(err, true /* fromPromise */);\n    ^\n\n[Error: EISDIR: illegal operation on a directory, open '/home/test/.config/bird/query-ids-cache.json'] {\n  errno: -21,\n  code: 'EISDIR',\n  syscall: 'open',\n  path: '/home/test/.config/bird/query-ids-cache.json'\n}\n\nNode.js v26.15.0\n",
+  "stderr": "Error: EISDIR: illegal operation on a directory, open '/home/test/.config/bird/query-ids-cache.json'\n",
   "transcript": [
    {
     "stream": "err",
     "text": "[info] Refreshing GraphQL query IDs…\n"
+   },
+   {
+    "stream": "err",
+    "text": "Error: EISDIR: illegal operation on a directory, open '/home/test/.config/bird/query-ids-cache.json'\n"
    }
   ],
   "requests": [
