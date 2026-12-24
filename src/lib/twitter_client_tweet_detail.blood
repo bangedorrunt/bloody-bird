@@ -286,8 +286,17 @@ pub fn get_tweet(
         .Some(v) => v,
         .None => std.json.Value.Null,
     }
-    let tweet_result: Option<bird.lib.twitter_client_types.GraphqlTweetResult> = match bird.lib.twitter_client_read.json_nested(data, ["tweetResult", "result"]) {
-        .Some(v) => .Some(bird.lib.twitter_client_types.GraphqlTweetResult { raw: v }),
+    let tweet_result: Option<bird.lib.twitter_client_types.GraphqlTweetResult> = match bird.lib.twitter_client_read.json_nested(data.clone(), ["tweetResult", "result"]) {
+        .Some(v) => {
+            if v is std.json.Value.Null {
+                bird.lib.twitter_client_utils.find_tweet_in_instructions_view(
+                    bird.lib.twitter_client_read.json_nested_view(data, ["threaded_conversation_with_injections_v2", "instructions"]),
+                    tweet_id,
+                )
+            } else {
+                .Some(bird.lib.twitter_client_types.GraphqlTweetResult { raw: v })
+            }
+        },
         .None => bird.lib.twitter_client_utils.find_tweet_in_instructions_view(
             bird.lib.twitter_client_read.json_nested_view(data, ["threaded_conversation_with_injections_v2", "instructions"]),
             tweet_id,

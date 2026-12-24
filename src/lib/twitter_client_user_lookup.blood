@@ -302,14 +302,18 @@ fn about_try_once(
                 let about_profile: Option<std.json.Value> = bird.lib.twitter_client_read.json_nested(data, ["data", "user_result_by_screen_name", "result", "about_profile"])
                 match about_profile {
                     .Some(profile) => {
-                        let parsed: bird.lib.twitter_client_types.AboutAccountProfile = bird.lib.twitter_client_types.AboutAccountProfile {
-                            account_based_in: bird.lib.twitter_client_read.json_get_str(profile, "account_based_in"),
-                            source: bird.lib.twitter_client_read.json_get_str(profile, "source"),
-                            created_country_accurate: bird.lib.twitter_client_read.json_get_bool(profile, "created_country_accurate"),
-                            location_accurate: bird.lib.twitter_client_read.json_get_bool(profile, "location_accurate"),
-                            learn_more_url: bird.lib.twitter_client_read.json_get_str(profile, "learn_more_url"),
+                        if !bird.lib.jsjson.js_truthy(profile.clone()) {
+                            last_error = .Some("Missing about_profile in response")
+                        } else {
+                            let parsed: bird.lib.twitter_client_types.AboutAccountProfile = bird.lib.twitter_client_types.AboutAccountProfile {
+                                account_based_in: bird.lib.twitter_client_read.json_get_str(profile.clone(), "account_based_in"),
+                                source: bird.lib.twitter_client_read.json_get_str(profile.clone(), "source"),
+                                created_country_accurate: bird.lib.twitter_client_read.json_get_bool(profile.clone(), "created_country_accurate"),
+                                location_accurate: bird.lib.twitter_client_read.json_get_bool(profile.clone(), "location_accurate"),
+                                learn_more_url: bird.lib.twitter_client_read.json_get_str(profile, "learn_more_url"),
+                            }
+                            return AboutAttempt { success: true, profile: .Some(parsed), error: .None, had404 }
                         }
-                        return AboutAttempt { success: true, profile: .Some(parsed), error: .None, had404 }
                     },
                     .None => {
                         last_error = .Some("Missing about_profile in response")
