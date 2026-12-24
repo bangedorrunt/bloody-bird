@@ -15,7 +15,7 @@ replays the TypeScript CLI's recorded behaviour, 25 help-output fixtures, and a
 
 ## Requirements
 
-- Blood 0.0.19 (`export PATH="$HOME/.blood/bin:$PATH"`).
+- Blood 0.0.21 (`export PATH="$HOME/.blood/bin:$PATH"`).
 - No other runtime dependencies. `pkg/verify` is a regular dependency from the Blood
   package registry (cached under `.blood/pkgs/`), used by the `src/verify/` models
   and tests.
@@ -37,7 +37,7 @@ blood build              # builds ./bird (bird.main from the cli/ workspace memb
 test names. The binary is ignored by git (`/bird`). The live tests are skipped
 unless `BIRD_LIVE=1` is set; see [Live tests](#live-tests).
 
-CI (`.github/workflows/ci.yml`) installs Blood and clang on `ubuntu-latest`, runs
+CI (`.github/workflows/ci.yml`) installs Blood 0.0.21 and clang on `ubuntu-latest`, runs
 `blood pkg fetch`, then `blood check`, `blood test`, `blood lint src cli/src`, and
 `blood build`.
 
