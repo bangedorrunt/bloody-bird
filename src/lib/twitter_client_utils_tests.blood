@@ -127,6 +127,13 @@ test "utils: render_content_state inline link and multiple links" {
     assert render_content_state(.Some(multi)) == .Some("[a](https://a) b [c](https://c)")
 }
 
+test "utils: render_content_state trims whitespace around a single link block" {
+    let padded = parse("{\"blocks\":[{\"key\":\"1\",\"type\":\"unstyled\",\"text\":\"  see link here  \",\"entityRanges\":[{\"key\":0,\"offset\":6,\"length\":4}],\"inlineStyleRanges\":[]}],\"entityMap\":[{\"key\":\"0\",\"value\":{\"type\":\"LINK\",\"mutability\":\"Mutable\",\"data\":{\"url\":\"https://example.com\"}}}]}")
+    assert render_content_state(.Some(padded)) == .Some("see [link](https://example.com) here")
+    let all_ws = parse("{\"blocks\":[{\"key\":\"1\",\"type\":\"unstyled\",\"text\":\"   \",\"entityRanges\":[{\"key\":0,\"offset\":1,\"length\":1}],\"inlineStyleRanges\":[]}],\"entityMap\":[{\"key\":\"0\",\"value\":{\"type\":\"LINK\",\"mutability\":\"Mutable\",\"data\":{\"url\":\"https://example.com\"}}}]}")
+    assert render_content_state(.Some(all_ws)) == .Some("[ ](https://example.com)")
+}
+
 test "utils: render_content_state complex document and graceful gaps" {
     let complex = parse("{\"blocks\":[{\"key\":\"1\",\"type\":\"unstyled\",\"text\":\"Introduction paragraph.\",\"entityRanges\":[],\"inlineStyleRanges\":[]},{\"key\":\"2\",\"type\":\"header-two\",\"text\":\"Getting Started\",\"entityRanges\":[],\"inlineStyleRanges\":[]},{\"key\":\"3\",\"type\":\"ordered-list-item\",\"text\":\"Install dependencies\",\"entityRanges\":[],\"inlineStyleRanges\":[]},{\"key\":\"4\",\"type\":\"ordered-list-item\",\"text\":\"Run the script\",\"entityRanges\":[],\"inlineStyleRanges\":[]},{\"key\":\"5\",\"type\":\"atomic\",\"text\":\" \",\"entityRanges\":[{\"key\":0,\"offset\":0,\"length\":1}],\"inlineStyleRanges\":[]},{\"key\":\"6\",\"type\":\"unstyled\",\"text\":\"Conclusion.\",\"entityRanges\":[],\"inlineStyleRanges\":[]}],\"entityMap\":[{\"key\":\"0\",\"value\":{\"type\":\"MARKDOWN\",\"mutability\":\"Mutable\",\"data\":{\"markdown\":\"```bash\\nnpm install\\n```\"}}}]}")
     assert render_content_state(.Some(complex)) == .Some("Introduction paragraph.\n\n## Getting Started\n\n1. Install dependencies\n\n2. Run the script\n\n```bash\nnpm install\n```\n\nConclusion.")

@@ -343,6 +343,10 @@ config parsing, invalid `--cookie-source`, and missing-credential paths.
 - **Temp-dir helper hygiene (m17):** `read_chrome_db`/`read_firefox_db` use
   `std.test.with_temp_dir_in` in production code; it works in the built binary
   but couples runtime code to the test namespace.
+- **Unicode whitespace trimming (m17):** block text and extracted titles are
+  trimmed with `std.text.trim_view` (ASCII whitespace); JS `.trim()` also trims
+  Unicode whitespace such as U+00A0 NBSP and U+FEFF BOM. ASCII whitespace matches;
+  non-ASCII whitespace at block/title edges is kept by the port.
 - **JSON5 subset:** documented under Remaining gaps.
 
 ### Current-user resolution and redirects (current X)

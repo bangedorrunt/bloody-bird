@@ -529,6 +529,36 @@ fn collect_link_ranges(ranges_opt: Option<view std.json.Value>, em: Option<view 
     link_ranges
 }
 
+fn trim_bounds_view(text: view str) -> (u64, u64) {
+    let n: u64 = text.len()
+    let s: u64 = 0
+    while s < n {
+        let c: u8 = text.byte(s)
+        if c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == 0x0bu8 || c == 0x0cu8 {
+            s += 1
+        } else if c >= 0x80u8 {
+            return (text.trim_start_view().len(), text.trim_end_view().len())
+        } else {
+            break
+        }
+    }
+    if s == n {
+        return (n, 0)
+    }
+    let e: u64 = n
+    while e > s {
+        let c: u8 = text.byte(e - 1)
+        if c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == 0x0bu8 || c == 0x0cu8 {
+            e -= 1
+        } else if c >= 0x80u8 {
+            return (text.trim_start_view().len(), text.trim_end_view().len())
+        } else {
+            break
+        }
+    }
+    (s, e)
+}
+
 fn append_block_text(mut out: std.bytes.Bytes, text_view: view str, mut link_ranges: Vec<(i64, i64, str)>) {
     if link_ranges.len() == 0 {
         out.push_str(text_view.trim_view())
@@ -548,20 +578,22 @@ fn append_block_text(mut out: std.bytes.Bytes, text_view: view str, mut link_ran
         let offset: i64 = link_ranges[0].0
         let length: i64 = link_ranges[0].1
         let url: str = link_ranges[0].2.clone()
-        let total: i64 = bird.lib.jsstr.utf16_len(text_view).to_i64()
         let s0: u64 = if offset < 0 { 0 } else { offset.to_u64() }
         let e0: u64 = if offset + length < 0 { 0 } else { (offset + length).to_u64() }
-        let total_u: u64 = if total < 0 { 0 } else { total.to_u64() }
-        let next: std.bytes.Bytes = std.bytes.Bytes.with_capacity(text_view.len() + url.len() + 8)
-        bird.lib.jsstr.push_utf16_slice(mut next, text_view, 0, s0)
-        next.push_byte('[')
-        bird.lib.jsstr.push_utf16_slice(mut next, text_view, s0, e0)
-        next.push_str("](")
-        next.push_str(url)
-        next.push_byte(')')
-        bird.lib.jsstr.push_utf16_slice(mut next, text_view, e0, total_u)
-        let built: str = std.bytes.Bytes.into_vec(move next).to_str() ?? ""
-        out.push_str(built.trim_view())
+        let tb: (u64, u64) = trim_bounds_view(text_view)
+        let lead: u64 = if tb.0 < s0 { tb.0 } else { s0 }
+        let trail: u64 = if tb.1 > e0 { tb.1 } else { e0 }
+        if lead < s0 {
+            bird.lib.jsstr.push_utf16_slice(mut out, text_view, lead, s0)
+        }
+        out.push_byte('[')
+        bird.lib.jsstr.push_utf16_slice(mut out, text_view, s0, e0)
+        out.push_str("](")
+        out.push_str(url)
+        out.push_byte(')')
+        if e0 < trail {
+            bird.lib.jsstr.push_utf16_slice(mut out, text_view, e0, trail)
+        }
         return
     }
     append_block_text_multi(mut out, text_view, link_ranges)
