@@ -565,6 +565,19 @@ pub fn merge_news_tabs_observed(
     mut debug: bird.lib.debug_log.DebugLog,
     tab_names: Vec<str>,
 ) -> Vec<bird.lib.twitter_client_types.NewsItem> {
+    if !debug.debug && count > 0 {
+        return merge_news_tabs(tab_count, count, { idx: u64 => fetch_tab(idx).items })
+    }
+    merge_news_tabs_core(tab_count, count, fetch_tab, mut debug, tab_names)
+}
+
+priv fn merge_news_tabs_core(
+    tab_count: u64,
+    count: u64,
+    fetch_tab: (u64) -> TabFetchResult,
+    mut debug: bird.lib.debug_log.DebugLog,
+    tab_names: Vec<str>,
+) -> Vec<bird.lib.twitter_client_types.NewsItem> {
     let all_items: Vec<bird.lib.twitter_client_types.NewsItem> = []
     let seen_headlines: Set<str> = Set.new()
     if debug.debug {
@@ -615,7 +628,7 @@ pub fn merge_news_tabs(
     fetch_tab: (u64) -> Vec<bird.lib.twitter_client_types.NewsItem>,
 ) -> Vec<bird.lib.twitter_client_types.NewsItem> {
     let debug: bird.lib.debug_log.DebugLog = bird.lib.debug_log.DebugLog {}
-    merge_news_tabs_observed(tab_count, count, { idx: u64 => TabFetchResult { items: fetch_tab(idx), error: .None } }, mut debug, [])
+    merge_news_tabs_core(tab_count, count, { idx: u64 => TabFetchResult { items: fetch_tab(idx), error: .None } }, mut debug, [])
 }
 
 /// Mirrors `getNews`.

@@ -216,11 +216,6 @@ pub fn format_version_line(version: str, sha: Option<str>) -> str {
     }
 }
 
-/// Mirrors `getCliVersion` using env overrides and the baked package version.
-pub fn get_cli_version(env_version: Option<str>, env_sha: Option<str>) -> str {
-    format_version_line(resolve_package_version(env_version), resolve_git_sha(env_sha))
-}
-
 priv fn read_text_opt(path: str) -> Option<str> needs { std.sys.Fs } {
     try {
         .Some(std.sys.Fs.read_text_os(std.path.OsPath.from_str(path))?)
@@ -358,7 +353,7 @@ pub fn get_cli_version_in(start_dir: str) -> str needs { std.sys.Env, std.sys.Fs
         .Some(v) => {
             let trimmed: str = v.trim()
             if trimmed.len() > 0 {
-                trimmed
+                resolve_package_version(.Some(v))
             } else {
                 resolve_package_version_from_fs(start_dir.clone())
             }

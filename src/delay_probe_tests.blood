@@ -27,7 +27,7 @@ test "delay: pagination sleeps 1 ms for a huge --delay instead of trapping" {
             .Some(2),
             .None,
             99999999999999,
-            { page_count: u64, cursor: Option<str> => {
+            { page_count: u64, _cursor: Option<str> => {
                 let _ = page_count
                 pages += 1
                 if pages == 1 {
@@ -51,7 +51,7 @@ test "delay: pagination sleeps the requested delay when within range" {
             .Some(2),
             .None,
             250,
-            { page_count: u64, cursor: Option<str> => {
+            { page_count: u64, _cursor: Option<str> => {
                 let _ = page_count
                 pages += 1
                 if pages == 1 {
@@ -63,5 +63,17 @@ test "delay: pagination sleeps the requested delay when within range" {
         )
         assert result.success
         assert std.sys.Clock.Test.reading() == 250_000_000
+    }
+}
+
+test "delay property: clamp_timeout_ms matches Node's setTimeout limit" {
+    verify.property(.{ seed: 402u64, trials: 200u64, name: "clamp_timeout_ms" }) { mut t =>
+        let ms: u64 = t.uint_span(0u64, 1_000_000_000_000_000u64)
+        let got: u64 = bird.lib.sleep.clamp_timeout_ms(ms)
+        if ms > 2_147_483_647u64 {
+            got == 1u64
+        } else {
+            got == ms
+        }
     }
 }

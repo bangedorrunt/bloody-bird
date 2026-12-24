@@ -16,19 +16,15 @@ fn plain_ctx() -> bird.cli.shared.CliContext {
     bird.lib.test_support.make_ctx(parsed, bird.lib.test_support.test_env())
 }
 
-test "render: repeat_str, thousands and post count formatting" {
+test "render: repeat_str and post count formatting" {
     assert repeat_str("ab", 3) == "ababab"
     assert repeat_str("x", 0) == ""
-    assert format_thousands(0) == "0"
-    assert format_thousands(999) == "999"
-    assert format_thousands(1000) == "1,000"
-    assert format_thousands(1234567) == "1,234,567"
-    assert format_post_count(999) == "999"
-    assert format_post_count(1500) == "1.5K"
-    assert format_post_count(1150) == "1.1K"
-    assert format_post_count(1250) == "1.3K"
-    assert format_post_count(1450) == "1.4K"
-    assert format_post_count(1000000) == "1.0M"
+    assert format_post_count_f64(999.0) == "999"
+    assert format_post_count_f64(1500.0) == "1.5K"
+    assert format_post_count_f64(1150.0) == "1.1K"
+    assert format_post_count_f64(1250.0) == "1.3K"
+    assert format_post_count_f64(1450.0) == "1.4K"
+    assert format_post_count_f64(1000000.0) == "1.0M"
     assert check_rule().len() == 120
 }
 

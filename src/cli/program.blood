@@ -1521,8 +1521,19 @@ priv fn unknown_command_message(name: str, candidates: Vec<str>) -> str {
     "unknown command '${name}'${suggestion}"
 }
 
+priv fn defaults_are_empty(defaults: GlobalDefaults) -> bool {
+    defaults.chrome_profile is .None && defaults.chrome_profile_dir is .None && defaults.firefox_profile is .None
+}
+
 /// Parses argv (without the program name) using the command registry.
 pub fn parse_args_with_defaults(args: Vec<str>, defaults: GlobalDefaults) -> Result<ParsedCommand, ParseError> {
+    if defaults_are_empty(defaults) {
+        return parse_args(args)
+    }
+    parse_args_core(args, defaults)
+}
+
+priv fn parse_args_core(args: Vec<str>, defaults: GlobalDefaults) -> Result<ParsedCommand, ParseError> {
     let options: Map<str, str> = Map.new()
     let flags: Map<str, bool> = Map.new()
     let repeated: Map<str, Vec<str>> = Map.new()
@@ -1653,16 +1664,23 @@ pub fn parse_args_with_defaults(args: Vec<str>, defaults: GlobalDefaults) -> Res
 }
 
 pub fn parse_args(args: Vec<str>) -> Result<ParsedCommand, ParseError> {
-    parse_args_with_defaults(args, GlobalDefaults {})
+    parse_args_core(args, GlobalDefaults {})
 }
 
 /// Applies the `bird <tweet-id-or-url>` shorthand, then parses.
 pub fn parse_invocation(raw_args: Vec<str>) -> Result<ParsedCommand, ParseError> {
-    parse_invocation_with_defaults(raw_args, GlobalDefaults {})
+    parse_invocation_core(raw_args, GlobalDefaults {})
 }
 
 /// Applies the `bird <tweet-id-or-url>` shorthand, then parses with config defaults.
 pub fn parse_invocation_with_defaults(raw_args: Vec<str>, defaults: GlobalDefaults) -> Result<ParsedCommand, ParseError> {
+    if defaults_are_empty(defaults) {
+        return parse_invocation(raw_args)
+    }
+    parse_invocation_core(raw_args, defaults)
+}
+
+priv fn parse_invocation_core(raw_args: Vec<str>, defaults: GlobalDefaults) -> Result<ParsedCommand, ParseError> {
     let normalized: Vec<str> = if raw_args.len() > 0 && raw_args[0] == "--" {
         let out: Vec<str> = []
         for i in 1..raw_args.len() {

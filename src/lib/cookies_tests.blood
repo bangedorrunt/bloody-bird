@@ -1030,3 +1030,27 @@ test "cookies: Safari ignores pages shorter than 16 bytes" {
         .Err(_) => assert false,
     }
 }
+
+test "cookies property: Safari binarycookies parser never traps on arbitrary bytes" {
+    verify.property(.{ seed: 401u64, trials: 200u64, name: "safari_binarycookies_robust" }) { mut t =>
+        let b: std.bytes.Bytes = std.bytes.Bytes.new()
+        b.push_str("cook")
+        let len: u64 = t.uint_span(0u64, 80u64)
+        for _ in 0..len {
+            b.push_byte(t.uint_span(0u64, 255u64).to_u8())
+        }
+        let bytes: Vec<u8> = std.bytes.Bytes.into_vec(move b)
+        match parse_binary_cookies(bytes.view_of()) {
+            .Ok(rows) => {
+                let ok: bool = true
+                for i in 0..rows.len() {
+                    if rows[i].name.len() == 0 {
+                        ok = false
+                    }
+                }
+                ok
+            },
+            .Err(msg) => msg.len() > 0,
+        }
+    }
+}

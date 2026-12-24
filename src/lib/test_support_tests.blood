@@ -2,6 +2,19 @@ namespace bird.lib.test_support
 
 // Shared fixtures for Phase 3a tests (client modules and commands). Not used by the CLI.
 
+pub fn json_get_u64(v: std.json.Value, key: str) -> Option<u64> {
+    match bird.lib.twitter_client_read.json_get_f64(v, key) {
+        .Some(n) => {
+            if std.f64.is_finite(n) && n >= 0.0 {
+                .Some(n.to_u64())
+            } else {
+                .None
+            }
+        },
+        .None => .None,
+    }
+}
+
 pub fn valid_cookies() -> bird.lib.cookies.TwitterCookies {
     bird.lib.cookies.TwitterCookies {
         auth_token: .Some("test_auth_token"),

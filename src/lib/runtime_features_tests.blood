@@ -86,6 +86,8 @@ test "runtime features: cache path precedence and JSON serialization" {
     assert bird.lib.runtime_features.resolve_features_cache_path(env, "/home/u", "/work") == "/a.json"
     let env2 = env_map([("BIRD_FEATURES_PATH", "rel.json")])
     assert bird.lib.runtime_features.resolve_features_cache_path(env2, "/home/u", "/work") == "/work/rel.json"
+    let env_empty_cache = env_map([("BIRD_FEATURES_CACHE", ""), ("BIRD_FEATURES_PATH", "/b.json")])
+    assert bird.lib.runtime_features.resolve_features_cache_path(env_empty_cache, "/home/u", "/work") == "/home/u/.config/bird/features.json"
     assert bird.lib.runtime_features.resolve_features_cache_path(Map.new(), "/home/u", "/work") == "/home/u/.config/bird/features.json"
     let overrides = bird.lib.runtime_features.load_feature_overrides_pure(.None, .None)
     let json = bird.lib.runtime_features.feature_overrides_to_json(overrides)

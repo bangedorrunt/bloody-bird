@@ -42,7 +42,7 @@ test "json_out: tweet_json includes camelCase fields, quoted tweet, media, artic
     assert bird.lib.twitter_client_read.json_get_str(v.clone(), "id") == .Some("1")
     assert bird.lib.twitter_client_read.json_get_str(v.clone(), "text") == .Some("hello")
     assert bird.lib.twitter_client_read.json_get_str(v.clone(), "authorId") == .Some("42")
-    assert bird.lib.twitter_client_read.json_get_u64(v.clone(), "likeCount") == .Some(3)
+    assert bird.lib.test_support.json_get_u64(v.clone(), "likeCount") == .Some(3)
     assert bird.lib.twitter_client_read.json_get_str(v.clone(), "inReplyToStatusId") == .Some("0")
     assert bird.lib.twitter_client_read.json_nested_str(v.clone(), ["quotedTweet", "id"]) == .Some("2")
     let media = bird.lib.twitter_client_read.json_get_list(v.clone(), "media") ?? []
@@ -86,7 +86,7 @@ test "json_out: users and lists serialize camelCase fields" {
     }
     let uv = parse(bird.lib.json_out.user_json(user.clone()))
     assert bird.lib.twitter_client_read.json_get_str(uv.clone(), "username") == .Some("alice")
-    assert bird.lib.twitter_client_read.json_get_u64(uv.clone(), "followersCount") == .Some(10)
+    assert bird.lib.test_support.json_get_u64(uv.clone(), "followersCount") == .Some(10)
     assert bird.lib.twitter_client_read.json_get_bool(uv.clone(), "isBlueVerified") == .Some(true)
     let users = bird.lib.json_out.users_json([user])
     assert users.starts_with("[") && users.ends_with("]")
@@ -102,7 +102,7 @@ test "json_out: users and lists serialize camelCase fields" {
     }
     let lv = parse(bird.lib.json_out.list_json(list))
     assert bird.lib.twitter_client_read.json_get_str(lv.clone(), "id") == .Some("99")
-    assert bird.lib.twitter_client_read.json_get_u64(lv.clone(), "memberCount") == .Some(3)
+    assert bird.lib.test_support.json_get_u64(lv.clone(), "memberCount") == .Some(3)
     assert bird.lib.twitter_client_read.json_get_bool(lv.clone(), "isPrivate") == .Some(false)
     assert bird.lib.twitter_client_read.json_nested_str(lv, ["owner", "username"]) == .Some("owner")
 }
@@ -134,7 +134,7 @@ test "json_out: about profile and news item serializers" {
     }
     let nv = parse(bird.lib.json_out.news_item_json(item))
     assert bird.lib.twitter_client_read.json_get_str(nv.clone(), "headline") == .Some("Headline")
-    assert bird.lib.twitter_client_read.json_get_u64(nv.clone(), "postCount") == .Some(100)
+    assert bird.lib.test_support.json_get_u64(nv.clone(), "postCount") == .Some(100)
     assert bird.lib.twitter_client_read.json_get_str(nv.clone(), "timeAgo") == .Some("1 hour ago")
     assert bird.lib.twitter_client_read.json_get_list(nv.clone(), "tweets") is .Some(_)
     assert bird.lib.twitter_client_read.json_get(nv, "_raw") is .Some(_)
@@ -159,7 +159,7 @@ test "json_out: numeric list createdAt is normalized like JSON.stringify" {
         created_at_is_number: true,
     }
     let lv = parse(bird.lib.json_out.list_json(list))
-    assert bird.lib.twitter_client_read.json_get_u64(lv, "createdAt") == .Some(1000)
+    assert bird.lib.test_support.json_get_u64(lv, "createdAt") == .Some(1000)
     let raw = bird.lib.json_out.list_json(bird.lib.twitter_client_types.TwitterList {
         id: "99",
         name: "Tech",

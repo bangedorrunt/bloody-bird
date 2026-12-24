@@ -244,3 +244,48 @@ test "config property: merge overlay wins on present fields" {
         chrome_ok && timeout_ok
     }
 }
+
+fn pick_profile(idx: u64) -> Option<str> {
+    match idx {
+        0u64 => .None,
+        1u64 => .Some(""),
+        2u64 => .Some("A"),
+        _ => .Some("B"),
+    }
+}
+
+fn first_non_empty_option(values: Vec<Option<str>>) -> Option<str> {
+    for i in 0..values.len() {
+        match values[i].clone() {
+            .Some(s) => {
+                if s.len() > 0 {
+                    return .Some(s)
+                }
+            },
+            .None => (),
+        }
+    }
+    .None
+}
+
+test "config property: commander defaults reproduce reference chrome profile precedence" {
+    verify.property(.{ seed: 403u64, trials: 200u64, name: "chrome_profile_precedence" }) { mut t =>
+        let cfg_profile: Option<str> = pick_profile(t.uint_span(0u64, 3u64))
+        let cfg_dir: Option<str> = pick_profile(t.uint_span(0u64, 3u64))
+        let cli_profile: Option<str> = pick_profile(t.uint_span(0u64, 3u64))
+        let cli_dir: Option<str> = pick_profile(t.uint_span(0u64, 3u64))
+        let cfg = bird.lib.config.BirdConfig { chrome_profile: cfg_profile.clone(), chrome_profile_dir: cfg_dir.clone() }
+        let defaults: bird.cli.program.GlobalDefaults = bird.cli.program.global_defaults_from_config(cfg.clone())
+        let opts_profile: Option<str> = match cli_profile.clone() {
+            .Some(v) => .Some(v),
+            .None => defaults.chrome_profile.clone(),
+        }
+        let opts_dir: Option<str> = match cli_dir.clone() {
+            .Some(v) => .Some(v),
+            .None => defaults.chrome_profile_dir.clone(),
+        }
+        let got: Option<str> = bird.lib.config.resolve_chrome_profile(opts_profile.clone(), opts_dir.clone(), cfg.clone())
+        let expected: Option<str> = first_non_empty_option([opts_dir, opts_profile, cfg_dir, cfg_profile])
+        got == expected
+    }
+}

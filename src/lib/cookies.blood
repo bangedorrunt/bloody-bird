@@ -1089,7 +1089,7 @@ fn node_sqlite_query_error(mut db: bsqlite.Database, e: bsqlite.Error, table: st
                 let rows = bsqlite.Database.query(mut db, "SELECT name FROM sqlite_master WHERE type='table' AND name='${table}'")?
                 rows.len() > 0
             } catch {
-                _ => false,
+                bsqlite.Error.Io | bsqlite.Error.Truncated | bsqlite.Error.Corrupt | bsqlite.Error.InvalidHeader | bsqlite.Error.Unsupported | bsqlite.Error.Sql { .. } | bsqlite.Error.NotFound | bsqlite.Error.Usage | bsqlite.Error.Ambiguous | bsqlite.Error.IntegerOverflow | bsqlite.Error.ResourceLimit | bsqlite.Error.Full | bsqlite.Error.BrokenPipe | bsqlite.Error.Busy | bsqlite.Error.Constraint | bsqlite.Error.Mismatch | bsqlite.Error.Transaction => false,
             }
             if !has_table {
                 return "no such table: ${table}"
@@ -1105,12 +1105,12 @@ fn node_sqlite_query_error(mut db: bsqlite.Database, e: bsqlite.Error, table: st
                 }
                 names
             } catch {
-                _ => [],
+                bsqlite.Error.Io | bsqlite.Error.Truncated | bsqlite.Error.Corrupt | bsqlite.Error.InvalidHeader | bsqlite.Error.Unsupported | bsqlite.Error.Sql { .. } | bsqlite.Error.NotFound | bsqlite.Error.Usage | bsqlite.Error.Ambiguous | bsqlite.Error.IntegerOverflow | bsqlite.Error.ResourceLimit | bsqlite.Error.Full | bsqlite.Error.BrokenPipe | bsqlite.Error.Busy | bsqlite.Error.Constraint | bsqlite.Error.Mismatch | bsqlite.Error.Transaction => [],
             }
             for i in 0..columns.len() {
                 let found: bool = false
                 for j in 0..present.len() {
-                    if std.text.eq_ignore_ascii_case(present[j].clone(), columns[i].clone()) {
+                    if std.text.eq_ignore_ascii_case(present[j], columns[i]) {
                         found = true
                     }
                 }

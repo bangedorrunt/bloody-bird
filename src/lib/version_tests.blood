@@ -63,11 +63,11 @@ test "version: resolvePackageVersionFromDirs" {
     assert resolve_package_version_from_dirs(.None, none) == "unknown"
 }
 
-test "version: formatVersionLine and getCliVersion" {
+test "version: formatVersionLine and package version resolution" {
     assert format_version_line("0.8.0", .Some("abcdef01")) == "0.8.0 (abcdef01)"
     assert format_version_line("0.8.0", .None) == "0.8.0"
-    assert get_cli_version(.None, .None) == "0.8.0"
-    assert get_cli_version(.Some("1.0.0"), .Some("1234567890")) == "1.0.0 (12345678)"
+    assert resolve_package_version(.None) == "0.8.0"
+    assert format_version_line(resolve_package_version(.Some("1.0.0")), resolve_git_sha(.Some("1234567890"))) == "1.0.0 (12345678)"
 }
 
 test "version: resolveGitShaFromFs walks up to .git directory" {

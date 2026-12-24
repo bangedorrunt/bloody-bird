@@ -52,7 +52,7 @@ fn replies_of(spec: std.json.Value) -> Vec<bird.lib.transport.FakeReply> {
                 }
             }
         }
-        let status: u64 = bird.lib.twitter_client_read.json_get_u64(reply.clone(), "status") ?? 200
+        let status: u64 = bird.lib.test_support.json_get_u64(reply.clone(), "status") ?? 200
         out.push(bird.lib.test_support.ok_reply_headers(status.to_u16(), text_of(reply, "body"), headers))
     }
     out
@@ -206,7 +206,7 @@ fn mismatches(
 ) -> Vec<str> {
     let expect: std.json.Value = field(spec, "expect")
     let failures: Vec<str> = []
-    let expected_code: u64 = bird.lib.twitter_client_read.json_get_u64(expect.clone(), "code") ?? 255
+    let expected_code: u64 = bird.lib.test_support.json_get_u64(expect.clone(), "code") ?? 255
     if code.to_u64() != expected_code {
         failures.push("${name}: exit code ${code}, reference ${expected_code}")
     }

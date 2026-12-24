@@ -713,7 +713,7 @@ priv fn run_chrome(s: BrowserCookieState) -> (bird.lib.cookies.BrowserCookieResu
     let rows: Vec<bird.lib.cookies.ChromeRow> = chrome_rows_for(s.rows_mode, s.brave)
     let meta_version: i64 = if s.rows_mode == 9u8 { 24 } else { 23 }
     let rows_error: Option<str> = if s.db_state == 2u8 {
-        .Some("bsqlite failed reading Chrome cookies (requires modern Chromium, e.g. Chrome >= 100): boom")
+        .Some("node:sqlite failed reading Chrome cookies (requires modern Chromium, e.g. Chrome >= 100): boom")
     } else {
         .None
     }
@@ -742,7 +742,7 @@ priv fn run_firefox(s: BrowserCookieState) -> (bird.lib.cookies.BrowserCookieRes
     )
     let rows: Vec<bird.lib.cookies.FirefoxRow> = firefox_rows_for(s.rows_mode)
     let rows_error: Option<str> = if s.db_state == 2u8 {
-        .Some("bsqlite failed reading Firefox cookies: boom")
+        .Some("node:sqlite failed reading Firefox cookies: boom")
     } else {
         .None
     }

@@ -78,6 +78,7 @@ fn fetch_bookmarks_page(
     let query_ids: Vec<str> = bookmarks_query_ids(mut client)
     let query_suffix: str = bird.lib.twitter_client_read.build_query(params)
     let client_copy: bird.lib.twitter_client_base.TwitterClient = client.clone()
+    let has_cursor: bool = match page_cursor.clone() { .Some(c) => c.len() > 0, .None => false }
     let last_error: Option<str> = .None
     let had404: bool = false
     for i in 0..query_ids.len() {
@@ -90,10 +91,9 @@ fn fetch_bookmarks_page(
             timeout_ms: .None,
         }
         if client.debug.debug_bookmarks {
-            let has_cursor: bool = match page_cursor.clone() { .Some(c) => c.len() > 0, .None => false }
             client.debug.line("[bird][debug][bookmarks] request bookmarks page {\"queryId\":${bird.lib.jsjson.encode_string(query_ids[i].clone())},\"pageCount\":${page_count},\"hasCursor\":${if has_cursor { "true" } else { "false" }}}")
         }
-        let outcome: bird.lib.twitter_client_read.HttpOutcome = bird.lib.twitter_client_read.fetch_with_retry_debug(client_copy.clone(), req, mut client.debug)
+        let outcome: bird.lib.twitter_client_read.HttpOutcome = bird.lib.twitter_client_read.fetch_with_retry_debug(client_copy, req, mut client.debug)
         match outcome {
             bird.lib.twitter_client_read.HttpOutcome.Err { message } => {
                 if client.debug.debug_bookmarks {
@@ -440,6 +440,7 @@ fn fetch_folder_once(
     let query_ids: Vec<str> = bookmark_folder_query_ids(mut client)
     let query_suffix: str = bird.lib.twitter_client_read.build_query(params)
     let client_copy: bird.lib.twitter_client_base.TwitterClient = client.clone()
+    let has_cursor: bool = match page_cursor.clone() { .Some(c) => c.len() > 0, .None => false }
     let last_error: Option<str> = .None
     let had404: bool = false
     for i in 0..query_ids.len() {
@@ -452,10 +453,9 @@ fn fetch_folder_once(
             timeout_ms: .None,
         }
         if client.debug.debug_bookmarks {
-            let has_cursor: bool = match page_cursor.clone() { .Some(c) => c.len() > 0, .None => false }
             client.debug.line("[bird][debug][bookmarks] request bookmark folder page {\"queryId\":${bird.lib.jsjson.encode_string(query_ids[i].clone())},\"pageCount\":${page_count},\"hasCursor\":${if has_cursor { "true" } else { "false" }},\"includeCount\":${if include_count { "true" } else { "false" }}}")
         }
-        let outcome: bird.lib.twitter_client_read.HttpOutcome = bird.lib.twitter_client_read.fetch_with_retry_debug(client_copy.clone(), req, mut client.debug)
+        let outcome: bird.lib.twitter_client_read.HttpOutcome = bird.lib.twitter_client_read.fetch_with_retry_debug(client_copy, req, mut client.debug)
         match outcome {
             bird.lib.twitter_client_read.HttpOutcome.Err { message } => {
                 if client.debug.debug_bookmarks {

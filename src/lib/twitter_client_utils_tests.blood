@@ -383,15 +383,15 @@ test "utils: find_tweet_in_instructions finds matching rest_id" {
 
 test "utils: collect_tweet_results_from_entry handles all shapes" {
     let entry = parse("{\"content\":{\"itemContent\":{\"tweet_results\":{\"result\":{\"rest_id\":\"a\"}}},\"item\":{\"itemContent\":{\"tweet_results\":{\"result\":{\"rest_id\":\"b\"}}}},\"items\":[{\"item\":{\"itemContent\":{\"tweet_results\":{\"result\":{\"rest_id\":\"c\"}}}}},{\"itemContent\":{\"tweet_results\":{\"result\":{\"rest_id\":\"d\"}}}}]}}")
-    let results = bird.lib.twitter_client_utils.collect_tweet_results_from_entry(entry)
+    let results = collect_tweet_results_from_entry(entry)
     assert results.len() == 4
     assert bird.lib.twitter_client_utils.field_str(results[0].raw, "rest_id") == .Some("a")
     assert bird.lib.twitter_client_utils.field_str(results[1].raw, "rest_id") == .Some("b")
     assert bird.lib.twitter_client_utils.field_str(results[2].raw, "rest_id") == .Some("c")
     assert bird.lib.twitter_client_utils.field_str(results[3].raw, "rest_id") == .Some("d")
     let empty = parse("{\"content\":{\"itemContent\":{\"tweet_results\":{\"result\":{\"legacy\":{}}}}}}")
-    assert bird.lib.twitter_client_utils.collect_tweet_results_from_entry(empty).len() == 0
-    assert bird.lib.twitter_client_utils.collect_tweet_results_from_entry(parse("{}")).len() == 0
+    assert collect_tweet_results_from_entry(empty).len() == 0
+    assert collect_tweet_results_from_entry(parse("{}")).len() == 0
 }
 
 test "utils: parse_tweets_from_instructions dedupes and preserves order" {

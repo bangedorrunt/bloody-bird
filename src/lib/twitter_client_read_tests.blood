@@ -40,7 +40,7 @@ fn run_pages(
 test "read: json navigation and error helpers" {
     let v = parse_json("{\"a\":\"x\",\"n\":42,\"f\":1.5,\"b\":true,\"list\":[1,2],\"nested\":{\"deep\":\"yes\"},\"errors\":[{\"message\":\"bad\",\"extensions\":{\"code\":\"GRAPHQL_VALIDATION_FAILED\"}},{\"message\":\"rawQuery must be defined\"}]}") ?? std.json.Value.Null
     assert json_get_str(v.clone(), "a") == .Some("x")
-    assert json_get_u64(v.clone(), "n") == .Some(42)
+    assert bird.lib.test_support.json_get_u64(v.clone(), "n") == .Some(42)
     assert json_get_f64(v.clone(), "f") == .Some(1.5)
     assert json_get_bool(v.clone(), "b") == .Some(true)
     assert (json_get_list(v.clone(), "list") ?? []).len() == 2

@@ -22,19 +22,6 @@ priv fn check_separator() -> str {
     repeat_str("─", 40)
 }
 
-pub fn format_thousands(n: u64) -> str {
-    let digits: str = "${n}"
-    let out: str = ""
-    let len: u64 = digits.len()
-    for i in 0..len {
-        if i > 0 && (len - i) % 3 == 0 {
-            out.push(",")
-        }
-        out.push(digits[i..i + 1].clone())
-    }
-    out
-}
-
 /// Mirrors JS `(value / divisor).toFixed(1)` for exact `.x5` ties: the double nearest the
 /// decimal decides the direction (e.g. 1.15 -> 1.1, 1.25 -> 1.3).
 fn tie_rounds_up(value: u64, divisor: u64) -> bool {
@@ -88,17 +75,6 @@ pub fn format_post_count_f64(count: f64) -> str {
         }
     } else {
         bird.lib.jsnum.number_to_string(count)
-    }
-}
-
-/// Mirrors `formatPostCount` from src/commands/news.ts.
-pub fn format_post_count(count: u64) -> str {
-    if count >= 1_000_000 {
-        "${format_one_decimal(count, 1_000_000)}M"
-    } else if count >= 1_000 {
-        "${format_one_decimal(count, 1_000)}K"
-    } else {
-        "${count}"
     }
 }
 
